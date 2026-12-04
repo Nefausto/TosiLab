@@ -21,7 +21,10 @@ const files = new Map([
   ["/agenda", ["agenda.html", "text/html; charset=utf-8"]],
   ["/agenda-admin.js", ["agenda-admin.js", "text/javascript; charset=utf-8"]],
   ["/assets/logo-tosilab.png", ["assets/logo-tosilab.png", "image/png"]],
-  ["/assets/hero-masaje-terapeutico.png", ["assets/hero-masaje-terapeutico.png", "image/png"]]
+  ["/assets/tosilab-monograma.png", ["assets/tosilab-monograma.png", "image/png"]],
+  ["/assets/hero-masaje-terapeutico.png", ["assets/hero-masaje-terapeutico.png", "image/png"]],
+  ["/assets/tosilab-foto-portada.png", ["assets/tosilab-foto-portada.png", "image/png"]],
+  ["/assets/tosilab-masaje-portada.png", ["assets/tosilab-masaje-portada.png", "image/png"]]
 ]);
 
 const port = Number(process.env.TOSILAB_PORT || 5184);
