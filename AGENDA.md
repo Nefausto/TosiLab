@@ -7,7 +7,7 @@ $env:TOSILAB_AGENDA_KEY = Read-Host 'Clave de la agenda' -MaskInput
 node serve-tosilab.js
 ```
 
-- Página de turnos: http://127.0.0.1:5184/#turnos
+- Página de turnos: http://127.0.0.1:5184/masajes#turnos
 - Panel de gestión: http://127.0.0.1:5184/agenda
 - La base SQLite se guarda fuera de las rutas públicas. Por defecto es `.tosilab-agenda.sqlite`. Para desplegar, usá `TOSILAB_AGENDA_DB` con una ruta en almacenamiento persistente.
 - Antes de compartir la agenda, bloqueá los horarios que ya tengas tomados en Google Calendar. Los cambios de Calendar se cargan manualmente.

@@ -1,5 +1,4 @@
 const { randomUUID, createHash, timingSafeEqual } = require("node:crypto");
-const { DatabaseSync } = require("node:sqlite");
 
 const holdMinutes = 30;
 const clock = new Intl.DateTimeFormat("sv-SE", {
@@ -40,10 +39,8 @@ function digest(value) {
   return createHash("sha256").update(value).digest();
 }
 
-function createAgenda(filename, adminKey) {
-  const database = new DatabaseSync(filename);
+function createAgenda(database, adminKey) {
   database.exec(`
-    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS appointments (
       id TEXT PRIMARY KEY,
       day TEXT NOT NULL,

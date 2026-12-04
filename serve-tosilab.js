@@ -2,13 +2,18 @@ const http = require("node:http");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { createAgenda, json } = require("./agenda");
+const { DatabaseSync } = require("node:sqlite");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const agenda = adminKey ? createAgenda(
-  process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite"),
+  new DatabaseSync(process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite")),
   "Bearer " + adminKey
 ) : null;
 
 const files = new Map([
+  ["/masajes", ["masajes.html", "text/html; charset=utf-8"]],
+  ["/masajes.html", ["masajes.html", "text/html; charset=utf-8"]],
+  ["/enlaces", ["enlaces.html", "text/html; charset=utf-8"]],
+  ["/enlaces.html", ["enlaces.html", "text/html; charset=utf-8"]],
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
