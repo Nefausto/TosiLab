@@ -71,6 +71,9 @@ function initBookingForm(bookingForm) {
   let loadingSlots = 0;
   let submitting = false;
   let loadingCatalog = false;
+  let catalogLoaded = false;
+  let requestedServiceId = "";
+  let applyingRequestedService = false;
 
   function syncBookingFields() {
     const isGift = bookingService.value === "Gift Card";
@@ -105,7 +108,7 @@ function initBookingForm(bookingForm) {
       const response = await fetch("/api/agenda/catalog", { cache: "no-store" });
       if (!response.ok) return;
       const { services } = await response.json();
-      const selected = bookingService.value;
+      const selected = requestedServiceId || bookingService.value;
       for (const [kind, label] of [["massage", "Masajes"], ["pack", "Packs"]]) {
         const group = Array.from(bookingService.querySelectorAll("optgroup")).find(item => item.label === label);
         const entries = services.filter(item => item.kind === kind);
@@ -114,8 +117,14 @@ function initBookingForm(bookingForm) {
         )));
         group.hidden = !entries.length;
       }
-      bookingService.value = Array.from(bookingService.options).some(option => option.value === selected) ? selected : "";
+      const hasSelection = Array.from(bookingService.options).some(option => option.value === selected);
+      bookingService.value = hasSelection ? selected : "";
       if (selected !== bookingService.value) syncBookingFields();
+      if (requestedServiceId && !hasSelection) {
+        bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
+      }
+      requestedServiceId = "";
+      catalogLoaded = true;
     } catch {
       // Keep the last known catalog if the network is temporarily unavailable.
     } finally {
@@ -159,6 +168,7 @@ function initBookingForm(bookingForm) {
   bookingDate.addEventListener("change", () => loadBookingSlots());
   bookingTime.addEventListener("pointerdown", () => loadBookingSlots(true));
   bookingService.addEventListener("change", () => {
+    if (!applyingRequestedService) requestedServiceId = "";
     syncBookingFields();
     if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
   });
@@ -243,12 +253,20 @@ function initBookingForm(bookingForm) {
     window.location.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
   });
 
-  document.querySelectorAll("[data-booking-choice]").forEach((link) => {
+  document.querySelectorAll("[data-booking-service-id]").forEach((link) => {
     link.addEventListener("click", (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const choice = link.dataset.bookingChoice;
-      bookingService.value = Array.from(bookingService.options).some(option => option.value === choice) ? choice : "";
+      const serviceId = link.dataset.bookingServiceId;
+      const isAvailable = Array.from(bookingService.options).some(option => option.value === serviceId);
+      requestedServiceId = serviceId;
+      applyingRequestedService = true;
+      bookingService.value = isAvailable ? serviceId : "";
       bookingService.dispatchEvent(new Event("change"));
+      applyingRequestedService = false;
+      if (!isAvailable && catalogLoaded) {
+        requestedServiceId = "";
+        bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
+      }
       bookingService.focus({ preventScroll: true });
     });
   });

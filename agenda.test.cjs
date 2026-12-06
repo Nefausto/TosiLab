@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
+const { readFileSync } = require("node:fs");
 const { createAgenda } = require("./agenda.js");
 
 const key = "Bearer agenda-test";
@@ -99,4 +100,33 @@ test("price migration keeps existing options and prices remain editable", async 
   assert.equal((await reopened("catalog")).services.find(service => service.id === edit.id).price, 47000);
   await reopened("admin/catalog", { ...edit, price: null }, true);
   assert.equal((await reopened("catalog")).services.find(service => service.id === edit.id).price, null);
+});
+
+test("admin password visibility control is accessible and cannot submit the login", () => {
+  const markup = readFileSync("agenda.html", "utf8");
+  const controller = readFileSync("agenda-admin.js", "utf8");
+  assert.match(markup, /id="agenda-key" type="password" name="key" autocomplete="current-password"/);
+  assert.match(markup, /<button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña"/);
+  assert.match(markup, /data-eye-open[\s\S]*?aria-hidden="true"/);
+  assert.match(markup, /data-eye-closed[\s\S]*?aria-hidden="true" hidden/);
+  assert.match(controller, /passwordInput\.type = showPassword \? "text" : "password"/);
+  assert.match(controller, /"Ocultar contraseña" : "Mostrar contraseña"/);
+  assert.doesNotMatch(controller, /localStorage|sessionStorage/);
+});
+
+test("service booking links use catalog IDs and shared Enlaces turnera uses Masajes form", async () => {
+  const page = readFileSync("masajes.html", "utf8");
+  const links = [...page.matchAll(/data-booking-service-id="([^"]+)"/g)].map(match => match[1]);
+  const script = readFileSync("script.js", "utf8");
+  const enlaces = readFileSync("index.html", "utf8");
+  assert.equal(links.length, 10);
+  assert.equal(new Set(links).size, links.length);
+
+  const { services } = await client()("catalog");
+  const catalogIds = new Set(services.map(service => service.id));
+  for (const id of links) assert.ok(catalogIds.has(id), `unknown catalog service ID: ${id}`);
+  assert.match(script, /querySelectorAll\("\[data-booking-service-id\]"\)/);
+  assert.match(script, /item\.id/);
+  assert.match(enlaces, /data-booking-source/);
+  assert.match(enlaces, /data-booking-disclosure/);
 });
