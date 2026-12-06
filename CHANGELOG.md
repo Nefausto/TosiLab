@@ -2,6 +2,17 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — TOSI-011 y TOSI-001
+- Agenda: se agregó el control de mostrar/ocultar contraseña con SVG inline, etiquetas accesibles y botón no-submit; la autenticación no cambió y no se agregó persistencia.
+- Turnera: los 10 accesos de servicios y packs ahora pasan el identificador del catálogo; la selección se conserva durante la carga y se informa si el servicio ya no está disponible.
+- Verificación automatizada: `node --test agenda.test.cjs` aprobó 6 pruebas; `node --check agenda-admin.js`, `node --check script.js` y `git diff --check` terminaron sin errores. El navegador local no alcanzó un servidor disponible; no se declara prueba visual/teclado/táctil completa.
+- Commits locales: TOSI-011 `820b24671938e23b5ead3fb0a797f1cddb19a899`; TOSI-001 `3231dd5b74d797f46b801b251b362d965f28746e`.
+- No se realizó push, merge ni despliegue.
+
+## 2026-12-06 — Cierre operativo de TOSI-009
+- Se cerró la consolidación operativa en `integration/consolidacion`; la falta de SHA histórico para la deployment activa de Cloudflare queda documentada por separado.
+- Se estableció para futuros despliegues autorizados registrar SHA completo con el mensaje de Wrangler, versión/configuración y deployment/version en este changelog. No se desplegó.
+
 ## 2026-12-06 — Planificación de TOSI-010
 - Se agregó a ROADMAP.md una etapa futura para Mini Tosi y sus seis entregas TOSI-010A a TOSI-010F.
 - Se documentaron dependencias de seguridad, integridad y funcionamiento; no se crearon recursos visuales ni se hicieron cambios funcionales.

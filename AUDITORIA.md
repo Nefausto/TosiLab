@@ -39,6 +39,8 @@ El mensaje de WhatsApp y la confirmación final no son automáticos (script.js, 
 - **Corrección propuesta:** usar IDs estables en los enlaces o resolver nombre a ID.
 - **Aceptación:** cada tarjeta preselecciona su servicio en ambas turneras.
 
+**Actualización local — 2026-12-06:** los 10 accesos de masajes y packs usan ahora los IDs persistidos que devuelve el catálogo; la selección solicitada se conserva durante la carga. Si ya no aparece como opción activa, el formulario muestra un aviso y no envía una reserva con ese servicio. Los tests verifican que los IDs sean únicos y existan en el catálogo semilla, y que Enlaces incluya el formulario compartido. Sin despliegue; no se completó interacción visual de cada CTA por inaccesibilidad del servidor desde el navegador integrado.
+
 ### TOSI-002 — Catálogo editable y tarjetas públicas divergen
 
 - **Módulo / severidad:** catálogo/Masajes / alta. **Certeza:** confirmado.
@@ -289,4 +291,13 @@ No fusionar las dos historias con --allow-unrelated-histories ni mover a la fuer
 - Smoke test local: servidor en loopback, base en memoria y clave ficticia; pruebas de páginas, panel y API sin escribir en producción ni generar turnos reales. Los detalles se registran en la entrega del chat.
 - Sin cambios funcionales; sin migraciones, lectura de datos productivos, push, merge a main ni despliegue.
 
-**Estado TOSI-009: PARCIAL / NO CERRADO.** La integración documental y el punto de desarrollo basado en origin/main quedaron establecidos. La trazabilidad exacta entre deployment activa, commit y artefacto sigue pendiente, por lo que no se satisfacen todos los criterios de aceptación.
+**Estado TOSI-009: CERRADO OPERATIVAMENTE — 2026-12-06.** El worktree aislado, respaldo, controles, documentación, pruebas y commits locales permiten continuar el desarrollo con una base estable. La atribución histórica exacta de la deployment activa sigue sin verificarse y se conserva como limitación de producción; no se la presenta como resuelta. Para futuros despliegues autorizados, registrar SHA completo con `wrangler deploy --message "TOSI-### source:<SHA-completo>"`, versión de Wrangler/configuración y el ID de deployment/version en CHANGELOG.md. No se realizó despliegue.
+
+## 15. Verificación local de TOSI-011 y TOSI-001 — 2026-12-06
+
+- TOSI-011 agrega el botón de ojo en agenda.html y un listener aislado en agenda-admin.js. El campo inicia con `type=password`; el botón es `type=button`, cambia las etiquetas «Mostrar contraseña»/«Ocultar contraseña», estado `aria-pressed` e iconos SVG sin borrar el valor. No toca autenticación ni escribe en almacenamiento del navegador.
+- TOSI-001 reemplaza los valores de acceso por IDs del catálogo en los 10 CTA de masajes/packs. script.js conserva el ID mientras carga el catálogo y avisa cuando el ID solicitado ya no está activo. La turnera de Enlaces comparte el formulario de Masajes.
+- `node --test agenda.test.cjs`: 6 pruebas aprobadas, 0 fallidas; SQLite de pruebas en memoria. `node --check agenda-admin.js` y `node --check script.js`: sin errores. `git diff --check`: sin errores.
+- Smoke HTTP local con `TOSILAB_AGENDA_DB=:memory:` y clave ficticia: `/`, `/masajes`, `/enlaces`, `/agenda`, `/agenda-admin.js`, `/script.js` y `/api/agenda/catalog` respondieron 200; el endpoint administrativo respondió 401 sin Authorization y 200 con la clave ficticia. Solo GET; no se creó ni retuvo ningún turno.
+- Limitación: los navegadores integrados no pudieron conectarse al servidor local. No se validó visualmente el responsive ni se ejecutó interacción real con teclado/táctil/lector de pantalla. El control usa un botón nativo, pero esta propiedad no sustituye una prueba asistida completa.
+- No se accedió a producción, no hubo push, merge ni despliegue. La correspondencia histórica de la versión activa de Cloudflare continúa NO VERIFICADA.

@@ -23,7 +23,7 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
 | Agenda (/agenda) | Acceso por clave; vista semanal, bloqueo/desbloqueo, confirmación/liberación de solicitudes, catálogo y precios. No hay estado «completado». |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos TOSI-001 a TOSI-009 en [AUDITORIA.md](AUDITORIA.md). |
+| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos abiertos en [AUDITORIA.md](AUDITORIA.md). TOSI-001 y TOSI-011 implementados localmente; sin despliegue. |
 
 Los servicios nuevos o inactivos del catálogo no actualizan automáticamente las tarjetas de Masajes. Precios semilla: $45.000 cuerpo completo (60 min) y $35.000 localizado; otros pueden no tener precio.
 
@@ -71,7 +71,7 @@ El servidor escucha en 127.0.0.1:5184 por defecto. Panel /agenda, Enlaces / y Ma
 
 ## Estado de consolidación
 
-La base oficial para esta integración es `origin/main` (`764c2627c7a82e01b54b5e8dcdf64eb221a7858e`). El árbol local original, cuya rama `main` tiene historia sin base común, se conserva intacto; no se mezclaron historiales ni se incorporó `origin/dev`. El trabajo documental está aislado en `integration/consolidacion`. La deployment activa de Cloudflare es una publicación desde Dashboard sin SHA de origen verificable, por lo que no se afirma paridad exacta con un commit. Ver [AUDITORIA.md](AUDITORIA.md), [ROADMAP.md](ROADMAP.md) y [CHANGELOG.md](CHANGELOG.md).
+La base oficial de desarrollo es `origin/main` (`764c2627c7a82e01b54b5e8dcdf64eb221a7858e`), en la rama aislada `integration/consolidacion`; el árbol original se conserva intacto y no se mezclaron historiales ni se incorporó `origin/dev`. TOSI-009 quedó cerrado operativamente. La deployment activa de Cloudflare no tiene SHA histórico verificable; el procedimiento para trazar futuros despliegues está en [ROADMAP.md](ROADMAP.md), y esta limitación permanece documentada en [AUDITORIA.md](AUDITORIA.md). No se afirma paridad exacta con producción.
 
 ## Respaldo y recuperación
 
@@ -81,7 +81,7 @@ Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobres
 
 ## Próximas etapas
 
-Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). Próxima tarea recomendada: instrumentar la trazabilidad de despliegues (commit SHA y metadatos de build) como cierre del criterio pendiente de TOSI-009; no desplegar hasta contar con autorización expresa.
+Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). TOSI-011 (ojo de contraseña) y TOSI-001 (preselección de servicios) están implementados y probados localmente; falta publicar mediante autorización expresa. TOSI-003/TOSI-006 requieren aprobar una propuesta de seguridad antes de implementarse. TOSI-010A puede comenzar cuando se proporcionen/aprueben referencias; sus integraciones siguen bloqueadas por el roadmap técnico. No desplegar sin autorización expresa.
 
 ## Criterios de finalización
 

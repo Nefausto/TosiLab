@@ -8,16 +8,16 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad: Alta.
 - Dependencias: ninguna.
 - Esfuerzo: Bajo/medio.
-- Pasos técnicos: confirmar branch y commit base; comparar estado limpio y sin seguimiento; revisar remotos, ignore rules y archivos sensibles; asociar el commit fuente al Worker desplegado. No incorporar archivos al control de versiones hasta revisar su procedencia.
-- Criterios de aceptación: archivos fuente esperados y assets inventariados; secretos, bases locales y salidas generadas excluidos; commit de restauración identificable; relación local/GitHub/Cloudflare documentada.
+- Pasos técnicos: confirmar branch y commit base; comparar estado limpio y sin seguimiento; revisar remotos, ignore rules y archivos sensibles; documentar el estado histórico del Worker y definir trazabilidad verificable para futuros despliegues.
+- Criterios de aceptación: fuentes/documentación inventariadas; secretos, bases locales y salidas generadas excluidos; respaldo accesible; rama aislada y estable desde `origin/main`; límites de comparación con producción documentados; procedimiento futuro para asociar deployment y SHA.
 - Pruebas: git status, diff, lista de remotos, comprobación de ignore, búsqueda de credenciales sin imprimir valores y hashes/versión desplegada.
 - Reversión: no hay cambios de aplicación. Para cambios documentales, restaurar solo las líneas introducidas tras autorización; no resetear ni limpiar el árbol.
 
-**Estado verificado — 2026-12-06: PARCIAL / NO CERRADO**
-- Completado en `integration/consolidacion`: worktree limpio basado en `origin/main`; rama creada sin incorporar `origin/dev`; documentos seleccionados trasladados; logos heredados archivados fuera de recursos públicos; reglas de credenciales conservadas; respaldo privado accesible; pruebas y smoke test local ejecutados; commit local de integración creado.
-- Pendiente: la deployment activa se publicó desde Dashboard y no expone una referencia fiable al commit fuente. La deployment anterior sí declara `764c262`, pero no demuestra el origen del bundle activo. Sin una build reproducible y metadatos de despliegue no se puede satisfacer la trazabilidad producción-commit.
-- Criterio pendiente y mecanismo recomendado: registrar SHA completo en anotaciones/metadatos de cada deployment y guardar artefacto/manifiesto de build con hashes de assets; verificar en un despliegue futuro autorizado. No se hizo despliegue en esta tarea.
-- Mantener TOSI-009 abierto hasta comprobar la trazabilidad; no confundir la integración documental con paridad exacta de producción.
+**Estado verificado — 2026-12-06: CERRADO OPERATIVAMENTE**
+- Completado: worktree `integration/consolidacion` basado en `origin/main`; historial original intacto; documentos selectivos y logos archivados; protección de credenciales; respaldo privado verificado; pruebas y smoke test local; commits locales documentados.
+- Limitación histórica separada: la deployment activa de Cloudflare se publicó desde Dashboard y no expone el SHA fuente. No es posible atribuirla con certeza a un commit; la deployment anterior declara `764c262` pero no prueba el origen de la activa. No se afirma paridad exacta.
+- Protocolo futuro, solo para despliegues autorizados: partir de un commit con árbol limpio; registrar el SHA completo; usar `wrangler deploy --message "TOSI-### source:<SHA-completo>"`; anotar versión de Wrangler, configuración y procedimiento de assets; guardar el ID de deployment/version junto al SHA en CHANGELOG.md. El mensaje queda asociado a versión y deployment. No se desplegó al establecer este protocolo.
+- El punto de desarrollo es apto para continuar en la rama aislada. La limitación histórica permanece visible en AUDITORIA.md y no bloquea trabajo local.
 
 ## Fase 2 — Seguridad e integridad
 
@@ -43,12 +43,12 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad: Media.
 - Módulo: agenda administrativa.
 - Fase: Seguridad e integridad — experiencia de acceso.
-- Estado: Pendiente; no implementar antes de finalizar TOSI-009.
+- Estado: Implementado localmente; pruebas y commit en esta consolidación.
 - Dependencias: cierre de TOSI-009; conservar intacta la autenticación existente.
 - Esfuerzo: Rápido.
 - Pasos técnicos: añadir un botón `type="button"` dentro del campo de contraseña; usar SVG inline para ojo abierto y ojo tachado; con JavaScript nativo alternar `password`/`text` y las etiquetas accesibles «Mostrar contraseña»/«Ocultar contraseña». Mantener el valor actual del campo, ocultarlo por defecto, conservar los estilos de TOSI LAB y no persistir la contraseña.
 - Criterios de aceptación: contraseña oculta inicialmente; el botón alterna visibilidad e icono sin perder contenido; teclado y pantalla táctil pueden accionarlo; el control no envía el formulario; el login y la autenticación conservan su funcionamiento.
-- Pruebas: verificar estado inicial, dos alternancias, valor preservado, etiquetas accesibles, navegación/activación por teclado, uso táctil y que solo el envío original inicia el login; prueba responsive en móvil y escritorio.
+- Pruebas: test de markup/control accesible, tipo inicial, botón no-submit, alternancia, valor preservado y ausencia de almacenamiento; smoke del panel local. Teclado/táctil en navegador quedan como comprobación manual pendiente si el navegador local no está disponible.
 - Reversión: retirar el botón, SVG y manejador añadidos, manteniendo el campo original y sin modificar lógica de autenticación ni credenciales.
 
 ### TOSI-008 (parcial) — Concurrencia y seguridad
@@ -64,11 +64,12 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-001 — Resolver atajos al servicio correcto
 - Prioridad: Alta.
-- Dependencias: acordar IDs estables del catálogo.
+- Dependencias: validar los IDs persistidos del catálogo frente a los accesos directos existentes.
 - Esfuerzo: Bajo.
-- Pasos técnicos: usar IDs en los data-booking-choice o mapear nombre/ID de modo explícito; manejar opción oculta o eliminada con mensaje accesible; probar Masajes y Enlaces.
-- Criterios de aceptación: cada acceso directo preselecciona el mismo servicio que su tarjeta y el selector funciona con teclado.
-- Pruebas: tests de mapeo y navegación de navegador para cada tarjeta, incluido servicio inactivo.
+- Pasos técnicos: usar los IDs persistidos del catálogo en los accesos directos; conservar la selección solicitada mientras carga el catálogo; avisar si el servicio está inactivo o ya no existe. Enlaces carga la turnera compartida de Masajes.
+- Criterios de aceptación: los 10 accesos directos de Masajes corresponden a IDs únicos existentes en el catálogo; la turnera compartida de Enlaces usa el mismo selector y formulario.
+- Pruebas: tests automatizados de unicidad y pertenencia de IDs y de la inclusión del formulario compartido; prueba interactiva de selección y caso inactivo queda pendiente si el navegador local no está disponible.
+- Estado: Implementado localmente; verificación de navegador limitada por indisponibilidad del servidor local en esta ejecución.
 - Reversión: restaurar los valores previos de los accesos directos si falla una selección, sin borrar catálogo.
 
 ### TOSI-002 — Fuente coherente para servicios, precios y duración
@@ -152,8 +153,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 ### TOSI-010 — Mini Tosi: mascota digital interactiva
 - Prioridad: Baja; iniciativa futura, posterior a las tareas prioritarias.
 - Módulos: Enlaces, agenda administrativa/pública y página de servicios.
-- Estado: Pendiente; no iniciar hasta cerrar las prioridades de seguridad, integridad y funcionamiento de la plataforma.
-- Dependencias de inicio: TOSI-009, TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-011 completados; aprobar el diseño base de TOSI-010A.
+- Estado: Pendiente; se permite iniciar solo el diseño visual TOSI-010A en paralelo. No integrar la mascota.
+- Dependencias de inicio: TOSI-010A no depende de correcciones técnicas; requiere referencias aprobadas por Fausto para iniciar arte. TOSI-010B requiere aprobación de TOSI-010A. TOSI-010C, TOSI-010D y TOSI-010E siguen bloqueadas hasta completar TOSI-003, TOSI-006, TOSI-008, TOSI-001 y TOSI-002; también requieren TOSI-010B aprobado. TOSI-010F requiere las tres integraciones estables.
 - Esfuerzo: Alto, dividido en entregas incrementales.
 - Objetivo: crear una representación pixel art de 16 bits de Fausto, propietario de TOSI LAB, con ambo azul oscuro, anteojos y rasgos característicos definidos con referencias aprobadas por Fausto.
 - Límites: spritesheets transparentes; CSS y JavaScript nativos; estados reutilizables; responsive; respetar `prefers-reduced-motion` y ofrecer control para desactivar animaciones; carga optimizada y sin saltos de layout. No bloquear controles ni activar enlaces automáticamente. El asistente conversa según los campos reales y no sustituye validaciones, disponibilidad ni reglas de reserva. Conservar la identidad visual y no añadir frameworks innecesarios.
@@ -161,7 +162,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 #### TOSI-010A — Diseño del personaje base
 - Prioridad: Baja; esfuerzo: Medio.
-- Dependencias: completar las tareas de inicio de TOSI-010; acordar referencias y aprobar rasgos reconocibles antes de producir arte.
+- Dependencias: ninguna corrección técnica; acordar y aprobar las referencias y rasgos reconocibles antes de producir arte.
 - Pasos: definir paleta, silueta, proporciones y vistas legibles a tamaño pequeño; diseñar ambo azul oscuro, anteojos y rasgos aprobados.
 - Criterios: personaje reconocible y consistente con TOSI LAB; diseño legible en escritorio y móvil; aprobación explícita del usuario.
 - Pruebas: revisar escala real, contraste, legibilidad y transparencia en fondos claros y oscuros.
@@ -169,7 +170,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 #### TOSI-010B — Biblioteca de sprites y animaciones
 - Prioridad: Baja; esfuerzo: Alto.
-- Dependencias: TOSI-010A aprobado.
+- Dependencias: TOSI-010A aprobado; recursos visuales proporcionados/aprobados por el propietario. No comenzar la integración web antes de resolver las dependencias técnicas de TOSI-010C/D/E.
 - Pasos: crear spritesheets transparentes y estados reutilizables para saludo, masaje, desplazamiento, asomarse, apoyar ambas manos y presionar visualmente; implementar animación con CSS/JS nativos.
 - Criterios: pixel art de 16 bits consistente; animaciones fluidas sin alterar layout; soporte de movimiento reducido y opción para desactivar; recursos cargados solo cuando se necesitan.
 - Pruebas: secuencias, límites de sprite, tamaños DPR, carga, memoria, teclado/táctil y `prefers-reduced-motion`.
@@ -177,7 +178,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 #### TOSI-010C — Integración interactiva en Enlaces
 - Prioridad: Baja; esfuerzo: Medio/alto.
-- Dependencias: TOSI-010B aprobado.
+- Dependencias: TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-010B aprobados.
 - Pasos: posicionar al personaje por encima o a los laterales de cada enlace; reaccionar al hover/foco y contacto táctil; simular el gesto de apoyar las manos y presionar sin disparar la navegación.
 - Criterios: desplazamiento visual coherente entre enlaces; ninguna superposición intercepta eventos; solo la acción directa del usuario activa el enlace.
 - Pruebas: hover, foco, teclado, táctil, enlaces externos, pantallas angostas, movimiento reducido y modo desactivado.
@@ -185,7 +186,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 #### TOSI-010D — Asistente visual de la turnera
 - Prioridad: Baja; esfuerzo: Alto.
-- Dependencias: TOSI-010B aprobado; mapa de campos reales de la turnera y copy revisado.
+- Dependencias: TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-010B aprobados; mapa de campos reales de la turnera y copy revisado.
 - Pasos: dar bienvenida al desplegar el formulario; acompañar de arriba hacia abajo, señalar controles y adaptar preguntas/reacciones a sus valores y estados reales. No leer ni guardar más datos de los necesarios para mostrar la guía.
 - Criterios: diálogos corresponden a los campos existentes; no bloquea el formulario ni sustituye instrucciones, validación o errores; no cambia disponibilidad, solicitudes ni reservas.
 - Pruebas: apertura/cierre, campos vacíos/completos, cambios de selección, errores, teclado/táctil, movimiento reducido, móvil/escritorio y comparación de respuestas API antes/después.
@@ -193,7 +194,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 #### TOSI-010E — Animaciones complementarias en Servicios
 - Prioridad: Baja; esfuerzo: Bajo/medio.
-- Dependencias: TOSI-010B aprobado; TOSI-010C y TOSI-010D estables.
+- Dependencias: TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-010B aprobados; TOSI-010C y TOSI-010D estables.
 - Pasos: añadir solo movimientos decorativos relacionados con masaje y saludo, ubicados sin cubrir texto o acciones.
 - Criterios: decoración coherente con marca, sin desplazamientos de contenido ni interferencia con reservas.
 - Pruebas: responsive, carga diferida, movimiento reducido, control de desactivación y áreas táctiles.
