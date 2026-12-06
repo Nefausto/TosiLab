@@ -12,6 +12,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-002: ROADMAP registra una propuesta de catálogo único, snapshots de reservas, gestor, sincronización y migraciones aditivas. Es diseño solamente, pendiente de autorización; TOSI-010A continúa habilitado.
 - Verificación real: `node --test agenda.test.cjs`: 17 pruebas aprobadas, 0 fallidas; `node --check` individual de los módulos modificados: sin errores; `git diff --check`: sin errores. Smoke local con SQLite en memoria y claves ficticias: `/`, `/masajes`, `/enlaces`, `/agenda`, catálogo público respondieron 200; admin sin clave 401 y con clave ficticia 200. No se generaron reservas reales; las pruebas usaron solo registros ficticios en bases en memoria.
 - Wrangler no está instalado; no se probó `workerd`. Procedimiento exacto con versión 4.171.0 y secretos ficticios en AGENDA.md. Sin cambio de producción ni push/despliegue.
+- Commit local conjunto TOSI-003/006: `53aa3d3` (un solo commit por compartir la frontera HMAC, almacenamiento transaccional y limpieza).
 
 ## 2026-12-06 — TOSI-011 y TOSI-001
 - Agenda: se agregó el control de mostrar/ocultar contraseña con SVG inline, etiquetas accesibles y botón no-submit; la autenticación no cambió y no se agregó persistencia.
