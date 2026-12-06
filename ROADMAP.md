@@ -147,6 +147,66 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Pruebas: Lighthouse local/staging para Enlaces, Masajes y Agenda; no usar datos reales.
 - Reversión: revertir optimización que empeore métricas importantes o visuales; conservar informe como referencia.
 
+## Fase 6 — Identidad interactiva futura
+
+### TOSI-010 — Mini Tosi: mascota digital interactiva
+- Prioridad: Baja; iniciativa futura, posterior a las tareas prioritarias.
+- Módulos: Enlaces, agenda administrativa/pública y página de servicios.
+- Estado: Pendiente; no iniciar hasta cerrar las prioridades de seguridad, integridad y funcionamiento de la plataforma.
+- Dependencias de inicio: TOSI-009, TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-011 completados; aprobar el diseño base de TOSI-010A.
+- Esfuerzo: Alto, dividido en entregas incrementales.
+- Objetivo: crear una representación pixel art de 16 bits de Fausto, propietario de TOSI LAB, con ambo azul oscuro, anteojos y rasgos característicos definidos con referencias aprobadas por Fausto.
+- Límites: spritesheets transparentes; CSS y JavaScript nativos; estados reutilizables; responsive; respetar `prefers-reduced-motion` y ofrecer control para desactivar animaciones; carga optimizada y sin saltos de layout. No bloquear controles ni activar enlaces automáticamente. El asistente conversa según los campos reales y no sustituye validaciones, disponibilidad ni reglas de reserva. Conservar la identidad visual y no añadir frameworks innecesarios.
+- Reversión general: cada superficie debe poder desactivar o retirar su integración y volver a la interfaz original, sin tocar APIs, autenticación, datos ni reglas de negocio.
+
+#### TOSI-010A — Diseño del personaje base
+- Prioridad: Baja; esfuerzo: Medio.
+- Dependencias: completar las tareas de inicio de TOSI-010; acordar referencias y aprobar rasgos reconocibles antes de producir arte.
+- Pasos: definir paleta, silueta, proporciones y vistas legibles a tamaño pequeño; diseñar ambo azul oscuro, anteojos y rasgos aprobados.
+- Criterios: personaje reconocible y consistente con TOSI LAB; diseño legible en escritorio y móvil; aprobación explícita del usuario.
+- Pruebas: revisar escala real, contraste, legibilidad y transparencia en fondos claros y oscuros.
+- Reversión: conservar el diseño como recurso no publicado y no integrarlo hasta aprobación.
+
+#### TOSI-010B — Biblioteca de sprites y animaciones
+- Prioridad: Baja; esfuerzo: Alto.
+- Dependencias: TOSI-010A aprobado.
+- Pasos: crear spritesheets transparentes y estados reutilizables para saludo, masaje, desplazamiento, asomarse, apoyar ambas manos y presionar visualmente; implementar animación con CSS/JS nativos.
+- Criterios: pixel art de 16 bits consistente; animaciones fluidas sin alterar layout; soporte de movimiento reducido y opción para desactivar; recursos cargados solo cuando se necesitan.
+- Pruebas: secuencias, límites de sprite, tamaños DPR, carga, memoria, teclado/táctil y `prefers-reduced-motion`.
+- Reversión: desactivar el controlador de animaciones y dejar el contenido y controles existentes intactos.
+
+#### TOSI-010C — Integración interactiva en Enlaces
+- Prioridad: Baja; esfuerzo: Medio/alto.
+- Dependencias: TOSI-010B aprobado.
+- Pasos: posicionar al personaje por encima o a los laterales de cada enlace; reaccionar al hover/foco y contacto táctil; simular el gesto de apoyar las manos y presionar sin disparar la navegación.
+- Criterios: desplazamiento visual coherente entre enlaces; ninguna superposición intercepta eventos; solo la acción directa del usuario activa el enlace.
+- Pruebas: hover, foco, teclado, táctil, enlaces externos, pantallas angostas, movimiento reducido y modo desactivado.
+- Reversión: retirar la capa decorativa y restaurar tarjetas de enlace sin alterar destinos ni comportamiento.
+
+#### TOSI-010D — Asistente visual de la turnera
+- Prioridad: Baja; esfuerzo: Alto.
+- Dependencias: TOSI-010B aprobado; mapa de campos reales de la turnera y copy revisado.
+- Pasos: dar bienvenida al desplegar el formulario; acompañar de arriba hacia abajo, señalar controles y adaptar preguntas/reacciones a sus valores y estados reales. No leer ni guardar más datos de los necesarios para mostrar la guía.
+- Criterios: diálogos corresponden a los campos existentes; no bloquea el formulario ni sustituye instrucciones, validación o errores; no cambia disponibilidad, solicitudes ni reservas.
+- Pruebas: apertura/cierre, campos vacíos/completos, cambios de selección, errores, teclado/táctil, movimiento reducido, móvil/escritorio y comparación de respuestas API antes/después.
+- Reversión: apagar el asistente y conservar formulario, validación y flujo actual sin cambios.
+
+#### TOSI-010E — Animaciones complementarias en Servicios
+- Prioridad: Baja; esfuerzo: Bajo/medio.
+- Dependencias: TOSI-010B aprobado; TOSI-010C y TOSI-010D estables.
+- Pasos: añadir solo movimientos decorativos relacionados con masaje y saludo, ubicados sin cubrir texto o acciones.
+- Criterios: decoración coherente con marca, sin desplazamientos de contenido ni interferencia con reservas.
+- Pruebas: responsive, carga diferida, movimiento reducido, control de desactivación y áreas táctiles.
+- Reversión: desactivar o retirar la animación, manteniendo el contenido y servicios existentes.
+
+#### TOSI-010F — Pruebas de rendimiento, accesibilidad y usabilidad
+- Prioridad: Media; esfuerzo: Medio.
+- Dependencias: TOSI-010C, TOSI-010D y TOSI-010E integrados.
+- Pasos: medir peso y carga de sprites; revisar accesibilidad, comprensión de diálogos, control de movimiento y posibles bloqueos de interacción.
+- Criterios: sin CLS atribuible a Mini Tosi; controles originales operables; animaciones respetan la preferencia del sistema y la opción manual; rendimiento y usabilidad documentados.
+- Pruebas: escritorio/móvil, teclado, lector de pantalla, táctil, movimiento reducido, carga lenta, Lighthouse/perfilado y verificación de que la turnera conserva sus respuestas y validaciones.
+- Reversión: mantener desactivación inmediata y retirar por separado cualquier integración que no cumpla criterios.
+
 ## Reglas para futuras tareas
 
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.

@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — Planificación de TOSI-010
+- Se agregó a ROADMAP.md una etapa futura para Mini Tosi y sus seis entregas TOSI-010A a TOSI-010F.
+- Se documentaron dependencias de seguridad, integridad y funcionamiento; no se crearon recursos visuales ni se hicieron cambios funcionales.
+
 ## 2026-12-06 — Planificación de TOSI-011
 - Se registró en ROADMAP.md la tarea pendiente para alternar la visibilidad de la contraseña del panel administrativo.
 - No se modificó la interfaz ni la lógica de autenticación; la implementación queda supeditada al cierre de TOSI-009.
