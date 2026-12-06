@@ -24,7 +24,9 @@ const files = new Map([
   ["/assets/tosilab-monograma.png", ["assets/tosilab-monograma.png", "image/png"]],
   ["/assets/hero-masaje-terapeutico.png", ["assets/hero-masaje-terapeutico.png", "image/png"]],
   ["/assets/tosilab-foto-portada.png", ["assets/tosilab-foto-portada.png", "image/png"]],
-  ["/assets/tosilab-masaje-portada.png", ["assets/tosilab-masaje-portada.png", "image/png"]]
+  ["/assets/tosilab-masaje-portada.png", ["assets/tosilab-masaje-portada.png", "image/png"]],
+  ["/assets/tosilab-masaje-portada.webp", ["assets/tosilab-masaje-portada.webp", "image/webp"]],
+  ["/assets/tosilab-foto-portada.webp", ["assets/tosilab-foto-portada.webp", "image/webp"]]
 ]);
 
 const port = Number(process.env.TOSILAB_PORT || 5184);

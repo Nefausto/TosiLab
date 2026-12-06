@@ -6,21 +6,72 @@
     <meta name="description" content="TosiLab en La Plata: masajes terapéuticos, deportivos, descontracturantes y relajantes con enfoque anatómico, atención personalizada y reserva por WhatsApp.">
     <meta name="keywords" content="masajes La Plata, masaje descontracturante, masaje deportivo, dolor cervical, dolor lumbar, recuperación muscular, masajes terapéuticos">
     <meta name="theme-color" content="#081724">
-    <meta property="og:title" content="TosiLab | Alivio, recuperación y bienestar en La Plata">
-    <meta property="og:description" content="Una experiencia de masaje pensada con criterio profesional, escucha y tratamiento personalizado.">
+    <link rel="canonical" href="https://tosilab.cheddar-droplet.workers.dev/masajes">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="/assets/tosilab-masaje-portada.png?v=2">
-    <title>TosiLab | Alivio, recuperación y bienestar en La Plata</title>
+    <meta property="og:locale" content="es_AR">
+    <meta property="og:site_name" content="TosiLab">
+    <meta property="og:url" content="https://tosilab.cheddar-droplet.workers.dev/masajes">
+    <meta property="og:title" content="Masajes descontracturantes y deportivos en La Plata | TosiLab">
+    <meta property="og:description" content="Masajes descontracturantes, deportivos y relajantes en La Plata. Conocé los servicios y elegí tu turno.">
+    <meta property="og:image" content="https://tosilab.cheddar-droplet.workers.dev/assets/tosilab-masaje-portada.png?v=2">
+    <meta property="og:image:alt" content="Fausto dando un masaje de espalda">
+    <meta name="twitter:card" content="summary_large_image">
+    <title>Masajes descontracturantes y deportivos en La Plata | TosiLab</title>
+    <!-- PENDIENTE: confirmar calle y número que se pueden publicar, y precios. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HealthAndBeautyBusiness",
+      "@id": "https://tosilab.cheddar-droplet.workers.dev/masajes#tosilab",
+      "name": "TosiLab",
+      "url": "https://tosilab.cheddar-droplet.workers.dev/masajes",
+      "image": "https://tosilab.cheddar-droplet.workers.dev/assets/tosilab-masaje-portada.png?v=2",
+      "telephone": "+5492216324432",
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": "La Plata",
+        "addressRegion": "Buenos Aires",
+        "addressCountry": "AR"
+      },
+      "areaServed": "La Plata, Buenos Aires",
+      "hasMap": "https://maps.app.goo.gl/GoigfPZEckn97eoy5",
+      "openingHoursSpecification": [
+        {
+          "@type": "OpeningHoursSpecification",
+          "dayOfWeek": [
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday"
+          ],
+          "opens": "09:00",
+          "closes": "15:00"
+        },
+        {
+          "@type": "OpeningHoursSpecification",
+          "dayOfWeek": "Saturday",
+          "opens": "09:00",
+          "closes": "17:00"
+        }
+      ],
+      "sameAs": [
+        "https://www.instagram.com/tosi.lab/",
+        "https://www.tiktok.com/@tosi.lab",
+        "https://www.facebook.com/Tosilab.ok/"
+      ]
+    }
+    </script>
     <link rel="icon" type="image/png" href="/assets/logo-tosilab.png?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
     <header class="site-header" data-header>
       <a class="brand" href="#inicio" aria-label="TosiLab, inicio">
-        <img class="brand-logo" src="/assets/tosilab-monograma.png" alt="" width="48" height="48">
+        <img class="brand-logo" src="/assets/tosilab-monograma.png?v=2" alt="" width="48" height="48" loading="lazy">
         <span>
           <strong>Tosi<span class="brand-lab">Lab</span></strong>
           <small>La Plata</small>
@@ -34,20 +85,22 @@
         <a href="#metodo">Método</a>
         <a href="#servicios">Servicios</a>
         <a href="#packs">Packs</a>
-        <a href="#turnos">Turnos</a>
         <a class="nav-cta" href="#turnos">Reservar</a>
       </nav>
     </header>
 
     <main>
       <section class="hero" id="inicio">
-        <div class="hero-media" aria-hidden="true">
-          <img src="/assets/tosilab-masaje-portada.png?v=2" alt="" width="941" height="1672" fetchpriority="high">
+        <div class="hero-media">
+          <picture>
+            <source type="image/webp" srcset="/assets/tosilab-masaje-portada.webp">
+            <img src="/assets/tosilab-masaje-portada.png?v=2" alt="Fausto dando un masaje de espalda" width="941" height="1672" fetchpriority="high">
+          </picture>
         </div>
         <div class="hero-overlay"></div>
         <div class="hero-content">
           <p class="eyebrow">Atención personalizada en La Plata</p>
-          <h1>TosiLab</h1>
+          <h1>Masajes descontracturantes y deportivos en La Plata</h1>
           <p class="hero-copy">Masajes descontracturantes, deportivos y relajantes. Cada sesión se adapta a tu rutina y a cómo te sentís ese día.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#turnos">Consultar un turno</a>
@@ -123,39 +176,42 @@
           <article class="service-card feature reveal">
             <h3>Masaje descontracturante</h3>
             <p>Para la tensión que se acumula en cuello, hombros y espalda durante el día. La presión se adapta a lo que te resulte cómodo.</p>
-            <a class="service-link" href="#turnos" data-booking-choice="Masaje descontracturante" aria-label="Consultar turno para masaje descontracturante">Consultar turno <span aria-hidden="true">↗</span></a>
+            <a class="service-link" href="#turnos" data-booking-choice="Masaje descontracturante" aria-label="Consultar turno para masaje descontracturante">Consultar turno</a>
           </article>
           <article class="service-card feature reveal">
             <h3>Masaje deportivo</h3>
             <p>Una descarga enfocada en los músculos que más usás al correr, entrenar o practicar tu deporte.</p>
-            <a class="service-link" href="#turnos" data-booking-choice="Masaje deportivo" aria-label="Consultar turno para masaje deportivo">Consultar turno <span aria-hidden="true">↗</span></a>
+            <a class="service-link" href="#turnos" data-booking-choice="Masaje deportivo" aria-label="Consultar turno para masaje deportivo">Consultar turno</a>
           </article>
           <article class="service-card reveal">
             <h3>Masaje relajante</h3>
             <p>Una sesión de presión suave y ritmo pausado para bajar un cambio y darte un momento de descanso.</p>
-            <a class="service-link" href="#turnos" data-booking-choice="Masaje relajante" aria-label="Consultar turno para masaje relajante">Consultar turno <span aria-hidden="true">↗</span></a>
+            <a class="service-link" href="#turnos" data-booking-choice="Masaje relajante" aria-label="Consultar turno para masaje relajante">Consultar turno</a>
           </article>
           <article class="service-card reveal">
             <h3>Cervical y lumbar</h3>
             <p>Si preferís dedicar la sesión a una zona puntual, podés elegir un masaje enfocado en el cuello o la parte baja de la espalda.</p>
-            <a class="service-link" href="#turnos" data-booking-choice="Postural / cervical y lumbar" aria-label="Consultar turno para masaje cervical y lumbar">Consultar turno <span aria-hidden="true">↗</span></a>
+            <a class="service-link" href="#turnos" data-booking-choice="Postural / cervical y lumbar" aria-label="Consultar turno para masaje cervical y lumbar">Consultar turno</a>
           </article>
           <article class="service-card reveal">
             <h3>Descarga muscular</h3>
             <p>Para cuando sentís las piernas, los brazos o la espalda cargados después de un día de esfuerzo físico o de muchas horas de pie.</p>
-            <a class="service-link" href="#turnos" data-booking-choice="Descarga muscular" aria-label="Consultar turno para descarga muscular">Consultar turno <span aria-hidden="true">↗</span></a>
+            <a class="service-link" href="#turnos" data-booking-choice="Descarga muscular" aria-label="Consultar turno para descarga muscular">Consultar turno</a>
           </article>
           <article class="service-card reveal">
             <h3>Masaje para personas mayores</h3>
             <p>Una sesión a tu ritmo, con presión suave y ajustes de posición para que estés cómodo durante el masaje.</p>
-            <a class="service-link" href="#turnos" data-booking-choice="Masaje para personas mayores" aria-label="Consultar turno para masaje para personas mayores">Consultar turno <span aria-hidden="true">↗</span></a>
+            <a class="service-link" href="#turnos" data-booking-choice="Masaje para personas mayores" aria-label="Consultar turno para masaje para personas mayores">Consultar turno</a>
           </article>
         </div>
       </section>
 
       <section class="section studio">
         <div class="studio-panel reveal">
-          <img class="studio-photo" src="/assets/tosilab-foto-portada.png" alt="Fausto colocando un vendaje en el pie" width="666" height="1388" loading="lazy">
+          <picture>
+            <source type="image/webp" srcset="/assets/tosilab-foto-portada.webp">
+            <img class="studio-photo" src="/assets/tosilab-foto-portada.png" alt="Fausto colocando un vendaje en el pie" width="666" height="1388" loading="lazy">
+          </picture>
         </div>
         <div class="studio-copy reveal">
           <span class="section-kicker">Sobre TosiLab</span>
@@ -219,7 +275,7 @@
           <h2>Regalá bienestar sin caer en lo de siempre.</h2>
           <p>Tarjetas regalo digitales para cumpleaños, aniversarios, padres, equipos de trabajo o alguien que necesita bajar un cambio.</p>
         </div>
-        <a class="btn btn-secondary dark reveal" href="#turnos" data-booking-choice="Gift Card">Comprar Gift Card</a>
+        <a class="btn btn-secondary dark reveal" href="https://wa.me/5492216324432?text=Hola%2C%20quiero%20pedir%20una%20Gift%20Card." target="_blank" rel="noopener">Pedir mi Gift Card por WhatsApp</a>
       </section>
 
       <section class="section booking" id="turnos">
@@ -252,7 +308,9 @@
                 <option>Pack Estrés Off</option>
                 <option>Pack Adultos Mayores</option>
               </optgroup>
-              <option value="Gift Card">Gift Card</option>
+              <optgroup label="Gift Card">
+                <option value="Gift Card">Gift Card</option>
+              </optgroup>
             </select>
           </label>
           <label data-booking-plan>
@@ -403,8 +461,8 @@
       </div>
       <div class="footer-hours">
         <h3>Horarios</h3>
-        <span>Lunes a viernes: 9 a 15 hs</span>
-        <span>Sábados: 9 a 17 hs</span>
+        <span>Lunes a viernes: 9 a 15 h</span>
+        <span>Sábados: 9 a 17 h</span>
         <a class="footer-cta" href="#turnos">Reserva rápida</a>
       </div>
     </footer>

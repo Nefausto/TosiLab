@@ -1,7 +1,6 @@
 const header = document.querySelector("[data-header]");
 const nav = document.querySelector("[data-nav]");
 const navToggle = document.querySelector("[data-nav-toggle]");
-const bookingForm = document.querySelector("[data-booking-form]");
 const blogStage = document.querySelector(".blog-stage");
 const blogCards = document.querySelectorAll("[data-blog-topic]");
 const blogExpanded = document.querySelector("[data-blog-expanded]");
@@ -33,171 +32,175 @@ const blogArticles = {
   }
 };
 
-function updateHeader() {
-  header.classList.toggle("is-scrolled", window.scrollY > 18);
-}
+if (header) {
+  function updateHeader() {
+    header.classList.toggle("is-scrolled", window.scrollY > 18);
+  }
 
-updateHeader();
-window.addEventListener("scroll", updateHeader, { passive: true });
+  updateHeader();
+  window.addEventListener("scroll", updateHeader, { passive: true });
 
-navToggle.addEventListener("click", () => {
-  const isOpen = nav.classList.toggle("is-open");
-  document.body.classList.toggle("nav-open", isOpen);
-  header.classList.toggle("nav-active", isOpen);
-  navToggle.setAttribute("aria-expanded", String(isOpen));
-});
-
-nav.querySelectorAll("a").forEach((link) => {
-  link.addEventListener("click", () => {
-    nav.classList.remove("is-open");
-    document.body.classList.remove("nav-open");
-    header.classList.remove("nav-active");
-    navToggle.setAttribute("aria-expanded", "false");
+  navToggle.addEventListener("click", () => {
+    const isOpen = nav.classList.toggle("is-open");
+    document.body.classList.toggle("nav-open", isOpen);
+    header.classList.toggle("nav-active", isOpen);
+    navToggle.setAttribute("aria-expanded", String(isOpen));
   });
-});
 
-function formatDate(dateValue) {
-  const [year, month, day] = dateValue.split("-");
-  return `${day}/${month}/${year}`;
+  nav.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", () => {
+      nav.classList.remove("is-open");
+      document.body.classList.remove("nav-open");
+      header.classList.remove("nav-active");
+      navToggle.setAttribute("aria-expanded", "false");
+    });
+  });
 }
 
-const { service: bookingService, plan: bookingPlan, date: bookingDate, time: bookingTime } = bookingForm.elements;
-const bookingNote = bookingForm.querySelector("[data-booking-note]");
-const bookingSubmit = bookingForm.querySelector("button[type=submit]");
-const localPreview = location.protocol === "file:";
-let loadingSlots = 0;
-let submitting = false;
-
-function syncBookingFields() {
-  const isGift = bookingService.value === "Gift Card";
-  const showPlan = Boolean(bookingService.value) && !isGift &&
-    bookingService.value !== "Orientación" && !bookingService.value.startsWith("Pack ");
-
-  bookingPlan.disabled = !showPlan;
-  bookingPlan.closest("[data-booking-plan]").hidden = !showPlan;
-  bookingDate.disabled = isGift || localPreview;
-  bookingDate.required = !bookingDate.disabled;
-  bookingTime.disabled = bookingDate.disabled || bookingTime.options.length < 2;
-  bookingTime.required = !isGift && !localPreview;
-  bookingDate.closest("[data-booking-schedule]").hidden = bookingDate.disabled;
-  bookingSubmit.textContent = isGift || localPreview ? "Consultar por WhatsApp" : "Solicitar turno por WhatsApp";
-  bookingNote.textContent = isGift
-    ? "Consultá valores y opciones de entrega por WhatsApp."
-    : localPreview
-      ? "La agenda en vivo está disponible en el sitio servido en línea."
-      : "El horario se guarda por 30 minutos mientras coordinás por WhatsApp.";
-}
-
-const today = new Date();
-const agendaDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
-bookingDate.min = agendaDate.format(today);
-bookingDate.max = agendaDate.format(new Date(+today + 30 * 86400000));
-
-async function loadBookingSlots() {
-  const request = ++loadingSlots;
-  const day = bookingDate.value;
-  bookingTime.replaceChildren(new Option(day ? "Buscando horarios…" : "Elegí primero un día", ""));
-  bookingTime.disabled = true;
-  if (!day || bookingDate.disabled) return;
-  try {
-    const response = await fetch("/api/agenda/availability?day=" + encodeURIComponent(day));
-    if (!response.ok) throw new Error("Agenda unavailable");
-    const { available } = await response.json();
-    if (request !== loadingSlots || bookingDate.disabled) return;
-    bookingTime.replaceChildren(new Option(available.length ? "Elegí un horario" : "Sin horarios libres", ""),
-      ...available.map(time => new Option(time, time)));
-    bookingTime.disabled = !available.length;
-    bookingNote.textContent = available.length
-      ? "El horario se guarda por 30 minutos mientras coordinás por WhatsApp."
-      : "No quedan horarios libres para ese día. Probá otra fecha.";
-  } catch {
-    if (request !== loadingSlots || bookingDate.disabled) return;
-    bookingTime.replaceChildren(new Option("Agenda no disponible", ""));
-    bookingNote.textContent = "No pudimos consultar los horarios. También podés consultar directamente por WhatsApp.";
-  }
-}
-
-bookingDate.addEventListener("change", loadBookingSlots);
-bookingService.addEventListener("change", () => {
-  syncBookingFields();
-  if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
-});
-window.addEventListener("pageshow", () => {
-  syncBookingFields();
-  if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
-});
-syncBookingFields();
-
-function buildWhatsAppMessage() {
-  const formData = new FormData(bookingForm);
-  const service = formData.get("service");
-  const plan = formData.get("plan");
-  const date = formData.get("date");
-  const time = formData.get("time");
-  const name = formData.get("name").trim();
-  const notes = formData.get("notes").trim();
-  const lines = [name ? `Hola, soy ${name}.` : "¡Hola!"];
-
-  if (service === "Gift Card") {
-    lines.push("Quisiera consultar las opciones y valores de las Gift Cards.");
-  } else {
-    lines.push(service === "Orientación"
-      ? "Quisiera coordinar un turno. ¿Me pueden orientar sobre qué masaje elegir?"
-      : `Quisiera consultar disponibilidad para: ${service}.`);
-    if (plan) lines.push(`Plan: ${plan}`);
-    if (date) lines.push(`Día preferido: ${formatDate(date)}`);
-    if (time) lines.push(`Horario preferido: ${time}`);
+function initBookingForm(bookingForm) {
+  function formatDate(dateValue) {
+    const [year, month, day] = dateValue.split("-");
+    return `${day}/${month}/${year}`;
   }
 
-  if (notes) lines.push(`Observaciones: ${notes}`);
-  return lines.join("\n");
-}
+  const { service: bookingService, plan: bookingPlan, date: bookingDate, time: bookingTime } = bookingForm.elements;
+  const bookingNote = bookingForm.querySelector("[data-booking-note]");
+  const bookingSubmit = bookingForm.querySelector("button[type=submit]");
+  const localPreview = location.protocol === "file:";
+  let loadingSlots = 0;
+  let submitting = false;
 
-bookingForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (submitting) return;
-  let message = buildWhatsAppMessage();
-  if (bookingService.value !== "Gift Card" && !localPreview) {
-    if (!bookingTime.value || bookingTime.disabled) {
-      bookingNote.textContent = "Elegí un día y un horario disponible para solicitar el turno.";
-      return;
-    }
-    submitting = true;
-    bookingSubmit.disabled = true;
+  function syncBookingFields() {
+    const isGift = bookingService.value === "Gift Card";
+    const showPlan = Boolean(bookingService.value) && !isGift &&
+      bookingService.value !== "Orientación" && !bookingService.value.startsWith("Pack ");
+
+    bookingPlan.disabled = !showPlan;
+    bookingPlan.closest("[data-booking-plan]").hidden = !showPlan;
+    bookingDate.disabled = isGift || localPreview;
+    bookingDate.required = !bookingDate.disabled;
+    bookingTime.disabled = bookingDate.disabled || bookingTime.options.length < 2;
+    bookingTime.required = !isGift && !localPreview;
+    bookingDate.closest("[data-booking-schedule]").hidden = bookingDate.disabled;
+    bookingSubmit.textContent = isGift || localPreview ? "Consultar por WhatsApp" : "Solicitar turno por WhatsApp";
+    bookingNote.textContent = isGift
+      ? "Consultá valores y opciones de entrega por WhatsApp."
+      : localPreview
+        ? "La agenda en vivo está disponible en el sitio servido en línea."
+        : "El horario se guarda por 30 minutos mientras coordinás por WhatsApp.";
+  }
+
+  const today = new Date();
+  const agendaDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
+  bookingDate.min = agendaDate.format(today);
+  bookingDate.max = agendaDate.format(new Date(+today + 30 * 86400000));
+
+  async function loadBookingSlots() {
+    const request = ++loadingSlots;
+    const day = bookingDate.value;
+    bookingTime.replaceChildren(new Option(day ? "Buscando horarios…" : "Elegí primero un día", ""));
+    bookingTime.disabled = true;
+    if (!day || bookingDate.disabled) return;
     try {
-      const response = await fetch("/api/agenda/hold", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ day: bookingDate.value, time: bookingTime.value })
-      });
-      if (!response.ok) {
-        await loadBookingSlots();
-        bookingNote.textContent = response.status === 409
-          ? "Ese horario ya no está libre. Elegí otro."
-          : "No pudimos guardar el horario. Probá de nuevo o consultá por WhatsApp.";
+      const response = await fetch("/api/agenda/availability?day=" + encodeURIComponent(day));
+      if (!response.ok) throw new Error("Agenda unavailable");
+      const { available } = await response.json();
+      if (request !== loadingSlots || bookingDate.disabled) return;
+      bookingTime.replaceChildren(new Option(available.length ? "Elegí un horario" : "Sin horarios libres", ""),
+        ...available.map(time => new Option(time, time)));
+      bookingTime.disabled = !available.length;
+      bookingNote.textContent = available.length
+        ? "El horario se guarda por 30 minutos mientras coordinás por WhatsApp."
+        : "No quedan horarios libres para ese día. Probá otra fecha.";
+    } catch {
+      if (request !== loadingSlots || bookingDate.disabled) return;
+      bookingTime.replaceChildren(new Option("Agenda no disponible", ""));
+      bookingNote.textContent = "No pudimos consultar los horarios. También podés consultar directamente por WhatsApp.";
+    }
+  }
+
+  bookingDate.addEventListener("change", loadBookingSlots);
+  bookingService.addEventListener("change", () => {
+    syncBookingFields();
+    if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
+  });
+  window.addEventListener("pageshow", () => {
+    syncBookingFields();
+    if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
+  });
+  syncBookingFields();
+
+  function buildWhatsAppMessage() {
+    const formData = new FormData(bookingForm);
+    const service = formData.get("service");
+    const plan = formData.get("plan");
+    const date = formData.get("date");
+    const time = formData.get("time");
+    const name = formData.get("name").trim();
+    const notes = formData.get("notes").trim();
+    const lines = [name ? `Hola, soy ${name}.` : "¡Hola!"];
+
+    if (service === "Gift Card") {
+      lines.push("Quisiera consultar las opciones y valores de las Gift Cards.");
+    } else {
+      lines.push(service === "Orientación"
+        ? "Quisiera coordinar un turno. ¿Me pueden orientar sobre qué masaje elegir?"
+        : `Quisiera consultar disponibilidad para: ${service}.`);
+      if (plan) lines.push(`Plan: ${plan}`);
+      if (date) lines.push(`Día preferido: ${formatDate(date)}`);
+      if (time) lines.push(`Horario preferido: ${time}`);
+    }
+
+    if (notes) lines.push(`Observaciones: ${notes}`);
+    return lines.join("\n");
+  }
+
+  bookingForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+    let message = buildWhatsAppMessage();
+    if (bookingService.value !== "Gift Card" && !localPreview) {
+      if (!bookingTime.value || bookingTime.disabled) {
+        bookingNote.textContent = "Elegí un día y un horario disponible para solicitar el turno.";
         return;
       }
-      const { id } = await response.json();
-      message += "\nCódigo de turno: " + id;
-      bookingNote.textContent = "Horario guardado por 30 minutos. Enviá el mensaje para coordinar la confirmación.";
-    } catch {
-      bookingNote.textContent = "No pudimos conectar con la agenda. Probá de nuevo.";
-      return;
-    } finally {
-      submitting = false;
-      bookingSubmit.disabled = false;
+      submitting = true;
+      bookingSubmit.disabled = true;
+      try {
+        const response = await fetch("/api/agenda/hold", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ day: bookingDate.value, time: bookingTime.value })
+        });
+        if (!response.ok) {
+          await loadBookingSlots();
+          bookingNote.textContent = response.status === 409
+            ? "Ese horario ya no está libre. Elegí otro."
+            : "No pudimos guardar el horario. Probá de nuevo o consultá por WhatsApp.";
+          return;
+        }
+        const { id } = await response.json();
+        message += "\nCódigo de turno: " + id;
+        bookingNote.textContent = "Horario guardado por 30 minutos. Enviá el mensaje para coordinar la confirmación.";
+      } catch {
+        bookingNote.textContent = "No pudimos conectar con la agenda. Probá de nuevo.";
+        return;
+      } finally {
+        submitting = false;
+        bookingSubmit.disabled = false;
+      }
     }
-  }
-  window.location.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
-});
-
-document.querySelectorAll("[data-booking-choice]").forEach((link) => {
-  link.addEventListener("click", (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    bookingService.value = link.dataset.bookingChoice;
-    bookingService.dispatchEvent(new Event("change"));
-    bookingService.focus({ preventScroll: true });
+    window.location.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
   });
-});
+
+  document.querySelectorAll("[data-booking-choice]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      bookingService.value = link.dataset.bookingChoice;
+      bookingService.dispatchEvent(new Event("change"));
+      bookingService.focus({ preventScroll: true });
+    });
+  });
+}
 
 function openBlogArticle(card) {
   const article = blogArticles[card.dataset.blogTopic];
@@ -219,27 +222,29 @@ function openBlogArticle(card) {
   blogExpanded.focus();
 }
 
-blogCards.forEach((card) => {
-  card.addEventListener("click", () => openBlogArticle(card));
-  card.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      openBlogArticle(card);
-    }
+if (blogClose) {
+  blogCards.forEach((card) => {
+    card.addEventListener("click", () => openBlogArticle(card));
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openBlogArticle(card);
+      }
+    });
   });
-});
 
-blogClose.addEventListener("click", () => {
-  blogExpanded.hidden = true;
-  blogStage.classList.remove("is-expanded");
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
+  blogClose.addEventListener("click", () => {
     blogExpanded.hidden = true;
     blogStage.classList.remove("is-expanded");
-  }
-});
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      blogExpanded.hidden = true;
+      blogStage.classList.remove("is-expanded");
+    }
+  });
+}
 
 const revealItems = document.querySelectorAll(".reveal");
 
@@ -256,4 +261,45 @@ if ("IntersectionObserver" in window) {
   revealItems.forEach((item) => observer.observe(item));
 } else {
   revealItems.forEach((item) => item.classList.add("is-visible"));
+}
+
+const pageBookingForm = document.querySelector("[data-booking-form]");
+if (pageBookingForm) initBookingForm(pageBookingForm);
+
+const bookingDisclosure = document.querySelector("[data-booking-disclosure]");
+if (bookingDisclosure) {
+  const sourceLink = bookingDisclosure.querySelector("[data-booking-source]");
+  const body = bookingDisclosure.querySelector("[data-booking-body]");
+  const status = bookingDisclosure.querySelector("[role=status]");
+  let loading = false;
+  let form;
+
+  bookingDisclosure.addEventListener("toggle", async () => {
+    if (!bookingDisclosure.open) return;
+    if (form) {
+      const date = form.elements.date;
+      if (date.value && !date.disabled) date.dispatchEvent(new Event("change"));
+      return;
+    }
+    if (loading) return;
+
+    loading = true;
+    status.textContent = "Cargando turnos\u2026";
+    try {
+      const response = await fetch(sourceLink.href);
+      if (!response.ok) throw new Error("Could not load booking");
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const source = page.querySelector("[data-booking-form]");
+      if (!source) throw new Error("Booking form missing");
+      form = document.importNode(source, true);
+      initBookingForm(form);
+      body.append(form);
+      status.textContent = "";
+    } catch {
+      form = undefined;
+      status.textContent = "No pudimos cargar el formulario.";
+    } finally {
+      loading = false;
+    }
+  });
 }
