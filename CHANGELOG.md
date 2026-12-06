@@ -2,6 +2,17 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — TOSI-003/006 y propuesta TOSI-002
+- Reservas: límite transaccional por origen HMAC de 4 intentos válidos/10 minutos y 2 retenciones pendientes simultáneas; lecturas de disponibilidad/catálogo quedan fuera de esos contadores. Excesos devuelven 429/Retry-After, duplicados 409; liberaciones/vencimientos dejan de contar.
+- Acceso administrativo: 5 fallos/15 minutos por origen, expiración automática, reinicio al autenticarse correctamente y comparación constante del hash; todas las rutas administrativas comparten protección. No hay bloqueo global y una sesión válida no suma fallos.
+- Cloudflare Worker genera identidad HMAC a partir de `CF-Connecting-IP` y no reenvía el IP sin procesar al Durable Object. La clave HMAC es un secreto nuevo, distinto de `TOSILAB_AGENDA_KEY`; no se configuró en Cloudflare ni se modificó la contraseña real de producción.
+- Contadores temporales y retenciones vencidas se limpian mediante alarmas del Durable Object; el servidor local los limpia periódicamente. Sin registrar credenciales, IP, datos de cliente ni contenido de WhatsApp.
+- `wrangler.jsonc` declara las claves de agenda y origen como `secrets.required` para bloquear despliegues Wrangler incompletos. El preflight manual de presencia de nombres y la transición de retenciones anteriores están documentados. No se configuraron secretos reales.
+- Se agregó prueba de migración que conserva reservas pendientes del esquema anterior. La API mantiene slots anteriores ocupados; durante la transición, esperar a que expiren/liberar por panel las retenciones sin origen HMAC antes de la primera publicación.
+- TOSI-002: ROADMAP registra una propuesta de catálogo único, snapshots de reservas, gestor, sincronización y migraciones aditivas. Es diseño solamente, pendiente de autorización; TOSI-010A continúa habilitado.
+- Verificación real: `node --test agenda.test.cjs`: 17 pruebas aprobadas, 0 fallidas; `node --check` individual de los módulos modificados: sin errores; `git diff --check`: sin errores. Smoke local con SQLite en memoria y claves ficticias: `/`, `/masajes`, `/enlaces`, `/agenda`, catálogo público respondieron 200; admin sin clave 401 y con clave ficticia 200. No se generaron reservas reales; las pruebas usaron solo registros ficticios en bases en memoria.
+- Wrangler no está instalado; no se probó `workerd`. Procedimiento exacto con versión 4.171.0 y secretos ficticios en AGENDA.md. Sin cambio de producción ni push/despliegue.
+
 ## 2026-12-06 — TOSI-011 y TOSI-001
 - Agenda: se agregó el control de mostrar/ocultar contraseña con SVG inline, etiquetas accesibles y botón no-submit; la autenticación no cambió y no se agregó persistencia.
 - Turnera: los 10 accesos de servicios y packs ahora pasan el identificador del catálogo; la selección se conserva durante la carga y se informa si el servicio ya no está disponible.

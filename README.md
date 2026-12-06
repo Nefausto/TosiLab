@@ -23,7 +23,7 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
 | Agenda (/agenda) | Acceso por clave; vista semanal, bloqueo/desbloqueo, confirmación/liberación de solicitudes, catálogo y precios. No hay estado «completado». |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos abiertos en [AUDITORIA.md](AUDITORIA.md). TOSI-001 y TOSI-011 implementados localmente; sin despliegue. |
+| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos abiertos en [AUDITORIA.md](AUDITORIA.md). TOSI-001, TOSI-003, TOSI-006 y TOSI-011 implementados y probados localmente; TOSI-003/006 requieren configurar el secreto HMAC de origen en Cloudflare antes de publicar. Sin despliegue. |
 
 Los servicios nuevos o inactivos del catálogo no actualizan automáticamente las tarjetas de Masajes. Precios semilla: $45.000 cuerpo completo (60 min) y $35.000 localizado; otros pueden no tener precio.
 
@@ -37,7 +37,7 @@ Los servicios nuevos o inactivos del catálogo no actualizan automáticamente la
 - Hosting configurado: Cloudflare Workers Static Assets, Worker `tosilab`, workers.dev y dominio personalizado `tosilab.com.ar` (verificado en lectura el 2026-12-06).
 - Zona horaria: America/Argentina/Buenos_Aires.
 - Servicios externos: Google Maps, Instagram, TikTok, Facebook y WhatsApp. No se detectó integración automática con Google Calendar.
-- Variables locales: TOSILAB_AGENDA_KEY, TOSILAB_PORT y opcionalmente TOSILAB_AGENDA_DB.
+- Variables locales: TOSILAB_AGENDA_KEY, TOSILAB_RATE_LIMIT_HMAC_KEY, TOSILAB_PORT y opcionalmente TOSILAB_AGENDA_DB. La clave HMAC es independiente de la clave de agenda y se requiere para las rutas protegidas.
 - Node.js 22.13+ es necesario para la agenda local. Wrangler 4.171.0 aparece en registros previos; el proyecto no lo fija en un manifiesto.
 
 ## Estructura
@@ -64,6 +64,7 @@ Los servicios nuevos o inactivos del catálogo no actualizan automáticamente la
 No requiere instalar dependencias npm. Requiere Node.js 22.13 o posterior.
 
     $env:TOSILAB_AGENDA_KEY = Read-Host 'Clave de la agenda' -MaskInput
+    $env:TOSILAB_RATE_LIMIT_HMAC_KEY = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
     node serve-tosilab.js
     node --test agenda.test.cjs
 
@@ -81,7 +82,7 @@ Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobres
 
 ## Próximas etapas
 
-Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). TOSI-011 (ojo de contraseña) y TOSI-001 (preselección de servicios) están implementados y probados localmente; falta publicar mediante autorización expresa. TOSI-003/TOSI-006 requieren aprobar una propuesta de seguridad antes de implementarse. TOSI-010A puede comenzar cuando se proporcionen/aprueben referencias; sus integraciones siguen bloqueadas por el roadmap técnico. No desplegar sin autorización expresa.
+Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). TOSI-001, TOSI-003, TOSI-006 y TOSI-011 están implementados y probados localmente. TOSI-003/006 no se publicaron: `wrangler.jsonc` exige `TOSILAB_AGENDA_KEY` y `TOSILAB_RATE_LIMIT_HMAC_KEY` como secretos requeridos para bloquear despliegues incompletos; revisar también sus nombres en Cloudflare antes de publicar. La clave administrativa productiva no se cambió. TOSI-002 tiene diseño propuesto y espera autorización. No desplegar sin autorización expresa.
 
 ## Criterios de finalización
 
@@ -102,8 +103,8 @@ Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md).
 
 ## Problemas conocidos
 
-- Atajos de servicio comparan nombres con IDs del catálogo y pueden no preseleccionar.
+- TOSI-003/006 aún no están en producción; el Worker actual no aplica estos límites hasta una publicación autorizada con los secretos requeridos.
 - Tarjetas, precios y opciones públicas son parcialmente contenido duplicado.
 - No existen horarios especiales, duración variable, cancelación del cliente ni estado completado.
-- La clave compartida no tiene rotación desde el panel ni límite de intentos visible en el código.
+- La clave compartida no tiene rotación desde el panel; la rotación y recuperación manual por Cloudflare se documenta en AGENDA.md.
 - Lighthouse, métricas reales y pruebas con lector de pantalla no se ejecutaron.

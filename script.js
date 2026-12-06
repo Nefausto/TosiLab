@@ -228,6 +228,10 @@ function initBookingForm(bookingForm) {
         });
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
+          if (response.status === 429) {
+            bookingNote.textContent = "Realizaste varias solicitudes en poco tiempo. Esperá unos minutos antes de volver a intentar";
+            return;
+          }
           if (error.error === "service_unavailable") {
             await loadCatalog();
             bookingNote.textContent = "Esa opción ya no está disponible. Elegí otra.";

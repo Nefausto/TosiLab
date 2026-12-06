@@ -1,13 +1,22 @@
 const http = require("node:http");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
-const { createAgenda, json } = require("./agenda");
+const { createAgenda, json, rateLimitsFromEnv, cleanExpiredState } = require("./agenda");
+const { createOriginKey } = require("./origin-context");
 const { DatabaseSync } = require("node:sqlite");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
-const agenda = adminKey ? createAgenda(
-  new DatabaseSync(process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite")),
-  "Bearer " + adminKey
-) : null;
+const limits = rateLimitsFromEnv(process.env);
+const database = adminKey
+  ? new DatabaseSync(process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite"))
+  : null;
+const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
+  originHmacConfigured: Boolean(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY),
+  limits
+}) : null;
+if (database) {
+  const cleanupTimer = setInterval(() => cleanExpiredState(database, Date.now(), limits), 60_000);
+  cleanupTimer.unref();
+}
 
 const files = new Map([
   ["/masajes", ["masajes.html", "text/html; charset=utf-8"]],
@@ -36,9 +45,10 @@ http.createServer(async (request, response) => {
   if (route.startsWith("/api/agenda/")) {
     try {
       if (!agenda) return json(response, 503, { error: "agenda_disabled" });
-      return await agenda(request, response, new URL(request.url, "http://localhost"));
-    } catch (error) {
-      console.error("Agenda request failed:", error.message);
+      const originKey = createOriginKey(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY, request.socket.remoteAddress);
+      return await agenda(request, response, new URL(request.url, "http://localhost"), originKey);
+    } catch {
+      console.error("Agenda request failed.");
       return json(response, 500, { error: "agenda_error" });
     }
   }

@@ -23,21 +23,23 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-003 — Limitar retenciones automatizadas
 - Prioridad: Alta.
-- Dependencias: definir política de frecuencia, ventana de retención y errores visibles.
+- Dependencias: TOSI-009; configurar `TOSILAB_RATE_LIMIT_HMAC_KEY` como secreto antes de desplegar esta versión.
 - Esfuerzo: Medio.
-- Pasos técnicos: elegir limitación que funcione entre instancias (no solo memoria del Worker); evaluar reglas por IP con minimización de datos y/o Turnstile; validar límites en servidor antes de crear hold; instrumentar errores sin registrar datos personales.
-- Criterios de aceptación: ráfagas excedentes se rechazan de forma predecible, solicitudes legítimas conservan el flujo y no se revela información de terceros.
-- Pruebas: carga controlada en entorno local/staging, límites por ventana, expiración y errores; nunca usar reservas reales.
-- Reversión: desactivar el mecanismo de forma controlada si bloquea clientes; revertir solo el código/configuración de esta tarea, sin borrar datos.
+- Pasos técnicos: completar el límite en transacciones del Durable Object; obtener IP solo de `CF-Connecting-IP` en el borde y convertirla a HMAC antes de llamar al DO; conservar únicamente HMAC, categoría y vencimiento; configurar límites por variables y limpiar contadores con alarmas.
+- Criterios de aceptación: 4 intentos válidos/10 minutos y hasta 2 retenciones pendientes por origen; disponibilidad/catálogo no consumen límite; conflictos duplicados son 409; excedentes son 429 con `Retry-After`; liberaciones/vencimientos liberan cupo; no hay IP cruda almacenada; sin secreto de origen, operaciones protegidas fallan cerradas.
+- Pruebas: límites, separación por origen, cabeceras falsificadas, concurrencia, vencimiento, liberación, limpieza y privacidad con SQLite/reloj de prueba.
+- Estado: implementado y probado localmente; pendiente configurar el secreto en Cloudflare, ejecutar pruebas compatibles con el runtime desplegado y publicar solo con autorización expresa.
+- Reversión: revertir código y variables de límites en un despliegue autorizado; no borrar filas ni datos de agenda. Los registros temporales vencen y se limpian automáticamente.
 
 ### TOSI-006 — Endurecer acceso administrativo
 - Prioridad: Alta.
-- Dependencias: política de acceso y rotación aprobada; TOSI-009 para asociar la versión activa.
+- Dependencias: TOSI-009; configurar `TOSILAB_RATE_LIMIT_HMAC_KEY` como secreto antes de desplegar esta versión. No requiere cambiar `TOSILAB_AGENDA_KEY`.
 - Esfuerzo: Medio.
-- Pasos técnicos: confirmar secreto aleatorio en Cloudflare sin leerlo ni publicarlo; definir rotación y recuperación; agregar límite a intentos; revisar expiración/uso en memoria del navegador y respuestas de error; evaluar bitácora administrativa sin guardar credenciales.
-- Criterios de aceptación: secreto ausente o inválido no permite operaciones; intentos abusivos se limitan; rotación se prueba; logs y assets no contienen secretos.
-- Pruebas: 401/200, límites, rotación en staging y revisión del bundle/logs con secretos ficticios.
-- Reversión: conservar procedimiento de retorno al secreto anterior por tiempo acotado, solo si seguridad lo aprueba; nunca registrar valores secretos en Git.
+- Pasos técnicos: limitar fallos por HMAC de origen, proteger todas las operaciones admin, comparar hash de credenciales con comparación constante, limpiar el contador tras autenticación correcta y documentar rotación/recuperación de la clave actual.
+- Criterios de aceptación: tras 5 fallos/15 minutos, el siguiente fallo recibe 429 hasta vencer la ventana; una autenticación correcta sigue permitida y reinicia el contador; orígenes independientes; nunca existe bloqueo global ni se cuentan solicitudes admin con sesión válida como fallos.
+- Pruebas: 401/200, límites, expiración, recuperación, aislamiento por origen, cabeceras falsificadas y registros sin secretos, con credenciales ficticias.
+- Estado: implementado y probado localmente; pendiente configurar el secreto en Cloudflare, validar en runtime compatible y publicar solo con autorización expresa. La contraseña productiva no fue rotada.
+- Reversión: revertir solo el código de limitación en un despliegue autorizado; recuperar o rotar `TOSILAB_AGENDA_KEY` mediante Cloudflare según AGENDA.md, sin registrar su valor.
 
 ### TOSI-011 — Mejora de usabilidad del acceso administrativo
 - Prioridad: Media.
@@ -74,12 +76,22 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-002 — Fuente coherente para servicios, precios y duración
 - Prioridad: Alta.
-- Dependencias: decisiones de contenido, precios, duración y diferencia entre masaje y pack.
+- Módulo: catálogo, turneras pública y agenda administrativa.
+- Estado: propuesta de diseño documentada; esperar autorización expresa antes de implementar.
+- Dependencias: TOSI-001 (IDs existentes), compatibilidad de reservas; coordinar el modelo con TOSI-005 antes de migrar.
 - Esfuerzo: Medio/alto.
-- Pasos técnicos: definir fuente única de catálogo público; decidir qué contenido es editorial y qué administra el panel; representar precio/duración; migración aditiva si hace falta; conservar IDs y opciones existentes.
-- Criterios de aceptación: selector, tarjetas, precio y duración concuerdan; ocultar un servicio impide reservarlo; no se pierde información histórica.
-- Pruebas: migración sobre copia, altas/ediciones/ocultamiento, lectura pública y turnera en ambos canales.
-- Reversión: respaldar base y esquema antes de migrar; migración inversa o restauración de copia solo después de comprobar compatibilidad y con autorización.
+- Modelo propuesto: conservar `id` como identificador estable; añadir nombre, tipo/categoría, modo de contratación/reserva, precio y modalidad de precio (fijo/desde/consultar), duración opcional, datos de pack (cantidad y duración por sesión cuando aplique), descripciones corta/ampliada, orden, activo, archivado, referencia a imagen permitida y marcas de actualización. Gift Card y orientación se modelan como opciones de consulta, no como turnos ficticios. No asumir precio/duración fija para packs ni opciones consultivas.
+- Historial: ampliar reservas con snapshots nullable de `service_id`, nombre mostrado, precio/modalidad y duración al momento de solicitar; no guardar datos personales. La edición futura del catálogo no altera snapshots previos. Las reservas anteriores quedan intactas y sin backfill inventado; servicios usados se archivan, no se borran.
+- Arquitectura: API administrativa valida y escribe una fuente única en SQLite del Durable Object; endpoint público entrega registros activos ordenados. IDs existentes de TOSI-001 permanecen sin renombrar. Las dos turneras usan el mismo formulario/selector. Tarjetas y CTA de servicios/paquetes se renderizan con esos datos; contenido editorial general, testimonios y SEO del negocio permanecen en HTML. Una falla de catálogo debe mostrar indisponibilidad y contacto alternativo, nunca presentar una copia posiblemente obsoleta como actual.
+- Gestor conceptual: ampliar la sección actual «Servicios y packs» como tabla/lista agrupable por categoría con filtro y estado; alta/edición explícita con Guardar/Cancelar, validación, vista previa breve, cambio de orden, activo/pausado/archivado y confirmación al archivar. Mantener el panel y sus colores actuales; no incluir carga arbitraria de archivos: `image_ref` apunta inicialmente a una allowlist de recursos existentes.
+- Selector: conservar `<select>` nativo con categorías y etiqueta resumida nombre/precio/duración. Evitar un control custom salvo que una prueba móvil, teclado y lector de pantalla demuestre paridad o mejora real.
+- Archivos previsibles: `agenda.js`, `agenda.test.cjs`, `agenda.html`, `agenda-admin.js`, `script.js`, `masajes.html`, `index.html` y `enlaces.html`; documentación y cualquier módulo de migración adicional si el diseño aprobado lo justifica. Las páginas deben compartir la misma fuente API y no volver a duplicar catálogo.
+- Pasos técnicos: inventariar filas/IDs y relaciones; acordar semántica de packs, Gift Card, consulta, precios y publicación; diseñar esquema; migrar aditivamente sobre copia; añadir API y validación; convertir tarjetas/selector/CTA a lectura del catálogo; probar error de red y reversión; publicar únicamente con autorización.
+- Contenido editorial: copy de marca, biografía, reseñas, preguntas frecuentes, ubicación y SEO general continúan editándose en HTML. Nombre, precio, tipo, descripción del tratamiento, duración, orden, imagen y visibilidad pasan al catálogo una vez aprobados los campos.
+- Compatibilidad con TOSI-005: `duration_minutes` nullable para las opciones que reservan una sesión; preparar reservas con `starts_at`/`ends_at` o inicio más duración snapshot. TOSI-005 definirá grilla de inicios (propuesta inicial: 15 minutos), solapamiento transaccional, cierre dentro de horario, bloqueos e intervalos. TOSI-002 no cambia la lógica fija actual ni activa duraciones 30/35/40/60/90.
+- Criterios de aceptación: una edición se refleja igual en selector, tarjetas y CTA de Enlaces/Masajes; inactivos no se reservan; archivados no desaparecen del histórico; IDs y precios existentes se conservan; cambios no retroactivos; Gift Card/orientación no crean reservas de turno; errores de catálogo no muestran datos caducos como vigentes; panel operable por teclado y móvil.
+- Pruebas: migración aditiva sobre copias de esquema actual y antiguo; IDs duplicados/estables; permisos, validación, alta/edición/orden/estado/archivo; snapshots antes/después de cambio; estado inactivo y catálogo caído; sincronización de ambas páginas; tests concurrentes y de solapamiento coordinados con TOSI-005; teclado, lector de pantalla y móvil para el selector/gestor.
+- Reversión: respaldo verificado antes de migrar; columnas nuevas nullable/defaults compatibles; desactivar UI nueva si falla; no borrar campos ni registros; volver a lectura anterior solo si el despliegue conserva lectura/escritura compatibles. Migración inversa solo con autorización y revisión de datos.
 
 ## Fase 4 — Gestión administrativa
 

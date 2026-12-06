@@ -84,6 +84,7 @@ async function run(task, success) {
       : error.message === "catalog_full" ? "Llegaste al máximo de 100 opciones."
       : error.message === "price" ? "Ingresá un precio en pesos enteros o dejalo vacío."
       : error.status === 409 ? "El turno cambió. La agenda muestra su estado actual."
+      : error.status === 429 ? "Realizaste varios intentos de acceso. Esperá unos minutos antes de volver a intentar."
       : "No se pudo guardar o cargar el cambio. Probá de nuevo.";
     return false;
   } finally {

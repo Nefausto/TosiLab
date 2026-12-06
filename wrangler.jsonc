@@ -4,6 +4,16 @@
   "compatibility_date": "2026-11-25",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "vars": {
+    "TOSILAB_HOLD_MAX_ATTEMPTS": "4",
+    "TOSILAB_HOLD_WINDOW_SECONDS": "600",
+    "TOSILAB_ACTIVE_HOLDS_PER_ORIGIN": "2",
+    "TOSILAB_ADMIN_MAX_FAILURES": "5",
+    "TOSILAB_ADMIN_WINDOW_SECONDS": "900"
+  },
+  "secrets": {
+    "required": ["TOSILAB_AGENDA_KEY", "TOSILAB_RATE_LIMIT_HMAC_KEY"]
+  },
   "assets": {
     "directory": "./.cloudflare-public",
     "binding": "ASSETS",
