@@ -24,6 +24,30 @@
 .socials a:active, .link:active, .website:active {
   box-shadow: 0 0 18px rgba(216, 170, 98, .36);
 }
+:is(.socials a, a.link, .visit) {
+  position: relative;
+  overflow: hidden;
+}
+.website:is(:hover, :focus-visible, :active) .visit {
+  background: #107a74;
+  color: var(--text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visit { transition: background-color .2s ease, color .2s ease; }
+  :is(.socials a, a.link):is(:hover, :focus-visible)::after,
+  .website:is(:hover, :focus-visible) .visit::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(135deg, transparent 30%, rgba(216, 170, 98, .25) 43%, rgba(255, 255, 255, .68) 50%, transparent 67%);
+    transform: translate(-100%, -100%);
+    animation: link-shine .58s ease-out forwards;
+  }
+  @keyframes link-shine {
+    to { transform: translate(100%, 100%); }
+  }
+}
 .link.booking-link {
   border-color: var(--teal);
   background: linear-gradient(115deg, rgba(53, 199, 186, .17), var(--card));
