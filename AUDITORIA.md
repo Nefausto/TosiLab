@@ -1,0 +1,292 @@
+# Auditoría técnica y de experiencia — TosiLab
+
+**Alcance:** revisión estática del repositorio local y ejecución de pruebas existentes. No se modificó producción ni se accedió a datos de clientes. Hay archivos locales modificados/sin seguimiento; este informe describe el código inspeccionado y no afirma que todo esté desplegado.
+
+## Certeza
+
+- **CONFIRMADO:** visible en código/configuración o reproducido.
+- **INFERIDO:** riesgo razonable que requiere validación adicional.
+- **NO VERIFICADO:** acceso o medición insuficiente.
+- **PROPUESTO:** todavía no implementado.
+
+## 1. Contexto y flujo
+
+TosiLab ofrece masajes en La Plata. El proyecto incluye dos páginas de enlaces (index.html y enlaces.html), página de servicios (masajes.html), panel (agenda.html, agenda-admin.js), lógica API (agenda.js), Worker (cloudflare-worker.mjs) y configuración Wrangler.
+
+Tecnologías confirmadas: HTML/CSS/JavaScript nativos, Node.js node:sqlite para local, Cloudflare Worker y Durable Object SQLite según wrangler.jsonc. No hay package.json, lockfile ni framework identificado. El historial local contiene un commit importador (0319c4d); no basta para reconstruir hitos anteriores.
+
+    Redes o acceso directo
+       -> Enlaces (/) -> Masajes (/masajes) o turnera desplegable
+       -> catálogo/disponibilidad API
+       -> solicitud retenida hasta 30 min
+       -> coordinación por WhatsApp, confirmación manual
+    Administrador -> /agenda + clave Bearer
+       -> Durable Object / SQLite
+       -> bloquea franjas, confirma/libera solicitudes,
+          activa opciones y edita precios
+       -> ambas turneras consultan agenda y catálogo
+
+El mensaje de WhatsApp y la confirmación final no son automáticos (script.js, agenda.js, AGENDA.md). Google Calendar se gestiona manualmente; no se detectó integración.
+
+## 2. Hallazgos
+
+### TOSI-001 — Los atajos de servicio no resuelven el ID del catálogo
+
+- **Módulo / severidad:** Masajes y Enlaces / alta. **Certeza:** confirmado por comparación de código.
+- **Evidencia:** masajes.html:180-205 y 250-268 usan nombres en data-booking-choice. script.js:101-115 crea opciones cuyo value es item.id; script.js:246-252 asigna el atajo solo con coincidencia exacta.
+- **Reproducción:** activar un enlace «Consultar turno»; el valor de nombre no coincide con IDs del catálogo, por lo que el selector queda vacío.
+- **Impacto:** el cliente llega al formulario sin la selección esperada.
+- **Corrección propuesta:** usar IDs estables en los enlaces o resolver nombre a ID.
+- **Aceptación:** cada tarjeta preselecciona su servicio en ambas turneras.
+
+### TOSI-002 — Catálogo editable y tarjetas públicas divergen
+
+- **Módulo / severidad:** catálogo/Masajes / alta. **Certeza:** confirmado.
+- **Evidencia:** agenda.js:3-18 define catálogo y precios iniciales; masajes.html:160-268 define tarjetas estáticas; script.js:101-116 sincroniza solo los selectores.
+- **Impacto:** activar/desactivar, agregar opciones o editar precios no actualiza tarjetas descriptivas. Puede haber diferencias entre lo que se anuncia y lo reservable.
+- **Corrección propuesta:** decidir fuente única y separar contenido editorial de datos administrables; incluir precio/duración de forma consistente.
+- **Aceptación:** los cambios administrativos se reflejan donde se promete y las opciones reservables coinciden con el contenido mostrado.
+
+### TOSI-003 — API de solicitudes sin límites de frecuencia visibles
+
+- **Módulo / severidad:** API pública / alta. **Certeza:** no se encontró rate limit; abuso es inferido.
+- **Evidencia:** agenda.js:176-189 inserta solicitudes pendientes sujetas a UNIQUE(day,time); se borran al expirar en agenda.js:150. No se encontró límite por IP/cliente ni protección antiabuso.
+- **Impacto:** automatización podría retener muchas franjas temporalmente y desplazar solicitudes reales.
+- **Corrección propuesta:** límites prudentes y protección antiabuso sin recolectar más datos de los necesarios.
+- **Aceptación:** ráfagas excedentes se limitan con error controlado y el flujo legítimo sigue funcionando.
+
+### TOSI-004 — No hay cancelación de cliente, historial ni estado «completado»
+
+- **Módulo / severidad:** operación administrativa / media. **Certeza:** confirmado.
+- **Evidencia:** agenda.js:66-72 permite pending, confirmed, blocked. agenda-admin.js:83-139 permite bloquear/liberar, confirmar/liberar. No hay estado completed.
+- **Impacto:** una sesión realizada no queda diferenciada; liberar borra la fila. No existe historial de acciones.
+- **Corrección propuesta:** acordar semántica y retención antes de implementar: bloqueado, pendiente, confirmado, cancelado y completado son distintos.
+- **Aceptación:** transiciones separadas, confirmación antes de liberar una cita confirmada y pruebas de estados.
+
+### TOSI-005 — Precio editable, duración fija
+
+- **Módulo / severidad:** catálogo e integridad / media. **Certeza:** confirmado.
+- **Evidencia:** catálogo tiene price, no duration (agenda.js:74-88); horarios son bloques fijos y UNIQUE(day,time) (agenda.js:26-40,66-72).
+- **Impacto:** no representa duraciones variables ni previene solapamiento parcial.
+- **Corrección propuesta:** definir duración por opción y regla de ocupación antes de ofrecer sesiones de distinto largo.
+- **Aceptación:** dos servicios de duraciones distintas no se superponen aun con solicitudes concurrentes; migración no altera reservas anteriores.
+
+### TOSI-006 — Clave compartida sin controles de abuso demostrados
+
+- **Módulo / severidad:** panel/API / alta. **Certeza:** comparación Bearer confirmada; fortaleza/rotación del secreto real no verificadas.
+- **Evidencia:** agenda.js:108-110 compara hash con timingSafeEqual; cloudflare-worker.mjs:8-16 exige TOSILAB_AGENDA_KEY; agenda-admin.js:36-44 mantiene la clave en memoria. No aparece rate limit de intentos.
+- **Impacto:** quien obtiene la clave puede editar disponibilidad y catálogo; no hay identidad por operador ni auditoría.
+- **Corrección propuesta:** secreto aleatorio largo, procedimiento de rotación, límites de intentos y bitácora sin incluir credenciales.
+- **Aceptación:** pruebas 401/200, límites de intentos y comprobación de que assets/logs no contienen secretos.
+
+### TOSI-007 — Imágenes PNG grandes aunque existen variantes WebP
+
+- **Módulo / severidad:** rendimiento / media. **Certeza:** tamaños confirmados; efecto final inferido.
+- **Evidencia:** portada PNG ~2,36 MB, foto secundaria PNG ~1,16 MB, monograma ~765 KB; WebP ~60 KB/~38 KB. masajes.html:97-98,212-214 usa picture para fotos; logo aún usa PNG.
+- **Impacto:** descarga adicional en redes móviles si se solicita PNG.
+- **Corrección propuesta:** optimizar formatos/tamaños incluyendo logo y medir visual y transferencia.
+- **Aceptación:** reducción medida de recursos y prueba de apariencia en pantallas de alta densidad.
+
+### TOSI-008 — Pruebas limitadas frente a carreras y UI
+
+- **Módulo / severidad:** calidad / media. **Certeza:** confirmado por agenda.test.cjs.
+- **Evidencia:** cuatro tests cubren bloqueo, catálogo, fecha pasada y migración de precio; no hay UI, concurrencia, expiración temporal real ni desconexión.
+- **Impacto:** regresiones en flujos reales pueden pasar la suite.
+- **Corrección propuesta:** ampliar tests de colisión concurrente, expiración con reloj controlado, atajos y estados de red.
+- **Aceptación:** pruebas aisladas/repetibles, sin usar datos del Durable Object productivo.
+
+### TOSI-009 — Árbol local pendiente de reconciliar
+
+- **Módulo / severidad:** operación / media. **Certeza:** confirmado en esta inspección.
+- **Evidencia:** git status muestra archivos modificados y sin seguimiento; historial con un único commit local.
+- **Impacto:** no se puede inferir que todo el código local esté en GitHub o producción.
+- **Corrección propuesta:** revisar cambios archivo por archivo y registrar una versión coherente antes de declarar paridad.
+- **Aceptación:** commit identificable, diferencias locales explicadas y versión desplegada asociada.
+
+## 3. Fortalezas
+
+| Área | Evidencia | Certeza |
+|---|---|---|
+| Colisión de horario | UNIQUE(day,time) impide dos filas por mismo bloque (agenda.js:66-72); tests secuenciales verifican conflicto | Confirmado |
+| Validación de fechas | Zona Buenos Aires, horarios pasados y límite de 30 días en backend (agenda.js:37-40,163-165) | Confirmado |
+| Protección API privada | Bearer verificado antes de operaciones admin; tests sin clave | Confirmado |
+| Catálogo persistente | Alta/activación/precio en SQLite; inactivos rechazados en hold | Confirmado |
+| DOM | UI genera texto con textContent/elementos, no concatena nombre como HTML (agenda-admin.js:165-210) | Confirmado |
+| SEO/branding | Meta tags, H1 local, datos de negocio, mapa y horarios | Confirmado en HTML/CSS |
+| Responsive | Hay breakpoints; el resultado en tamaños concretos no se midió | Código confirmado |
+
+## 4. Integridad y sincronización
+
+- Dos solicitudes simultáneas compiten por UNIQUE(day,time); existe prueba secuencial, no prueba paralela de la carrera.
+- Bloqueo administrativo y hold público usan la misma unicidad; sin prueba de estrés simultánea.
+- Página vieja recibe conflicto al insertar y recarga disponibilidad (script.js:215-227); confirmado por código, no por test browser.
+- submitting evita doble submit en una instancia; no evita clientes/dispositivos distintos (script.js:203-214).
+- Un corte de conexión tras guardar puede dejar retención pendiente sin código para el cliente, hasta 30 min: inferido del orden agenda.js:183-189.
+- Los precios no se copian en la fila appointment; una edición posterior deja sin histórico del precio.
+- Disponibilidad y API no sincronizan Calendar; bloqueos se cargan manualmente.
+- JSON API especifica no-store. TTL/purga de Cloudflare Assets no se verificó.
+
+## 5. Seguridad y privacidad
+
+- El Bearer se valida por hash constante; el valor del secret no se inspeccionó ni se reproduce aquí.
+- Las rutas admin son accesibles, pero exigen secret; la protección no depende de ocultar /agenda.
+- No se observó persistencia del secret en localStorage. El script lo conserva en memoria.
+- No se encontró limitación de intentos administrativos ni antiabuso de hold.
+- Request body tiene límite de 4096 caracteres (agenda.js:49-56).
+- SQLite no almacena nombre, teléfono, notas ni datos clínicos; estos se preparan en el mensaje de WhatsApp. Retención del tercero no auditada.
+- No se observaron encabezados CSP explícitos en el Worker. Encabezados del deployment, CORS/CSRF, WAF, Turnstile y permisos de cuenta no se verificaron.
+- No se detectó clave literal en los archivos revisados. No se escaneó historial remoto completo.
+
+## 6. UX, marca y accesibilidad
+
+Colores observados: azul noche #081724, secundario #10283B, turquesa #35C7BA, oscuro #107A74, dorado #D8AA62, arena #AA8C6B y papel #F5F8F6 (styles.css:1-15; Enlaces incluye CSS inline).
+
+- Enlaces usa acordeón para turnera: no navega fuera, pero agrega un paso.
+- Masajes ofrece accesos directos que no se enlazan al ID dinámico (TOSI-001).
+- Formularios tienen etiquetas; redes tienen aria-label; fotos de Masajes tienen texto alternativo. Logos decorativos usan alt vacío y enlaces con nombre accesible.
+- Estados de agenda muestran texto además del color.
+- No se ejecutaron axe/WCAG, lector de pantalla ni cálculo de contraste.
+- No se probaron anchos 320, 375, 390, 768, 1024 y 1440 px.
+- Microcopy sugerido:
+  - «Este horario se acaba de ocupar. Elegí otro disponible».
+  - «Tu horario queda reservado por 30 minutos; coordiná la confirmación por WhatsApp».
+  - «Ocupado: este horario no se mostrará en la turnera».
+
+## 7. Rendimiento
+
+Se inventariaron tamaños y variantes WebP. No se ejecutaron Lighthouse, throttling, CrUX ni medición LCP/INP/CLS; rendimiento queda **No evaluado**. Las WebP locales son mucho menores que los PNG, pero falta medir la carga real.
+
+## 8. Matriz de pruebas
+
+Se ejecutó node --test agenda.test.cjs: **4 aprobadas, 0 fallidas**, SQLite en memoria. Los casos UI no se dan por aprobados con inspección estática.
+
+| ID | Escenario | Resultado esperado / obtenido | Estado | Evidencia |
+|---|---|---|---|---|
+| T1 | Bloquear/desbloquear horario | API elimina/reincorpora disponibilidad; comprobado | APROBADO | agenda.test.cjs test 1 |
+| T2 | Alta/ocultar/precio/migración | Persiste y rechaza servicio inactivo; comprobado | APROBADO | tests 2 y 4 |
+| T3 | Fecha pasada | No disponible al público; horarios legibles por admin; comprobado | APROBADO | test 3 |
+| T4 | Admin sin clave | 401 en handler simulado; comprobado | APROBADO | tests 1, 2 y 4 |
+| T5 | CTA desde tarjetas | Debe seleccionar opción; nombre/ID divergen | FALLIDO | masajes.html, script.js:246-252 |
+| T6 | Dos clientes simultáneos | Solo un hold | NO EJECUTADO | Sin prueba concurrente |
+| T7 | Corte después de hold | Mensaje recuperable, expiración clara | NO EJECUTADO | Sin prueba browser |
+| T8 | Reinicio/recarga y retención | Estado/código entendible | NO EJECUTADO | Sin historial por cliente |
+| T9 | Cambios administrativos reales | Persistencia y auditabilidad | NO EJECUTADO | Producción no tocada |
+| T10 | Marcar sesión realizada | Estado separado de bloqueado/cancelado | FALLIDO | El estado no existe |
+| T11 | Responsive 320–1440 | Sin desborde ni solape | NO EJECUTADO | Sin prueba visual |
+| T12 | WCAG 2.2 AA | Teclado/contraste/lector accesibles | NO EJECUTADO | Sin auditoría |
+| T13 | Previews sociales | Metadatos procesados por plataformas | NO EJECUTADO | Tags presentes; caché no comprobada |
+| T14 | Google Calendar automático | Cambios sincronizados | NO APLICA | Carga manual documentada |
+
+## 9. Hoja de ruta
+
+| ID | Propuesta | Módulo | Impacto | Esfuerzo | Prioridad | Dependencia | Criterio |
+|---|---|---|---|---|---|---|---|
+| TOSI-001 | Alinear IDs de atajos con catálogo | Turnera | UX/operativo | Rápido | Alta | IDs estables | Cada CTA selecciona opción correcta |
+| TOSI-002 | Fuente única de servicios/precio/duración | Masajes/catálogo | Operativo/comercial | Medio | Alta | Definir modelo | Tarjetas, selector y detalle coinciden |
+| TOSI-003 | Límites de retención/abuso | API | Seguridad/operativo | Medio | Alta | Política antiabuso | Ráfagas limitadas y solicitudes legítimas intactas |
+| TOSI-004 | Estados e historial mínimo | Agenda | Operativo | Medio | Media | Acordar estados/retención | Estados distintos y transiciones verificables |
+| TOSI-005 | Duración variable/intervalos | Agenda/API | Integridad | Largo | Media | Modelo y migración | No hay intervalos superpuestos |
+| TOSI-006 | Endurecer acceso admin | Seguridad | Seguridad | Medio | Alta | Rotación/acceso | Límite de intentos y rotación documentada |
+| TOSI-007 | Optimizar imágenes/logo | Rendimiento | Técnico/UX | Rápido | Media | Prueba visual | Bytes bajan y apariencia se conserva |
+| TOSI-008 | Pruebas concurrentes/UI | Calidad | Técnico/UX | Medio | Alta | Test browser | Carreras, CTA, fallos y móvil cubiertos |
+| TOSI-009 | Reconciliar Git/despliegue | Operación | Mantenibilidad | Rápido | Alta | Revisar diff | Commit y versión Worker identificables |
+
+Efectos secundarios a considerar: catálogo/duración requieren migración aditiva; historial puede contener datos personales; rotar secret invalida sesiones; optimizar imágenes puede cambiar encuadre. Ninguna propuesta se implementó.
+
+## 10. Puntuación orientativa
+
+| Área | Puntuación | Evidencia | Problema principal |
+|---|---:|---|---|
+| Enlaces | 6/10 | Redes, dirección, CTA y turnera | Atajos no resuelven IDs |
+| Turnera pública | 5/10 | Disponibilidad, validación, hold, conflicto único | Sin confirmación automática; CTA inconsistente |
+| Agenda admin | 6/10 | Bloqueo, catálogo, precio y auth | Sin completo/historial |
+| Seguridad | 4/10 | Bearer y comparación constante | Sin rate limit demostrado |
+| Integridad | 6/10 | Unicidad y tests | Sin carrera real ni duración variable |
+| Experiencia móvil | No evaluado | CSS responsive | Sin medición visual |
+| Accesibilidad | No evaluado | Labels/ARIA | Sin auditoría WCAG |
+| Rendimiento | No evaluado | WebP/tamaños | Sin Lighthouse/CrUX |
+| Identidad visual | 7/10 | Tokens y logos presentes | No se revisó todo el recorrido |
+| Mantenibilidad | 5/10 | Agenda separada | Contenido duplicado y árbol sin consolidar |
+| Documentación | 5/10 | AGENDA.md | Arquitectura/roadmap faltaban antes |
+
+No se calcula un puntaje global.
+
+## 11. Límites y resumen ejecutivo
+
+No hubo despliegue, migración, escritura en producción ni consulta autenticada. El secret de Cloudflare no se inspeccionó. No se ejecutaron Lighthouse, axe, lector de pantalla, pruebas de carga ni seis tamaños de viewport. No se confirmó paridad con GitHub.
+
+TosiLab tiene una base de Worker/SQLite con disponibilidad por bloque y cuatro pruebas locales aprobadas. El problema principal es la incoherencia entre catálogo editable, CTA y contenido/precio estáticos. La API pública no muestra límites contra solicitudes automatizadas. Acciones sugeridas: alinear IDs; decidir fuente única de precio/duración; añadir protecciones y pruebas concurrentes.
+
+## 12. Verificación de consolidación — 2026-12-06
+
+- Git local: branch main; HEAD 0319c4d0f053471c63ada2baeeb9303e9962d837 (Add TosiLab project); ningún remoto configurado. El árbol tiene cambios en index.html, script.js, serve-tosilab.js y styles.css, además de fuentes, assets y documentación sin seguimiento. No se descartó ni sobrescribió ningún cambio existente.
+- GitHub: lectura disponible para Nefausto/TosiLab. main apunta a 764c2627c7a82e01b54b5e8dcdf64eb221a7858e (Update TosiLab agenda, prices, login and location). El endpoint compare devolvió 404 para el HEAD local, por lo que no existe una base común confirmada. El árbol remoto sí fue leído: los hashes de las fuentes de aplicación comparadas (incluyendo HTML, JS, CSS, Worker, configuración y assets publicados) coinciden con el contenido local normalizado. README local difiere del README remoto, cuyo tamaño es 9 bytes. El repositorio remoto no estaba configurado como remote en el clon local.
+- Cloudflare: sesión autenticada, pero la lectura de la lista de Workers devolvió 403 por falta de scope Workers Scripts/Metadata Read. No se pudo comprobar código ni versión desplegada ni compararla con GitHub/local.
+- Punto de restauración propuesto: el commit remoto Nefausto/TosiLab main, 764c2627c7a82e01b54b5e8dcdf64eb221a7858e, como referencia de la última versión fuente verificable en GitHub. No es el HEAD local y no está configurado como remote; antes de usarlo para restaurar, crear una copia y revisar la diferencia documental. No se ejecutó checkout ni se creó una referencia local.
+- En control de versiones: páginas, scripts fuente, Worker/configuración, tests, documentación vigente y assets utilizados por las páginas. Excluidos por .gitignore: .tosilab-agenda.sqlite*, .wrangler/ y .cloudflare-public/. Existe .tosilab-agenda.sqlite.preview en local y está ignorada. No existen .env ni .env.local en la raíz. La búsqueda local de patrones conocidos de claves/privadas no reportó coincidencias; esto no sustituye una auditoría completa del historial.
+- La inspección no abrió ni imprimió el contenido de la base SQLite local. Tests ejecutados con la suite existente: 4 aprobados, 0 fallidos. El servidor de desarrollo respondió 200 para /, /masajes, /enlaces, /agenda y /api/agenda/catalog al ejecutarse en el proceso de prueba con TOSILAB_AGENDA_DB=:memory:, clave ficticia y puerto 5186; no se hizo POST ni se generó un turno.
+- Riesgos/pendientes: ausencia de remote impide operaciones Git remotas normales desde este clon; local HEAD y GitHub tienen historias distintas; Cloudflare queda sin verificar. No se realizaron commits, pushes, migraciones, escrituras de producción ni despliegues.
+
+## 13. Consolidación autorizada — 2026-12-06
+
+### Respaldo
+
+Se creó una copia fuera del repositorio público: C:\Users\faust\.codex\backups\TosiLab\TosiLab-pre-reconcile-2026-12-06.zip. El ZIP se validó comparando SHA-256 de cada entrada con su archivo original. Incluye 33 archivos de código, documentación y assets. Excluye .git, .env/.dev.vars, bases SQLite y los directorios generados .wrangler/ y .cloudflare-public/. La copia previa no contiene datos de agenda ni historial Git.
+
+Recuperación: verificar el SHA-256 publicado al entregar; extraer a una carpeta nueva; inspeccionar la carpeta source-<id>; clonar GitHub en otra carpeta si se necesita historia; comparar y copiar selectivamente. No extraer sobre el árbol de trabajo ni ejecutar checkout/reset para restaurar.
+
+### Git e inventario
+
+- origin se configuró como https://github.com/Nefausto/TosiLab.git, confirmado por la API de GitHub, y git fetch origin terminó correctamente.
+- HEAD local main: 0319c4d0f053471c63ada2baeeb9303e9962d837, un commit local. origin/main: 764c2627c7a82e01b54b5e8dcdf64eb221a7858e, 12 commits exclusivos. git merge-base main origin/main no devuelve base; git rev-list --left-right --count main...origin/main devuelve 1 12.
+- No hay diferencia de paths entre los archivos locales necesarios de la aplicación/documentación y origin/main; el árbol local tiene paths adicionales: AGENTS.md, AUDITORIA.md, CHANGELOG.md, ROADMAP.md, assets/logo-masajes-tosi-mark.png y assets/logo-masajes-tosi.png. Los dos PNG son archivos heredados locales; no se eliminaron.
+- En archivos comunes, .gitignore difiere por las reglas de credenciales, README.md es documentación local y styles.css tenía solo CRLF/LF; el contenido de styles.css es idéntico tras normalizar finales de línea. Los demás archivos de aplicación comparados coinciden con origin/main.
+- origin/dev sí comparte base con origin/main en af961b9d1306f3f1aa2865bc076817e2ab02ea38, pero está 11 commits adelante y agrega una refactorización amplia con pnpm, TypeScript, Vitest y una capa repository/core. Es una línea de trabajo distinta; no se incorporó.
+- .gitignore conserva reglas previas y ahora excluye .env, .env.*, .dev.vars y .dev.vars.*; las excepciones !.env.example y !.dev.vars.example permiten ejemplos. git check-ignore confirmó ignorados los nombres secretos y no ignorados los nombres de ejemplo.
+- No se encontraron nombres sensibles en los árboles/objetos de las referencias consultadas ni coincidencias de patrones de claves conocidas en el contenido escaneado. Esto no demuestra que todo secreto posible esté ausente, pero no se imprimió ni expuso ningún valor.
+
+### Cloudflare — lectura
+
+- La sesión actual puede listar scripts, descargar el código de tosilab y consultar deployments. No falta permiso de lectura para las comprobaciones realizadas.
+- Permiso mínimo recomendado para repetirlo: Workers Content Read-Only, limitado al alcance Individual Workers y al Worker tosilab. Workers Metadata Read-Only no alcanza para leer código fuente; no conceder Workers Scripts Write.
+- Configuración sugerida: Cloudflare Dashboard → Manage Account → Members/policy → alcance Individual Workers → seleccionar tosilab → rol Content Read-Only. Para un API token, aplicar la misma política de solo lectura y el recurso individual.
+- Recurso verificado: Worker tosilab, con módulos/assets y Durable Object BookingCalendar. La lista de deployments muestra una versión activa de 100% creada desde Dashboard el 2026-12-06T21:18:32Z, además de la deployment anterior etiquetada con el commit 764c262.
+- La versión activa reciente no está etiquetada con un commit. El endpoint fuente devuelve un bundle de Worker distinto del archivo fuente aislado; no se cuenta con una build reproducible local/manifiesto de dependencias para demostrar igualdad binaria. Paridad de producción con origin/main queda NO VERIFICADA. No se consultó ni alteró la base productiva o sus turnos.
+
+### Estrategia segura recomendada
+
+No fusionar las dos historias con --allow-unrelated-histories ni mover a la fuerza main. Mantener el respaldo y el árbol actual intactos. Usar origin/main como base en un clon/worktree nuevo; transferir selectivamente los documentos y revisar si los dos logos heredados deben conservarse; volver a ejecutar pruebas y auditorías de secretos; pedir aprobación antes del primer commit o de cualquier cambio remoto. Evaluar origin/dev por separado y no mezclar su refactorización en esta consolidación.
+
+**Estado de esa revisión histórica:** EN CURSO. La actualización de cierre se documenta a continuación.
+
+## 14. Cierre parcial autorizado de TOSI-009 — 2026-12-06
+
+### Base e historial
+
+- `origin` es `https://github.com/Nefausto/TosiLab.git`; `git fetch origin` terminó correctamente. La base elegida es `origin/main` en `764c2627c7a82e01b54b5e8dcdf64eb221a7858e`.
+- El clon original permanece intacto en `C:\Users\faust\OneDrive\Documents\pagina de masajes`, en `main` con HEAD `0319c4d0f053471c63ada2baeeb9303e9962d837`. `main` local y `origin/main` no tienen base común (`git merge-base` vacío; conteo exclusivo 1/12). No se combinaron historiales ni se incorporó `origin/dev`.
+- Worktree en `C:\Users\faust\.codex\worktrees\integration-consolidacion\TosiLab`, rama `integration/consolidacion`, basada en `origin/main`. Se trasladaron README.md, AGENTS.md, AUDITORIA.md, ROADMAP.md, CHANGELOG.md y .gitignore. AGENDA.md se conserva desde origin/main.
+
+### Respaldo, credenciales y logos heredados
+
+- Respaldo privado accesible: `C:\Users\faust\.codex\backups\TosiLab\TosiLab-pre-reconcile-2026-12-06.zip`; 33 entradas; SHA-256 `4F709982EB3493943BFC96A839DCEEAE806FA4D9BB519B9DDDB3CB4B63B8E86C`. El árbol original no se sobrescribió.
+- .gitignore conserva `.tosilab-agenda.sqlite*`, `.cloudflare-public/`, `.wrangler/`; excluye `.env`, `.env.*`, `.dev.vars`, `.dev.vars.*` y permite `.env.example`, `.dev.vars.example`. No se agregaron secretos, bases de datos ni artefactos generados al commit.
+- `logo-masajes-tosi-mark.png`: PNG, 500 x 430 px, 365243 bytes. `logo-masajes-tosi.png`: PNG, 1254 x 1254 px, 1683423 bytes. No están referenciados por HTML/CSS/JS ni por `reorganizar.cjs`. Se conservaron las copias del worktree en `archive/legacy-logos/`; los originales permanecen intactos. El generador publica una lista explícita de archivos bajo `.cloudflare-public`, por lo que el archivo no se publica. No se sustituyeron logos oficiales.
+
+### Cloudflare frente a origin/main
+
+- La versión activa del Worker `tosilab` es una publicación desde Dashboard (`dash`), al 100%, creada `2026-12-06T21:18:32Z`, versión `ea72308c-b128-4e07-bc3c-1910b048cb21`, anotada “Versión implementada ea72308c”. No contiene SHA de Git verificable.
+- La deployment anterior es Wrangler, `2026-12-06T18:35:12Z`, con anotación “Update TosiLab agenda, prices, login and location (764c262)”. Esto asocia solo esa versión previa con el prefijo de `origin/main`, no demuestra la procedencia de la versión activa.
+- Configuración leída: compatibility date `2026-11-25`, `nodejs_compat`, assets (`ASSETS`), Durable Object (`CALENDAR` / clase `BookingCalendar`) y secreto `TOSILAB_AGENDA_KEY` (se consultó solo el nombre, no su valor). Subdominio workers.dev habilitado. El dominio `tosilab.com.ar` está asociado al servicio `tosilab` en producción.
+- Se descargó el contenido fuente del Worker para inspección, sin abrir el Durable Object ni sus registros. El cuerpo empaquetado recibido tiene 14786 caracteres; `cloudflare-worker.mjs` en origin/main ocupa 1542 bytes. Por diferencias de empaquetado y falta de build reproducible/manifiesto de módulos no se puede concluir igualdad binaria. No se obtuvo un inventario verificable de cada asset desplegado/ruta; la correspondencia completa de producción con origin/main sigue sin probarse.
+- `wrangler.jsonc` en origin/main declara Worker `tosilab`, `workers_dev: true`, assets desde `.cloudflare-public`, prioridad del Worker para `/api/agenda/*` y binding `CALENDAR` para `BookingCalendar`. `reorganizar.cjs` publica una allowlist explícita de recursos. No se leyeron filas, turnos ni estado productivo.
+- Trazabilidad futura: en cada despliegue autorizado, registrar SHA completo en anotaciones y `version_metadata`; conservar manifiesto de build con hashes SHA-256 de módulos y assets asociado al commit. No se desplegó en esta tarea.
+
+### Verificación y estado
+
+- `node --test agenda.test.cjs`: 4 aprobadas, 0 fallidas, con SQLite en memoria.
+- `git diff --check` y `git diff --cached --check`: sin errores antes de crear el commit local.
+- Smoke test local: servidor en loopback, base en memoria y clave ficticia; pruebas de páginas, panel y API sin escribir en producción ni generar turnos reales. Los detalles se registran en la entrega del chat.
+- Sin cambios funcionales; sin migraciones, lectura de datos productivos, push, merge a main ni despliegue.
+
+**Estado TOSI-009: PARCIAL / NO CERRADO.** La integración documental y el punto de desarrollo basado en origin/main quedaron establecidos. La trazabilidad exacta entre deployment activa, commit y artefacto sigue pendiente, por lo que no se satisfacen todos los criterios de aceptación.

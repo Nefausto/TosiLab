@@ -1,0 +1,146 @@
+# Roadmap de consolidación y evolución — TosiLab
+
+Las tareas están pendientes hasta que se implementen y verifiquen. No realizar cambios funcionales, migraciones o despliegues sin aprobación del usuario. Los esfuerzos son estimaciones relativas, no compromisos de calendario.
+
+## Fase 1 — Consolidación
+
+### TOSI-009 — Reconciliar árbol local, GitHub y Cloudflare
+- Prioridad: Alta.
+- Dependencias: ninguna.
+- Esfuerzo: Bajo/medio.
+- Pasos técnicos: confirmar branch y commit base; comparar estado limpio y sin seguimiento; revisar remotos, ignore rules y archivos sensibles; asociar el commit fuente al Worker desplegado. No incorporar archivos al control de versiones hasta revisar su procedencia.
+- Criterios de aceptación: archivos fuente esperados y assets inventariados; secretos, bases locales y salidas generadas excluidos; commit de restauración identificable; relación local/GitHub/Cloudflare documentada.
+- Pruebas: git status, diff, lista de remotos, comprobación de ignore, búsqueda de credenciales sin imprimir valores y hashes/versión desplegada.
+- Reversión: no hay cambios de aplicación. Para cambios documentales, restaurar solo las líneas introducidas tras autorización; no resetear ni limpiar el árbol.
+
+**Estado verificado — 2026-12-06: PARCIAL / NO CERRADO**
+- Completado en `integration/consolidacion`: worktree limpio basado en `origin/main`; rama creada sin incorporar `origin/dev`; documentos seleccionados trasladados; logos heredados archivados fuera de recursos públicos; reglas de credenciales conservadas; respaldo privado accesible; pruebas y smoke test local ejecutados; commit local de integración creado.
+- Pendiente: la deployment activa se publicó desde Dashboard y no expone una referencia fiable al commit fuente. La deployment anterior sí declara `764c262`, pero no demuestra el origen del bundle activo. Sin una build reproducible y metadatos de despliegue no se puede satisfacer la trazabilidad producción-commit.
+- Criterio pendiente y mecanismo recomendado: registrar SHA completo en anotaciones/metadatos de cada deployment y guardar artefacto/manifiesto de build con hashes de assets; verificar en un despliegue futuro autorizado. No se hizo despliegue en esta tarea.
+- Mantener TOSI-009 abierto hasta comprobar la trazabilidad; no confundir la integración documental con paridad exacta de producción.
+
+## Fase 2 — Seguridad e integridad
+
+### TOSI-003 — Limitar retenciones automatizadas
+- Prioridad: Alta.
+- Dependencias: definir política de frecuencia, ventana de retención y errores visibles.
+- Esfuerzo: Medio.
+- Pasos técnicos: elegir limitación que funcione entre instancias (no solo memoria del Worker); evaluar reglas por IP con minimización de datos y/o Turnstile; validar límites en servidor antes de crear hold; instrumentar errores sin registrar datos personales.
+- Criterios de aceptación: ráfagas excedentes se rechazan de forma predecible, solicitudes legítimas conservan el flujo y no se revela información de terceros.
+- Pruebas: carga controlada en entorno local/staging, límites por ventana, expiración y errores; nunca usar reservas reales.
+- Reversión: desactivar el mecanismo de forma controlada si bloquea clientes; revertir solo el código/configuración de esta tarea, sin borrar datos.
+
+### TOSI-006 — Endurecer acceso administrativo
+- Prioridad: Alta.
+- Dependencias: política de acceso y rotación aprobada; TOSI-009 para asociar la versión activa.
+- Esfuerzo: Medio.
+- Pasos técnicos: confirmar secreto aleatorio en Cloudflare sin leerlo ni publicarlo; definir rotación y recuperación; agregar límite a intentos; revisar expiración/uso en memoria del navegador y respuestas de error; evaluar bitácora administrativa sin guardar credenciales.
+- Criterios de aceptación: secreto ausente o inválido no permite operaciones; intentos abusivos se limitan; rotación se prueba; logs y assets no contienen secretos.
+- Pruebas: 401/200, límites, rotación en staging y revisión del bundle/logs con secretos ficticios.
+- Reversión: conservar procedimiento de retorno al secreto anterior por tiempo acotado, solo si seguridad lo aprueba; nunca registrar valores secretos en Git.
+
+### TOSI-008 (parcial) — Concurrencia y seguridad
+- Prioridad: Alta.
+- Dependencias: TOSI-003 y TOSI-006; harness aislado de pruebas.
+- Esfuerzo: Medio.
+- Pasos técnicos: probar dos holds simultáneos para el mismo bloque; carrera entre hold y bloqueo; fechas, servicio inactivo, payload límite, auth y expiración con reloj controlado.
+- Criterios de aceptación: exactamente una operación concurrente ocupa el bloque; ninguna operación no autorizada cambia datos; los tests son repetibles y aislados.
+- Pruebas: node:test con base en memoria, barreras concurrentes y reloj controlado; sin llamadas a producción.
+- Reversión: retirar únicamente tests/harness defectuosos; mantener invariantes de unicidad y auth intactas.
+
+## Fase 3 — Sincronización de catálogo
+
+### TOSI-001 — Resolver atajos al servicio correcto
+- Prioridad: Alta.
+- Dependencias: acordar IDs estables del catálogo.
+- Esfuerzo: Bajo.
+- Pasos técnicos: usar IDs en los data-booking-choice o mapear nombre/ID de modo explícito; manejar opción oculta o eliminada con mensaje accesible; probar Masajes y Enlaces.
+- Criterios de aceptación: cada acceso directo preselecciona el mismo servicio que su tarjeta y el selector funciona con teclado.
+- Pruebas: tests de mapeo y navegación de navegador para cada tarjeta, incluido servicio inactivo.
+- Reversión: restaurar los valores previos de los accesos directos si falla una selección, sin borrar catálogo.
+
+### TOSI-002 — Fuente coherente para servicios, precios y duración
+- Prioridad: Alta.
+- Dependencias: decisiones de contenido, precios, duración y diferencia entre masaje y pack.
+- Esfuerzo: Medio/alto.
+- Pasos técnicos: definir fuente única de catálogo público; decidir qué contenido es editorial y qué administra el panel; representar precio/duración; migración aditiva si hace falta; conservar IDs y opciones existentes.
+- Criterios de aceptación: selector, tarjetas, precio y duración concuerdan; ocultar un servicio impide reservarlo; no se pierde información histórica.
+- Pruebas: migración sobre copia, altas/ediciones/ocultamiento, lectura pública y turnera en ambos canales.
+- Reversión: respaldar base y esquema antes de migrar; migración inversa o restauración de copia solo después de comprobar compatibilidad y con autorización.
+
+## Fase 4 — Gestión administrativa
+
+### TOSI-004 — Estados e historial de solicitudes
+- Prioridad: Media.
+- Dependencias: definir ciclo de vida y política de retención de datos.
+- Esfuerzo: Medio.
+- Pasos técnicos: separar bloqueado, pendiente, confirmado, cancelado y completado; diseñar permisos y transiciones; decidir auditoría mínima y plazo de conservación antes de agregar datos identificables.
+- Criterios de aceptación: una sesión completada no se confunde con bloqueada ni se borra al liberar; acciones críticas son trazables; retención es explícita.
+- Pruebas: transiciones válidas/inválidas, vencimiento, autorización, migración con registros ficticios.
+- Reversión: migración aditiva con valores por defecto; conservar columnas/datos anteriores y desactivar UI nueva sin borrar historial.
+
+### TOSI-005 — Duración variable y prevención de solapamientos
+- Prioridad: Media.
+- Dependencias: TOSI-002; definir granularidad horaria y compatibilidad con citas existentes.
+- Esfuerzo: Alto.
+- Pasos técnicos: diseñar intervalos de inicio/fin y zonas horarias; detectar colisiones transaccionalmente; migrar datos; asegurar que bloqueos administrativos respeten duración completa.
+- Criterios de aceptación: servicios de distinta duración bloquean todos sus intervalos; ningún par de citas se solapa incluso bajo concurrencia; turnera y panel muestran igual disponibilidad.
+- Pruebas: límites de horario, DST/zona Buenos Aires, carreras, cambios de duración y migración sobre copia.
+- Reversión: migración versionada y respaldo validado; mantener lectura del formato anterior hasta confirmar integridad.
+
+## Fase 5 — Calidad y rendimiento
+
+### TOSI-007 — Optimizar imágenes y recursos
+- Prioridad: Media.
+- Dependencias: TOSI-009; preservar logo, encuadre y calidad aprobados.
+- Esfuerzo: Bajo/medio.
+- Pasos técnicos: auditar bytes servidos, dimensiones y formato; usar variantes modernas para fotos y logo; reservar fallbacks necesarios; revisar carga diferida y dimensiones.
+- Criterios de aceptación: bytes descargados bajan en rutas principales sin degradar nitidez ni alterar la identidad visual.
+- Pruebas: comparar transferencia, dimensiones y captura visual móvil/escritorio; Lighthouse antes/después.
+- Reversión: volver a las rutas originales de imagen si hay pérdida o incompatibilidad.
+
+### TOSI-008 (restante) — Cobertura de interfaz y fallos
+- Prioridad: Media/alta.
+- Dependencias: TOSI-001 a TOSI-006 según flujo probado.
+- Esfuerzo: Medio.
+- Pasos técnicos: agregar pruebas de CTA, estados de carga/error, offline, expiración, persistencia y reintentos; automatizar flujos del panel y turneras.
+- Criterios de aceptación: casos críticos repetibles en CI/local sin cuenta ni datos productivos.
+- Pruebas: suite API y navegador con mocks/DB efímera.
+- Reversión: retirar automatización no confiable sin reducir pruebas de regresión existentes.
+
+### Accesibilidad
+- Prioridad: Media.
+- Dependencias: superficies públicas y administrativas estabilizadas.
+- Esfuerzo: Medio.
+- Pasos técnicos: evaluar teclado, foco, labels, lector de pantalla, movimiento reducido, contraste y errores anunciados.
+- Criterios de aceptación: tareas principales completables sin mouse y sin información transmitida solo por color; hallazgos WCAG registrados.
+- Pruebas: revisión manual, axe u otra herramienta acordada y pruebas de teclado/lector.
+- Reversión: cambios de accesibilidad no deben retirarse para preservar decoración; revertir solo una solución que rompa navegación y reemplazarla por una compatible.
+
+### Experiencia móvil
+- Prioridad: Media.
+- Dependencias: contenido UI aprobado.
+- Esfuerzo: Medio.
+- Pasos técnicos: probar 320, 375, 390, 768, 1024 y 1440 px; revisar desbordes, foco, formularios y agenda densa.
+- Criterios de aceptación: sin solapamiento ni controles inaccesibles, especialmente en turnera y administración.
+- Pruebas: capturas y navegación de los flujos principales en tamaños definidos.
+- Reversión: retirar únicamente reglas responsive nuevas que causen regresión, preservando el diseño existente.
+
+### Lighthouse
+- Prioridad: Media.
+- Dependencias: TOSI-007, experiencia móvil y servidor/entorno acordados.
+- Esfuerzo: Bajo/medio.
+- Pasos técnicos: medir páginas principales en entorno reproducible, registrar perfil/dispositivo y guardar métricas antes/después; priorizar LCP, CLS, INP y accesibilidad.
+- Criterios de aceptación: informe repetible y cambios respaldados por mediciones, no por puntuación aislada.
+- Pruebas: Lighthouse local/staging para Enlaces, Masajes y Agenda; no usar datos reales.
+- Reversión: revertir optimización que empeore métricas importantes o visuales; conservar informe como referencia.
+
+## Reglas para futuras tareas
+
+- Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
+- Cada mejora funcional debe incluir pruebas pertinentes y registrar su resultado real.
+- Cada modificación aprobada debe quedar registrada en Git; revisar el diff y excluir secretos, bases locales y artefactos generados.
+- Relacionar cada despliegue futuro con el SHA completo del commit fuente y metadatos del proceso de build/empaquetado.
+- Actualizar README.md, AUDITORIA.md, ROADMAP.md y CHANGELOG.md cuando el cambio afecte su contenido.
+- No desplegar sin autorización expresa del usuario.
+- Mantener el alcance de la tarea aprobada; solicitar aprobación antes de decisiones técnicas no autorizadas.

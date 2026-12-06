@@ -1,1 +1,109 @@
-# TosiLab
+# TosiLab — Plataforma web
+
+Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Incluye una página de enlaces, una página informativa con solicitud de turnos y un panel privado de agenda.
+
+## Documentación
+
+- [AGENTS.md](AGENTS.md): reglas permanentes para agentes y colaboradores.
+- [AUDITORIA.md](AUDITORIA.md): estado técnico, hallazgos y límites de verificación.
+- [ROADMAP.md](ROADMAP.md): fases, criterios, pruebas y reversión de las mejoras pendientes.
+- [CHANGELOG.md](CHANGELOG.md): registro de hechos y cambios comprobados.
+- [AGENDA.md](AGENDA.md): uso local y operación de la agenda.
+
+## Cómo se usa
+
+El visitante llega a Enlaces o Masajes, consulta información y selecciona opción, fecha y horario. La API guarda una solicitud pendiente por 30 minutos y abre WhatsApp para coordinar; la confirmación final depende de la conversación. El administrador entra al panel con una clave, ve horarios, bloquea franjas y administra opciones y precios. Ambas turneras consultan la agenda y el catálogo del Worker.
+
+## Estado actual
+
+| Módulo | Estado verificado en el código |
+|---|---|
+| Enlaces (/ y /enlaces) | Sitio estático con redes, ubicación, acceso a Masajes y turnera desplegable. |
+| Masajes (/masajes) | Página informativa, formulario, packs, WhatsApp, reseñas y mapa. Las tarjetas son contenido estático. |
+| Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
+| Agenda (/agenda) | Acceso por clave; vista semanal, bloqueo/desbloqueo, confirmación/liberación de solicitudes, catálogo y precios. No hay estado «completado». |
+| Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
+| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos TOSI-001 a TOSI-009 en [AUDITORIA.md](AUDITORIA.md). |
+
+Los servicios nuevos o inactivos del catálogo no actualizan automáticamente las tarjetas de Masajes. Precios semilla: $45.000 cuerpo completo (60 min) y $35.000 localizado; otros pueden no tener precio.
+
+## Arquitectura
+
+- Frontend: HTML, CSS y JavaScript nativos; no se encontró framework ni paquete npm.
+- Backend: Cloudflare Worker en cloudflare-worker.mjs; servidor local en serve-tosilab.js.
+- Base: SQLite de Durable Object en Cloudflare o node:sqlite local.
+- Autenticación: secreto compartido Bearer para operaciones administrativas, configurado en Cloudflare como TOSILAB_AGENDA_KEY. No son cuentas individuales.
+- API: /api/agenda/availability, /api/agenda/hold, /api/agenda/catalog, /api/agenda/admin y /api/agenda/admin/catalog.
+- Hosting configurado: Cloudflare Workers Static Assets, Worker `tosilab`, workers.dev y dominio personalizado `tosilab.com.ar` (verificado en lectura el 2026-12-06).
+- Zona horaria: America/Argentina/Buenos_Aires.
+- Servicios externos: Google Maps, Instagram, TikTok, Facebook y WhatsApp. No se detectó integración automática con Google Calendar.
+- Variables locales: TOSILAB_AGENDA_KEY, TOSILAB_PORT y opcionalmente TOSILAB_AGENDA_DB.
+- Node.js 22.13+ es necesario para la agenda local. Wrangler 4.171.0 aparece en registros previos; el proyecto no lo fija en un manifiesto.
+
+## Estructura
+
+    index.html                 Enlaces y turnera compacta
+    enlaces.html               Copia de la página de enlaces
+    masajes.html               Servicios, packs, turnos y ubicación
+    styles.css                 Estilos principales
+    script.js                  Navegación, turnera y contenidos
+    agenda.html                Panel administrativo
+    agenda-admin.js            Interacciones del panel
+    agenda.js                  Reglas de agenda y catálogo
+    agenda.test.cjs            Pruebas API con SQLite en memoria
+    cloudflare-worker.mjs      Worker y Durable Object
+    wrangler.jsonc             Assets y bindings de Cloudflare
+    serve-tosilab.js            Servidor local Node
+    reorganizar.cjs             Prepara archivos para Cloudflare
+    AGENDA.md                   Instrucciones locales de agenda
+    assets/                     Logo oficial y fotografías publicadas
+    archive/legacy-logos/       Logos heredados no referenciados, fuera del sitio público
+
+## Desarrollo local
+
+No requiere instalar dependencias npm. Requiere Node.js 22.13 o posterior.
+
+    $env:TOSILAB_AGENDA_KEY = Read-Host 'Clave de la agenda' -MaskInput
+    node serve-tosilab.js
+    node --test agenda.test.cjs
+
+El servidor escucha en 127.0.0.1:5184 por defecto. Panel /agenda, Enlaces / y Masajes /masajes. La base predeterminada es .tosilab-agenda.sqlite, ignorada por Git. Ver AGENDA.md.
+
+## Estado de consolidación
+
+La base oficial para esta integración es `origin/main` (`764c2627c7a82e01b54b5e8dcdf64eb221a7858e`). El árbol local original, cuya rama `main` tiene historia sin base común, se conserva intacto; no se mezclaron historiales ni se incorporó `origin/dev`. El trabajo documental está aislado en `integration/consolidacion`. La deployment activa de Cloudflare es una publicación desde Dashboard sin SHA de origen verificable, por lo que no se afirma paridad exacta con un commit. Ver [AUDITORIA.md](AUDITORIA.md), [ROADMAP.md](ROADMAP.md) y [CHANGELOG.md](CHANGELOG.md).
+
+## Respaldo y recuperación
+
+Respaldo privado verificado: C:\Users\faust\.codex\backups\TosiLab\TosiLab-pre-reconcile-2026-12-06.zip. Contiene archivos de aplicación, documentación y assets, pero excluye .git, secretos, bases SQLite y cachés/artefactos generados; por eso permite recuperar el árbol de trabajo, no el historial Git ni los datos de agenda.
+
+Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobrescribir el proyecto actual. El ZIP contiene una carpeta source-<id> con las rutas relativas originales. Verificá el SHA-256 del ZIP antes de usarlo y conserva el original sin modificar. Para recuperar el historial, clona Nefausto/TosiLab aparte y compara/copia los archivos desde el respaldo de manera selectiva; no extraigas sobre una rama existente.
+
+## Próximas etapas
+
+Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). Próxima tarea recomendada: instrumentar la trazabilidad de despliegues (commit SHA y metadatos de build) como cierre del criterio pendiente de TOSI-009; no desplegar hasta contar con autorización expresa.
+
+## Criterios de finalización
+
+- [ ] El problema y criterios de aceptación están resueltos.
+- [ ] Pruebas pertinentes pasan; no hay regresiones conocidas.
+- [ ] La sincronización entre turneras y agenda se conserva.
+- [ ] La interfaz se revisa en móvil y escritorio.
+- [ ] No se introducen vulnerabilidades conocidas.
+- [ ] Documentación actualizada y commit registrado cuando corresponda.
+
+## Decisiones observadas
+
+- HTML/CSS/JS nativos, sin cadena de compilación de frontend.
+- Un Durable Object llamado tosilab centraliza calendario y catálogo en Cloudflare.
+- Los bloques duran una hora y las solicitudes vencen a los 30 minutos.
+- La información de contacto y notas no se guarda en SQLite; se pasa al mensaje de WhatsApp.
+- Cambios del catálogo no alteran las tarjetas existentes; debe aclararse antes de prometer administración integral.
+
+## Problemas conocidos
+
+- Atajos de servicio comparan nombres con IDs del catálogo y pueden no preseleccionar.
+- Tarjetas, precios y opciones públicas son parcialmente contenido duplicado.
+- No existen horarios especiales, duración variable, cancelación del cliente ni estado completado.
+- La clave compartida no tiene rotación desde el panel ni límite de intentos visible en el código.
+- Lighthouse, métricas reales y pruebas con lector de pantalla no se ejecutaron.
