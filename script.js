@@ -8,6 +8,7 @@ const blogExpandedTitle = document.querySelector("[data-blog-expanded-title]");
 const blogExpandedContent = document.querySelector("[data-blog-expanded-content]");
 const blogClose = document.querySelector("[data-blog-close]");
 const whatsappNumber = "5492216324432";
+const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 
 const blogArticles = {
   cuello: {
@@ -69,11 +70,13 @@ function initBookingForm(bookingForm) {
   const localPreview = location.protocol === "file:";
   let loadingSlots = 0;
   let submitting = false;
+  let loadingCatalog = false;
 
   function syncBookingFields() {
     const isGift = bookingService.value === "Gift Card";
     const showPlan = Boolean(bookingService.value) && !isGift &&
-      bookingService.value !== "Orientación" && !bookingService.value.startsWith("Pack ");
+      bookingService.value !== "Orientación" &&
+      bookingService.selectedOptions[0]?.parentElement.label !== "Packs";
 
     bookingPlan.disabled = !showPlan;
     bookingPlan.closest("[data-booking-plan]").hidden = !showPlan;
@@ -95,40 +98,82 @@ function initBookingForm(bookingForm) {
   bookingDate.min = agendaDate.format(today);
   bookingDate.max = agendaDate.format(new Date(+today + 30 * 86400000));
 
-  async function loadBookingSlots() {
+  async function loadCatalog() {
+    if (localPreview || loadingCatalog) return;
+    loadingCatalog = true;
+    try {
+      const response = await fetch("/api/agenda/catalog", { cache: "no-store" });
+      if (!response.ok) return;
+      const { services } = await response.json();
+      const selected = bookingService.value;
+      for (const [kind, label] of [["massage", "Masajes"], ["pack", "Packs"]]) {
+        const group = Array.from(bookingService.querySelectorAll("optgroup")).find(item => item.label === label);
+        const entries = services.filter(item => item.kind === kind);
+        group.replaceChildren(...entries.map(item => new Option(
+          item.price == null ? item.name : `${item.name} · ${bookingPrice.format(item.price)}`, item.id
+        )));
+        group.hidden = !entries.length;
+      }
+      bookingService.value = Array.from(bookingService.options).some(option => option.value === selected) ? selected : "";
+      if (selected !== bookingService.value) syncBookingFields();
+    } catch {
+      // Keep the last known catalog if the network is temporarily unavailable.
+    } finally {
+      loadingCatalog = false;
+    }
+  }
+
+  async function loadBookingSlots(refresh = false) {
     const request = ++loadingSlots;
     const day = bookingDate.value;
-    bookingTime.replaceChildren(new Option(day ? "Buscando horarios…" : "Elegí primero un día", ""));
-    bookingTime.disabled = true;
+    if (!refresh) {
+      bookingTime.replaceChildren(new Option(day ? "Buscando horarios…" : "Elegí primero un día", ""));
+      bookingTime.disabled = true;
+    }
     if (!day || bookingDate.disabled) return;
     try {
       const response = await fetch("/api/agenda/availability?day=" + encodeURIComponent(day));
       if (!response.ok) throw new Error("Agenda unavailable");
       const { available } = await response.json();
       if (request !== loadingSlots || bookingDate.disabled) return;
+      const selected = bookingTime.value;
+      if (refresh && available.join(",") === Array.from(bookingTime.options).slice(1).map(option => option.value).join(",") &&
+          bookingTime.options[0]?.text === (available.length ? "Elegí un horario" : "Sin horarios libres")) return;
       bookingTime.replaceChildren(new Option(available.length ? "Elegí un horario" : "Sin horarios libres", ""),
         ...available.map(time => new Option(time, time)));
+      bookingTime.value = available.includes(selected) ? selected : "";
       bookingTime.disabled = !available.length;
-      bookingNote.textContent = available.length
+      bookingNote.textContent = selected && !available.includes(selected)
+        ? "Ese horario ya no está libre. Elegí otro."
+        : available.length
         ? "El horario se guarda por 30 minutos mientras coordinás por WhatsApp."
         : "No quedan horarios libres para ese día. Probá otra fecha.";
     } catch {
       if (request !== loadingSlots || bookingDate.disabled) return;
+      if (refresh) return;
       bookingTime.replaceChildren(new Option("Agenda no disponible", ""));
       bookingNote.textContent = "No pudimos consultar los horarios. También podés consultar directamente por WhatsApp.";
     }
   }
 
-  bookingDate.addEventListener("change", loadBookingSlots);
+  bookingDate.addEventListener("change", () => loadBookingSlots());
+  bookingTime.addEventListener("pointerdown", () => loadBookingSlots(true));
   bookingService.addEventListener("change", () => {
     syncBookingFields();
     if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
   });
-  window.addEventListener("pageshow", () => {
-    syncBookingFields();
-    if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
-  });
+  function refreshBooking() {
+    const disclosure = bookingForm.closest("details");
+    if (document.hidden || (disclosure && !disclosure.open) || submitting) return;
+    loadCatalog();
+    if (bookingDate.value && !bookingDate.disabled) loadBookingSlots(true);
+  }
+  window.addEventListener("pageshow", refreshBooking);
+  document.addEventListener("visibilitychange", refreshBooking);
+  bookingForm.closest("details")?.addEventListener("toggle", refreshBooking);
+  if (!localPreview) window.setInterval(refreshBooking, 15000);
   syncBookingFields();
+  loadCatalog();
 
   function buildWhatsAppMessage() {
     const formData = new FormData(bookingForm);
@@ -145,7 +190,7 @@ function initBookingForm(bookingForm) {
     } else {
       lines.push(service === "Orientación"
         ? "Quisiera coordinar un turno. ¿Me pueden orientar sobre qué masaje elegir?"
-        : `Quisiera consultar disponibilidad para: ${service}.`);
+        : `Quisiera consultar disponibilidad para: ${bookingService.selectedOptions[0]?.text || service}.`);
       if (plan) lines.push(`Plan: ${plan}`);
       if (date) lines.push(`Día preferido: ${formatDate(date)}`);
       if (time) lines.push(`Horario preferido: ${time}`);
@@ -169,9 +214,15 @@ function initBookingForm(bookingForm) {
       try {
         const response = await fetch("/api/agenda/hold", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ day: bookingDate.value, time: bookingTime.value })
+          body: JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service: bookingService.value })
         });
         if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          if (error.error === "service_unavailable") {
+            await loadCatalog();
+            bookingNote.textContent = "Esa opción ya no está disponible. Elegí otra.";
+            return;
+          }
           await loadBookingSlots();
           bookingNote.textContent = response.status === 409
             ? "Ese horario ya no está libre. Elegí otro."
@@ -195,7 +246,8 @@ function initBookingForm(bookingForm) {
   document.querySelectorAll("[data-booking-choice]").forEach((link) => {
     link.addEventListener("click", (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      bookingService.value = link.dataset.bookingChoice;
+      const choice = link.dataset.bookingChoice;
+      bookingService.value = Array.from(bookingService.options).some(option => option.value === choice) ? choice : "";
       bookingService.dispatchEvent(new Event("change"));
       bookingService.focus({ preventScroll: true });
     });
