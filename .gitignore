@@ -1,6 +1,9 @@
 .tosilab-agenda.sqlite*
 .cloudflare-public/
 .wrangler/
+node_modules/
+dist/
+.astro/
 
 # Herramientas locales de agentes (no son parte del proyecto)
 .agents/
