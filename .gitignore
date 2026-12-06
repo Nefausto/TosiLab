@@ -1,3 +1,9 @@
 .tosilab-agenda.sqlite*
 .cloudflare-public/
 .wrangler/
+
+# Herramientas locales de agentes (no son parte del proyecto)
+.agents/
+.claude/
+.codegraph/
+skills-lock.json
