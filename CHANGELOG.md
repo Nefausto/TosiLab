@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — Planificación de TOSI-011
+- Se registró en ROADMAP.md la tarea pendiente para alternar la visibilidad de la contraseña del panel administrativo.
+- No se modificó la interfaz ni la lógica de autenticación; la implementación queda supeditada al cierre de TOSI-009.
+
 ## 2026-12-06 — Consolidación parcial
 - .gitignore ahora excluye .env, .env.*, .dev.vars y .dev.vars.*; mantiene permitidos .env.example y .dev.vars.example. Las reglas SQLite y artefactos existentes se conservaron.
 - Se creó un respaldo privado verificado en C:\Users\faust\.codex\backups\TosiLab\TosiLab-pre-reconcile-2026-12-06.zip; excluye .git, secretos, bases y artefactos generados.

@@ -39,6 +39,18 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Pruebas: 401/200, límites, rotación en staging y revisión del bundle/logs con secretos ficticios.
 - Reversión: conservar procedimiento de retorno al secreto anterior por tiempo acotado, solo si seguridad lo aprueba; nunca registrar valores secretos en Git.
 
+### TOSI-011 — Mejora de usabilidad del acceso administrativo
+- Prioridad: Media.
+- Módulo: agenda administrativa.
+- Fase: Seguridad e integridad — experiencia de acceso.
+- Estado: Pendiente; no implementar antes de finalizar TOSI-009.
+- Dependencias: cierre de TOSI-009; conservar intacta la autenticación existente.
+- Esfuerzo: Rápido.
+- Pasos técnicos: añadir un botón `type="button"` dentro del campo de contraseña; usar SVG inline para ojo abierto y ojo tachado; con JavaScript nativo alternar `password`/`text` y las etiquetas accesibles «Mostrar contraseña»/«Ocultar contraseña». Mantener el valor actual del campo, ocultarlo por defecto, conservar los estilos de TOSI LAB y no persistir la contraseña.
+- Criterios de aceptación: contraseña oculta inicialmente; el botón alterna visibilidad e icono sin perder contenido; teclado y pantalla táctil pueden accionarlo; el control no envía el formulario; el login y la autenticación conservan su funcionamiento.
+- Pruebas: verificar estado inicial, dos alternancias, valor preservado, etiquetas accesibles, navegación/activación por teclado, uso táctil y que solo el envío original inicia el login; prueba responsive en móvil y escritorio.
+- Reversión: retirar el botón, SVG y manejador añadidos, manteniendo el campo original y sin modificar lógica de autenticación ni credenciales.
+
 ### TOSI-008 (parcial) — Concurrencia y seguridad
 - Prioridad: Alta.
 - Dependencias: TOSI-003 y TOSI-006; harness aislado de pruebas.
