@@ -6,6 +6,7 @@ const productionOrigin = "https://tosilab.cheddar-droplet.workers.dev";
 const files = [
   "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js",
   "agenda.html", "agenda-admin.js", "assets/logo-tosilab.png",
+  "assets/hero-masaje-terapeutico.png",
   "assets/tosilab-monograma.png", "assets/tosilab-foto-portada.png",
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp"

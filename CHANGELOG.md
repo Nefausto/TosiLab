@@ -2,6 +2,13 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — Estabilización TOSI-007/008
+- Se incluyó `assets/hero-masaje-terapeutico.png` en la lista de assets públicos generados para Cloudflare; el catálogo permitía seleccionar esta imagen y el cliente ya la solicitaba, pero el paquete de publicación la omitía.
+- Se añadió una prueba de regresión que comprueba que las imágenes seleccionables tienen ruta de cliente, archivo local y entrada en el paquete de Cloudflare.
+- Tamaños locales de portadas: WebP reducen 97.4% y 96.7% frente a los respectivos PNG. No se ejecutaron Lighthouse ni pruebas visuales.
+- `node --test agenda.test.cjs`: 33 aprobadas, 0 fallidas; `node --check` de los módulos y `git diff --check` sin errores.
+- El servidor HTTP no fue accesible desde la comprobación de esta sesión, incluso con un servidor mínimo; no se validaron los flujos de navegador ni el runtime Worker. No se instalaron dependencias ni se hicieron cambios a datos, producción, secretos, push o despliegues.
+
 ## 2026-12-06 — Implementación local TOSI-004
 - El panel ahora permite confirmar, completar, cancelar, registrar ausencia y liberar bloqueos con transiciones verificadas en el servidor. Los registros terminales se conservan en una tabla de historial, con reservas y bloqueos diferenciados.
 - Se agregó historial filtrable por rango de fechas, servicio y estado; conserva snapshots de servicio, precio y duración sin datos personales añadidos. Registros antiguos sin fechas fiables siguen sin timestamps inventados.

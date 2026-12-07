@@ -156,11 +156,15 @@ Colores observados: azul noche #081724, secundario #10283B, turquesa #35C7BA, os
 
 ## 7. Rendimiento
 
-Se inventariaron tamaños y variantes WebP. No se ejecutaron Lighthouse, throttling, CrUX ni medición LCP/INP/CLS; rendimiento queda **No evaluado**. Las WebP locales son mucho menores que los PNG, pero falta medir la carga real.
+Inventario reproducible de `assets/`: `tosilab-masaje-portada.png` 2,355,001 bytes (941×1672) y WebP 60,468 bytes (941×1672), reducción de 97.4%; `tosilab-foto-portada.png` 1,160,342 bytes (666×1388) y WebP 38,236 bytes (666×1388), reducción de 96.7%. `masajes.html` usa `<picture>` con WebP y PNG de respaldo; `index.html` y `enlaces.html` usan `image-set` con WebP y PNG. Son tamaños locales, no tráfico medido.
+
+Los PNG `logo-tosilab.png` (475,749 bytes; 1374×1145), `tosilab-monograma.png` (765,448 bytes; 1340×1174) y `hero-masaje-terapeutico.png` (1,709,968 bytes; 1816×866) siguen sin variante moderna. No se recomprimieron: no hay conversor instalado para generar variantes y comparar su apariencia. `hero-masaje-terapeutico.png` es una opción del catálogo y del cliente público; estaba omitida de `reorganizar.cjs`. Se agregó al paquete y se incorporó una prueba que coteja referencias seleccionables, ruta de cliente, archivo y lista de assets.
+
+No se ejecutaron Lighthouse, throttling, CrUX ni mediciones LCP/INP/CLS. TOSI-007 queda **parcial** hasta verificar apariencia en navegador, medir carga y optimizar recursos restantes con revisión visual.
 
 ## 8. Matriz de pruebas
 
-Se ejecutó node --test agenda.test.cjs: **4 aprobadas, 0 fallidas**, SQLite en memoria. Los casos UI no se dan por aprobados con inspección estática.
+La matriz inicial siguiente se conserva como referencia; el estado actual de estabilización está registrado al final de este documento.
 
 | ID | Escenario | Resultado esperado / obtenido | Estado | Evidencia |
 |---|---|---|---|---|
@@ -168,12 +172,12 @@ Se ejecutó node --test agenda.test.cjs: **4 aprobadas, 0 fallidas**, SQLite en 
 | T2 | Alta/ocultar/precio/migración | Persiste y rechaza servicio inactivo; comprobado | APROBADO | tests 2 y 4 |
 | T3 | Fecha pasada | No disponible al público; horarios legibles por admin; comprobado | APROBADO | test 3 |
 | T4 | Admin sin clave | 401 en handler simulado; comprobado | APROBADO | tests 1, 2 y 4 |
-| T5 | CTA desde tarjetas | Debe seleccionar opción; nombre/ID divergen | FALLIDO | masajes.html, script.js:246-252 |
-| T6 | Dos clientes simultáneos | Solo un hold | NO EJECUTADO | Sin prueba concurrente |
+| T5 | CTA desde tarjetas | Selecciona opción por ID estable | APROBADO | `agenda.test.cjs`, «service booking links…» |
+| T6 | Dos clientes simultáneos | Solo un hold | APROBADO | `agenda.test.cjs`, pruebas 15 y 27 |
 | T7 | Corte después de hold | Mensaje recuperable, expiración clara | NO EJECUTADO | Sin prueba browser |
 | T8 | Reinicio/recarga y retención | Estado/código entendible | NO EJECUTADO | Sin historial por cliente |
 | T9 | Cambios administrativos reales | Persistencia y auditabilidad | NO EJECUTADO | Producción no tocada |
-| T10 | Marcar sesión realizada | Estado separado de bloqueado/cancelado | FALLIDO | El estado no existe |
+| T10 | Marcar sesión realizada | Estado separado de bloqueado/cancelado | APROBADO | `agenda.test.cjs`, pruebas 20–26 |
 | T11 | Responsive 320–1440 | Sin desborde ni solape | NO EJECUTADO | Sin prueba visual |
 | T12 | WCAG 2.2 AA | Teclado/contraste/lector accesibles | NO EJECUTADO | Sin auditoría |
 | T13 | Previews sociales | Metadatos procesados por plataformas | NO EJECUTADO | Tags presentes; caché no comprobada |
@@ -362,3 +366,26 @@ No fusionar las dos historias con --allow-unrelated-histories ni mover a la fuer
 - Suite de pruebas con datos ficticios y SQLite `:memory:`: `node --test agenda.test.cjs`, 32 aprobadas, 0 fallidas. Incluye transiciones, confirmación, completar, cancelar, ausencia, vencimiento, filtros, autorización, snapshots, historial de bloqueos, migración repetible, expiración y acciones terminales simultáneas. `node --check agenda.js` y `node --check agenda-admin.js` sin errores.
 - Pendiente de aceptación: revisión de teclado/táctil y layout responsive en navegador, smoke HTTP del servidor aislado, ambas turneras y el panel, y validación de compatibilidad con el runtime SQLite de Durable Objects/Worker. El entorno actual ha tenido problemas previos para exponer el listener local; no se afirma ninguna de esas pruebas como aprobada.
 - Sin datos reales, acceso a la agenda productiva, cambios de secretos, migración productiva, push, merge ni despliegue. TOSI-004 queda implementada localmente, con validación integral pendiente.
+
+## 21. Estabilización TOSI-007/008 — 2026-12-06
+
+Alcance: rama `integration/consolidacion`; sin acceso a producción, sin cambios de secretos, migraciones ni despliegues. Se corrigió el paquete local de assets para incluir la imagen de portada seleccionable `hero-masaje-terapeutico.png`, y se añadió una prueba de regresión que cruza las opciones del catálogo/admin con el mapa del cliente, archivos existentes y lista de publicación.
+
+| Control | Estado | Resultado comprobable |
+|---|---|---|
+| Suite `node --test agenda.test.cjs` | APROBADO | 33 pruebas, 0 fallidas, DB SQLite en memoria; incluye concurrencia, límites, transiciones, snapshots, migraciones y nuevo control del bundle de imágenes. |
+| Sintaxis Node | APROBADO | `node --check` para `agenda.js`, `agenda-admin.js`, `script.js`, `cloudflare-worker.mjs` y `serve-tosilab.js`. |
+| `git diff --check` | APROBADO | Sin errores de whitespace. |
+| Estado y rama Git | APROBADO | Rama `integration/consolidacion`, basada en `origin/main`; sin secretos detectados entre archivos rastreados, árbol limpio al inicio de la tarea. |
+| Protección `.env`/`.dev.vars` | APROBADO | Las variantes se ignoran; `.env.example` y `.dev.vars.example` conservan excepción. No aparecen coincidencias de DB/credenciales en `git ls-files`. |
+| Manifiesto local de assets Cloudflare | APROBADO | Comparación de referencias detectó y corrigió el PNG que faltaba; prueba automática añadida. El generador completo no se ejecutó para evitar artefactos de build. |
+| Smoke HTTP y páginas públicas/admin | BLOQUEADO | `serve-tosilab.js` no permitió confirmar un puerto accesible. Un servidor HTTP mínimo separado reportó `listening`, pero `Get-NetTCPConnection` y `curl` no pudieron ver/conectar el puerto 5318. No se interpreta como falla funcional del sitio. |
+| Flujos de reserva y administración en navegador | NO EJECUTADO | No hay navegador de automatización instalado y el loopback no es accesible desde esta sesión. No se generaron turnos. |
+| Runtime Worker/SQLite de Durable Objects | BLOQUEADO | Wrangler y workerd no están instalados; no se descargaron paquetes. |
+| Cloudflare activo / producción | NO APLICA | Excluido expresamente del alcance; sin inspección o modificación de producción. |
+| Responsive 320/375/390/768/1024/1440 | NO EJECUTADO | Requiere navegador disponible y capturas/navegación. |
+| WCAG/lector de pantalla/Lighthouse | NO EJECUTADO | Playwright, Lighthouse y axe no disponibles; no se reportan métricas inventadas. |
+
+Los dos PNG de portada tienen variantes WebP ya seleccionadas en el markup: masaje 2,355,001 → 60,468 bytes (−97.4%); foto de TosiLab 1,160,342 → 38,236 bytes (−96.7%). Es comparación local de archivos, no una medición de transferencia real. Los logos y la imagen opcional siguen siendo PNG; no se generaron variantes nuevas por falta de un conversor y de verificación visual. TOSI-007 y TOSI-008 permanecen **parciales**, no cerradas.
+
+Próximo paso requerido para completar: ejecutar el servidor desde una PowerShell normal con la DB `:memory:` y claves ficticias; verificar cuatro páginas, APIs y flujos en ambas turneras/panel; instalar/autorizado Wrangler compatible y ejecutar Worker local con bindings locales; recorrer los seis viewports, teclado, foco y lector; luego medir Lighthouse y comparar capturas/tamaños. No usar `--remote` ni datos productivos.

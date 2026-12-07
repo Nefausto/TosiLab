@@ -258,6 +258,24 @@ test("service booking links use catalog IDs and shared Enlaces turnera uses Masa
   assert.match(enlaces, /data-booking-disclosure/);
 });
 
+test("every selectable catalog image is included in the Cloudflare asset bundle", () => {
+  const catalog = readFileSync("agenda.js", "utf8");
+  const client = readFileSync("script.js", "utf8");
+  const admin = readFileSync("agenda-admin.js", "utf8");
+  const build = readFileSync("reorganizar.cjs", "utf8");
+  const references = [...catalog.matchAll(/"(tosilab-[a-z-]+|hero-masaje-terapeutico)"/g)].map(match => match[1]);
+  const imageMap = [...client.matchAll(/^\s*"([a-z-]+)": "(\/assets\/[^\"]+)"/gm)];
+  const adminChoices = [...admin.matchAll(/\["([a-z-]+)", "(?:Foto de masaje|Foto de TosiLab|Imagen de portada)"\]/g)].map(match => match[1]);
+
+  for (const reference of new Set([...references, ...adminChoices])) {
+    const path = imageMap.find(([, id]) => id === reference)?.[2];
+    assert.ok(path, `catalog image ${reference} has a client path`);
+    const filename = path.slice("/assets/".length);
+    assert.ok(build.includes(`"assets/${filename}"`), `Cloudflare bundle includes ${filename}`);
+    assert.doesNotThrow(() => readFileSync(`assets/${filename}`), `asset ${filename} exists`);
+  }
+});
+
 test("service duration controls start-to-end display and prevents overlapping reservations", async () => {
   const db = new DatabaseSync(":memory:");
   const call = client(db);

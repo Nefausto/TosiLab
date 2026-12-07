@@ -110,3 +110,6 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 a
 - No existe cancelación iniciada por clientes; los cambios de estado son administrativos o por vencimiento.
 - La clave compartida no tiene rotación desde el panel; la rotación y recuperación manual por Cloudflare se documenta en AGENDA.md.
 - Lighthouse, métricas reales y pruebas con lector de pantalla no se ejecutaron.
+- El servidor Node y un servidor HTTP mínimo anunciaron escucha local, pero el puerto no fue visible desde la comprobación de esta sesión. Los flujos interactivos quedan pendientes; no se atribuye el resultado a una falla de la aplicación ni se modifica la seguridad del equipo.
+- Wrangler, workerd, Playwright, Lighthouse y conversores de imágenes no están instalados en este entorno. No se descargaron dependencias.
+- Las portadas principales ya usan WebP con fallback; se corrigió el empaquetado de `hero-masaje-terapeutico.png` y quedó cubierto por una prueba automatizada.

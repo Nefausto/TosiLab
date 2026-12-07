@@ -129,6 +129,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad: Media.
 - Dependencias: TOSI-009; preservar logo, encuadre y calidad aprobados.
 - Esfuerzo: Bajo/medio.
+- Estado: Parcialmente verificado. Las portadas públicas ya seleccionan WebP con PNG de respaldo; tamaños locales indican reducciones de 97.4% (masaje) y 96.7% (foto TosiLab). No se ejecutaron pruebas visuales ni Lighthouse. Se corrigió la omisión de `hero-masaje-terapeutico.png` en el paquete de Cloudflare y se agregó una prueba de regresión. La optimización de logos y de la imagen opcional grande queda pendiente por falta de conversor y revisión visual.
 - Pasos técnicos: auditar bytes servidos, dimensiones y formato; usar variantes modernas para fotos y logo; reservar fallbacks necesarios; revisar carga diferida y dimensiones.
 - Criterios de aceptación: bytes descargados bajan en rutas principales sin degradar nitidez ni alterar la identidad visual.
 - Pruebas: comparar transferencia, dimensiones y captura visual móvil/escritorio; Lighthouse antes/después.
@@ -138,6 +139,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad: Media/alta.
 - Dependencias: TOSI-001 a TOSI-006 según flujo probado.
 - Esfuerzo: Medio.
+- Estado: Parcialmente verificado. Las 32 pruebas existentes pasan e incluyen concurrencia, seguridad, catálogo, estados, migraciones, vencimientos y retenciones. Se añadió un test sobre consistencia del paquete de imágenes. Flujos de navegador, responsive, accesibilidad y Worker/workerd local quedan sin ejecutar: no hay herramientas instaladas y la sesión no pudo conectar a un listener local.
 - Pasos técnicos: agregar pruebas de CTA, estados de carga/error, offline, expiración, persistencia y reintentos; automatizar flujos del panel y turneras.
 - Criterios de aceptación: casos críticos repetibles en CI/local sin cuenta ni datos productivos.
 - Pruebas: suite API y navegador con mocks/DB efímera.
