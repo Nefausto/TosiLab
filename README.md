@@ -21,9 +21,9 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Enlaces (/ y /enlaces) | Sitio estático con redes, ubicación, acceso a Masajes y turnera desplegable. |
 | Masajes (/masajes) | Página informativa, tarjetas, formulario, Gift Cards, WhatsApp, reseñas y mapa. Servicios, packs, precios y descripciones públicas se cargan desde el catálogo. |
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
-| Agenda (/agenda) | Acceso por clave; vista semanal, bloqueo/desbloqueo, confirmación/liberación y gestor de catálogo con edición, visibilidad, duplicación, archivo y restauración. No hay estado «completado». |
+| Agenda (/agenda) | Acceso por clave; vista semanal, confirmación, finalización, cancelación, ausencia, liberación de bloqueos, gestor de catálogo e historial filtrable de hasta 200 registros. |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y [AUDITORIA.md](AUDITORIA.md). TOSI-005 está implementada localmente y cuenta con pruebas automatizadas; la aceptación sigue pendiente de revisión interactiva en móvil/escritorio y validación del runtime Cloudflare. TOSI-003/006 requieren los secretos ya descritos antes de publicar. No desplegar sin autorización expresa. |
+| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y [AUDITORIA.md](AUDITORIA.md). TOSI-004/005 están implementadas localmente; falta revisión interactiva en móvil/escritorio y validación del runtime Cloudflare. TOSI-003/006 requieren los secretos ya descritos antes de publicar. No desplegar sin autorización expresa. |
 
 El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turneras. Los valores existentes de $45.000 para cuerpo completo y $35.000 para localizado se conservan; no se agregan precios ni duraciones comerciales por defecto. La agenda ofrece inicios cada 15 minutos por defecto, calcula el fin según la duración configurada por el propietario y aplica horarios, preparación, reservas y bloqueos compartidos.
 
@@ -33,8 +33,9 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 - Backend: Cloudflare Worker en cloudflare-worker.mjs; servidor local en serve-tosilab.js.
 - Base: SQLite de Durable Object en Cloudflare o node:sqlite local.
 - Catálogo: `booking_catalog` conserva el campo `kind` heredado y añade tipo, categoría, modalidad de precio, duración, descripciones, imagen permitida, orden, archivo y visibilidad. Las nuevas solicitudes guardan snapshots del servicio; las reservas antiguas no reciben datos inventados.
+- Historial: las reservas activas permanecen en `appointments`; al completar, cancelar, registrar ausencia, liberar un bloqueo o vencer, se transfieren transaccionalmente a `appointment_history`. Los snapshots no dependen del catálogo vigente. Los registros terminales con fecha de modificación se conservan 365 días; timestamps históricos desconocidos permanecen nulos.
 - Autenticación: secreto compartido Bearer para operaciones administrativas, configurado en Cloudflare como TOSILAB_AGENDA_KEY. No son cuentas individuales.
-- API: /api/agenda/availability, /api/agenda/hold, /api/agenda/catalog, /api/agenda/admin y /api/agenda/admin/catalog.
+- API: /api/agenda/availability, /api/agenda/hold, /api/agenda/catalog, /api/agenda/admin, /api/agenda/admin/catalog, /api/agenda/admin/settings y /api/agenda/admin/history (las operaciones administrativas exigen autorización).
 - Hosting configurado: Cloudflare Workers Static Assets, Worker `tosilab`, workers.dev y dominio personalizado `tosilab.com.ar` (verificado en lectura el 2026-12-06).
 - Zona horaria: America/Argentina/Buenos_Aires.
 - Servicios externos: Google Maps, Instagram, TikTok, Facebook y WhatsApp. No se detectó integración automática con Google Calendar.
@@ -83,7 +84,7 @@ Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobres
 
 ## Próximas etapas
 
-Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-005 acepta únicamente duraciones explícitas del catálogo; los servicios sin duración y las opciones de consulta no retienen horarios. Los registros previos conservan sus snapshots y se tratan como ocupación histórica de una hora si no tienen instantes guardados. La migración aditiva `interval-v3` aún no se ha ejecutado sobre el Durable Object productivo. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
+Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 aceptan únicamente servicios configurados en el catálogo; opciones sin duración y consultas no retienen horarios. Los registros previos conservan sus snapshots y se tratan como ocupación histórica de una hora en la agenda cuando no tienen instantes guardados; el historial no inventa sus duraciones. Las migraciones `interval-v3` y `states-v4` no se han ejecutado sobre el Durable Object productivo. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
 
 ## Criterios de finalización
 
@@ -100,12 +101,12 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-005 acept
 - Un Durable Object llamado tosilab centraliza calendario y catálogo en Cloudflare.
 - Las nuevas sesiones ocupan su duración de catálogo más la preparación configurada; las solicitudes pendientes vencen a los 30 minutos.
 - La información de contacto y notas no se guarda en SQLite; se pasa al mensaje de WhatsApp.
-- TOSI-005 está implementada en esta rama, pero aún requiere validación visual y del runtime Worker antes de considerarse cerrada.
+- TOSI-004/005 están implementadas localmente; requieren revisión visual del panel/historial y validación del runtime Worker antes de publicarse.
 
 ## Problemas conocidos
 
 - TOSI-003/006 aún no están en producción; el Worker actual no aplica estos límites hasta una publicación autorizada con los secretos requeridos.
-- La interfaz nueva del catálogo aún requiere revisión visual interactiva en móvil/escritorio y validación en un Worker local compatible; Lighthouse y lector de pantalla no se ejecutaron.
-- No existen horarios especiales, duración variable, cancelación del cliente ni estado completado.
+- La interfaz nueva del catálogo y el historial requieren revisión visual interactiva en móvil/escritorio y validación en un Worker local compatible; Lighthouse y lector de pantalla no se ejecutaron.
+- No existe cancelación iniciada por clientes; los cambios de estado son administrativos o por vencimiento.
 - La clave compartida no tiene rotación desde el panel; la rotación y recuperación manual por Cloudflare se documenta en AGENDA.md.
 - Lighthouse, métricas reales y pruebas con lector de pantalla no se ejecutaron.

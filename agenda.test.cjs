@@ -41,7 +41,8 @@ function controlledDay(now) {
 }
 
 test("private week view, block and unblock, and stale holds", async () => {
-  const call = client();
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
   assert.equal((await call("admin?week=" + day)).status, 401);
   const week = await call("admin?week=" + day, null, true);
   assert.equal(week.days.length, 7);
@@ -54,9 +55,12 @@ test("private week view, block and unblock, and stale holds", async () => {
   assert.equal((await call("availability?day=" + day)).available.includes(time), false);
   assert.equal((await call("hold", { day, time, service: "cuerpo-completo" })).status, 409);
   assert.equal((await call("admin", { day, id: block.id, action: "unblock" }, true)).status, 200);
+  const releasedBlock = db.prepare("SELECT status, record_type FROM appointment_history WHERE id = ?").get(block.id);
+  assert.equal(releasedBlock.status, "cancelled");
+  assert.equal(releasedBlock.record_type, "block");
   assert.equal((await call("availability?day=" + day)).available.includes(time), true);
   const hold = await call("hold", { day, time, service: "cuerpo-completo" });
-  assert.equal(hold.status, 201);
+  assert.equal(hold.status, 201, JSON.stringify({ hold, time, row: db.prepare("SELECT * FROM appointments").all() }));
   assert.equal((await call("admin", { day, id: hold.id, action: "unblock" }, true)).status, 409);
   assert.equal((await call("admin", { day, id: hold.id, action: "confirm" }, true)).status, 200);
   assert.equal((await call("availability?day=" + day)).available.includes(time), false);
@@ -418,7 +422,160 @@ test("hold counters and pending holds expire and are cleaned up", async () => {
   now += 20 * 60 * 1000 + 1;
   cleanExpiredState(db, now);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE status = 'pending'").all()[0].count, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointment_history WHERE status = 'expired'").all()[0].count, 6);
+  const retentionDue = db.prepare("SELECT MIN(updated_at + ?) AS due FROM appointment_history WHERE status = 'expired'").get(365 * 24 * 60 * 60 * 1000).due;
+  assert.equal(nextCleanupAt(db), retentionDue);
+  now = db.prepare("SELECT MAX(updated_at + ?) AS due FROM appointment_history WHERE status = 'expired'").get(365 * 24 * 60 * 60 * 1000).due;
+  cleanExpiredState(db, now);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointment_history").all()[0].count, 0);
   assert.equal(nextCleanupAt(db), null);
+});
+
+test("booking transitions preserve snapshots and release availability only at terminal states", async () => {
+  let now = Date.UTC(2026, 11, 6, 0);
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => now, limits: { activeHolds: 10 } });
+  const targetDay = controlledDay(now);
+  const hold = await call("hold", { day: targetDay, time: "09:00", service: "cuerpo-completo" });
+  assert.equal(hold.status, 201);
+  const original = db.prepare("SELECT created_at, updated_at, service_name_snapshot, service_price_snapshot, service_duration_snapshot FROM appointments WHERE id = ?").get(hold.id);
+  assert.equal(original.created_at, now);
+  assert.equal(original.updated_at, now);
+  assert.equal(original.service_name_snapshot, "Masaje de cuerpo completo (60 min)");
+  assert.equal(original.service_price_snapshot, 45000);
+  assert.equal(original.service_duration_snapshot, 60);
+  assert.equal((await call("admin", { day: targetDay, id: hold.id, action: "complete" }, true)).status, 409);
+  assert.equal((await call("admin", { day: targetDay, id: hold.id, action: "confirm" }, true)).status, 200);
+  assert.equal((await call("availability?day=" + targetDay)).available.includes("09:00"), false);
+  now += 1;
+  assert.equal((await call("admin", { day: targetDay, id: hold.id, action: "complete" }, true)).status, 200);
+  assert.equal((await call("availability?day=" + targetDay)).available.includes("09:00"), true);
+  assert.equal((await call("admin", { day: targetDay, id: hold.id, action: "confirm" }, true)).status, 409);
+  const history = await call("admin/history?status=completed&service=cuerpo-completo", null, true);
+  assert.equal(history.status, 200);
+  assert.equal(history.rows.length, 1);
+  assert.equal(history.rows[0].service_price_snapshot, 45000);
+  assert.equal(history.rows[0].duration_minutes, 60);
+  assert.equal(history.rows[0].created_at, now - 1);
+  assert.equal(history.rows[0].updated_at, now);
+  assert.equal("name" in history.rows[0], false);
+  assert.equal("phone" in history.rows[0], false);
+  const replacement = await call("hold", { day: targetDay, time: "09:00", service: "cuerpo-completo" }, true, "203.0.113.12");
+  assert.equal(replacement.status, 201);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointment_history WHERE day = ? AND time = '09:00'").get(targetDay).count, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE day = ? AND time = '09:00'").get(targetDay).count, 1);
+});
+
+test("confirmed appointments can be cancelled or marked absent without deleting history", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { limits: { activeHolds: 10 } });
+  const cancelled = await call("hold", { day, time: "09:00", service: "cuerpo-completo" });
+  assert.equal((await call("admin", { day, id: cancelled.id, action: "confirm" }, true)).status, 200);
+  assert.equal((await call("admin", { day, id: cancelled.id, action: "cancel" }, true)).status, 200);
+  assert.equal((await call("admin", { day, id: cancelled.id, action: "cancel" }, true)).status, 409);
+  const absent = await call("hold", { day, time: "10:00", service: "cuerpo-completo" }, true, "203.0.113.13");
+  assert.equal((await call("admin", { day, id: absent.id, action: "confirm" }, true)).status, 200);
+  assert.equal((await call("admin", { day, id: absent.id, action: "no_show" }, true)).status, 200);
+  assert.equal(db.prepare("SELECT status FROM appointment_history WHERE id = ?").get(cancelled.id).status, "cancelled");
+  assert.equal(db.prepare("SELECT status FROM appointment_history WHERE id = ?").get(absent.id).status, "no_show");
+  assert.equal((await call("admin?week=" + day, null, true)).days[0].rows.length, 0);
+  assert.equal((await call("admin/history?status=no_show", null, true)).rows.length, 1);
+  assert.equal((await call("admin/history", null, false)).status, 401);
+});
+
+test("simultaneous terminal actions archive a confirmed appointment exactly once", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const hold = await call("hold", { day, time: "09:00", service: "cuerpo-completo" });
+  assert.equal((await call("admin", { day, id: hold.id, action: "confirm" }, true)).status, 200);
+  const results = await Promise.all(["complete", "cancel"].map(action =>
+    call("admin", { day, id: hold.id, action }, true)));
+  assert.deepEqual(results.map(item => item.status).sort(), [200, 409]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointment_history WHERE id = ?").get(hold.id).count, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE id = ?").get(hold.id).count, 0);
+});
+
+test("history filters validate inputs and include administrative blocks as distinct records", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const blocked = await call("admin", { day, time: "09:00", end_time: "10:00", action: "block" }, true);
+  assert.equal(blocked.status, 201);
+  assert.equal((await call("admin", { day, id: blocked.id, action: "unblock" }, true)).status, 200);
+  const history = await call("admin/history?status=cancelled", null, true);
+  assert.equal(history.status, 200);
+  assert.equal(history.rows[0].record_type, "block");
+  assert.equal(history.rows[0].service_name_snapshot, null);
+  assert.equal(history.rows[0].duration_minutes, 60);
+  assert.equal((await call("admin/history?from=2030-01-02&to=2030-01-01", null, true)).status, 400);
+  assert.equal((await call("admin/history?status=unknown", null, true)).status, 400);
+});
+
+test("admin history UI exposes labeled filters and visible status text with decorative SVGs", () => {
+  const markup = readFileSync("agenda.html", "utf8");
+  const controller = readFileSync("agenda-admin.js", "utf8");
+  assert.match(markup, /href="#historial">Historial de turnos/);
+  assert.match(markup, /data-history-filters/);
+  assert.match(markup, /name="from" type="date"/);
+  assert.match(markup, /name="to" type="date"/);
+  for (const label of ["Pendiente", "Confirmado", "Bloqueado", "Completado", "Cancelado", "Ausente", "Vencido"]) {
+    assert.ok(markup.includes(label) || controller.includes(`"${label}"`), `missing visible label: ${label}`);
+  }
+  assert.match(controller, /function stateBadge/);
+  assert.match(controller, /"aria-hidden": "true"/);
+  assert.match(controller, /request\("\/history\?"/);
+});
+
+test("state migration preserves legacy rows and leaves unknown historical timestamps blank", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE appointments (
+    id TEXT PRIMARY KEY, day TEXT NOT NULL, time TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'blocked')), expires INTEGER,
+    origin_key TEXT, service_id TEXT, service_name_snapshot TEXT, service_price_snapshot INTEGER,
+    service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER, start_at_ms INTEGER,
+    end_at_ms INTEGER, prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0, UNIQUE(day, time));
+    INSERT INTO appointments (id, day, time, status, service_id, service_name_snapshot,
+      service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, start_at_ms, end_at_ms)
+      VALUES ('legacy-booking', '2030-01-07', '09:00', 'confirmed', 'legacy-service', 'Masaje anterior', 42000, 'fixed', 45, 1894003200000, 1894005900000);
+    INSERT INTO appointments (id, day, time, status, service_duration_snapshot)
+      VALUES ('legacy-block', '2030-01-07', '10:00', 'blocked', 60);`);
+  const call = client(db);
+  const migrated = await call("admin/history", null, true);
+  assert.equal(migrated.rows.length, 2);
+  const booking = migrated.rows.find(row => row.id === "legacy-booking");
+  const block = migrated.rows.find(row => row.id === "legacy-block");
+  assert.equal(booking.service_name_snapshot, "Masaje anterior");
+  assert.equal(booking.service_price_snapshot, 42000);
+  assert.equal(booking.service_duration_snapshot, 45);
+  assert.equal(booking.created_at, null);
+  assert.equal(booking.updated_at, null);
+  assert.equal(block.record_type, "block");
+  assert.equal(block.status, "blocked");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version = 'states-v4'").get().count, 1);
+  const reopened = client(db);
+  assert.equal((await reopened("admin/history", null, true)).rows.length, 2);
+});
+
+test("state migration transfers already-expired holds to history without fabricating creation time", async () => {
+  const now = Date.UTC(2026, 11, 6, 0);
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE appointments (
+    id TEXT PRIMARY KEY, day TEXT NOT NULL, time TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'blocked')), expires INTEGER,
+    origin_key TEXT, service_id TEXT, service_name_snapshot TEXT, service_price_snapshot INTEGER,
+    service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER, start_at_ms INTEGER,
+    end_at_ms INTEGER, prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0, UNIQUE(day, time));`);
+  db.prepare(`INSERT INTO appointments
+    (id, day, time, status, expires, service_name_snapshot, service_price_snapshot, service_duration_snapshot)
+    VALUES ('expired-legacy', '2030-01-07', '09:00', 'pending', ?, 'Masaje previo', 42000, 45)`).run(now - 1);
+  const call = client(db, { now: () => now });
+  const history = await call("admin/history?status=expired", null, true);
+  assert.equal(history.rows.length, 1);
+  assert.equal(history.rows[0].id, "expired-legacy");
+  assert.equal(history.rows[0].service_name_snapshot, "Masaje previo");
+  assert.equal(history.rows[0].service_price_snapshot, 42000);
+  assert.equal(history.rows[0].created_at, null);
+  assert.equal(history.rows[0].updated_at, now - 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE id = 'expired-legacy'").get().count, 0);
 });
 
 test("concurrent valid holds cannot exceed the per-origin attempt or active limit", async () => {
@@ -476,6 +633,7 @@ test("protected routes fail closed without an origin, and public reads remain av
   assert.equal(await request("hold", "POST", { day, time: "09:00", service: "Orientación" }, ""), 503);
   assert.equal(await request("admin?week=" + day, "GET", undefined, ""), 503);
   assert.equal(await request("admin/catalog", "GET", undefined, ""), 503);
+  assert.equal(await request("admin/history", "GET", undefined, ""), 503);
 
   handler = createAgenda(new DatabaseSync(":memory:"), key, { originHmacConfigured: false });
   assert.equal(await request("catalog"), 200);

@@ -1,5 +1,7 @@
 const login = document.querySelector("[data-agenda-form]");
 const list = document.querySelector("[data-agenda-list]");
+const historyFilters = document.querySelector("[data-history-filters]");
+const historyResults = document.querySelector("[data-history-results]");
 const catalogList = document.querySelector("[data-catalog-list]");
 const catalogCreateForm = document.querySelector("[data-catalog-create]");
 const catalogCategoryFilter = document.querySelector("[data-catalog-category]");
@@ -26,7 +28,8 @@ const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentin
 const weekdayFormat = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" });
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
-const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Ocupado", free: "Libre", elapsed: "Pasado" };
+const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Bloqueado", completed: "Completado", cancelled: "Cancelado", no_show: "Ausente", expired: "Vencido", free: "Libre", elapsed: "Pasado" };
+const timestampFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 let authorization = "";
 let busy = false;
 let week = currentMonday();
@@ -51,6 +54,30 @@ function element(tag, value) {
   return el;
 }
 
+function stateBadge(status, extraClass = "") {
+  const badge = element("span");
+  badge.className = `status-badge ${extraClass}`.trim();
+  badge.dataset.state = status;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(name, value);
+  const shapes = {
+    pending: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M12 7v5l3 2" }]],
+    confirmed: [["path", { d: "m5 12 4 4L19 6" }]],
+    blocked: [["rect", { x: "4", y: "10", width: "16", height: "11", rx: "2" }], ["path", { d: "M8 10V7a4 4 0 0 1 8 0v3" }]],
+    completed: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "m8 12 3 3 5-6" }]],
+    cancelled: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "m9 9 6 6m0-6-6 6" }]],
+    no_show: [["circle", { cx: "12", cy: "8", r: "3" }], ["path", { d: "M5 21a7 7 0 0 1 14 0" }]],
+    expired: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M12 7v5l-3 2" }]]
+  }[status] || [];
+  for (const [tag, attributes] of shapes) {
+    const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+    svg.append(shape);
+  }
+  badge.append(svg, element("span", labels[status] || "Estado no reconocido"));
+  return badge;
+}
+
 async function request(path = "", change) {
   const headers = { Authorization: authorization };
   const options = { headers, cache: "no-store" };
@@ -70,10 +97,11 @@ function locked() {
   login.hidden = false;
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
-  for (const section of ["#horarios", "#servicios", "#configuracion"]) document.querySelector(section).hidden = true;
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion"]) document.querySelector(section).hidden = true;
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
   catalogList.replaceChildren();
+  historyResults.replaceChildren();
   catalogCreateForm.reset();
   settingsForm.reset();
   exceptionForm.reset();
@@ -119,12 +147,12 @@ function renderSlot(day, slot) {
   checkbox.disabled = slot.status !== "blocked";
   checkbox.setAttribute("aria-label", `Bloqueo: ${weekdayFormat.format(asDate(day))} ${dateFormat.format(asDate(day))}, ${slot.start_time || slot.time}`);
   label.append(checkbox, element("strong", `${slot.start_time || slot.time}–${slot.end_time || ""}`));
-  row.append(label, element("span", labels[slot.status]));
+  row.append(label, stateBadge(slot.status));
   if (slot.service_name_snapshot) {
     const detail = element("span", `${slot.service_name_snapshot} · ${slot.duration_minutes} min${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
     detail.className = "slot-detail";
     row.append(detail);
-  } else if (slot.status === "blocked") row.append(element("span", slot.legacy_duration ? "Bloqueo histórico · 60 min" : "Bloqueo manual"));
+  } else if (slot.status === "blocked") row.append(element("span", slot.legacy_duration ? "Bloqueo histórico · duración no registrada" : "Bloqueo manual"));
   async function modify(action) {
     await run(async () => {
       try {
@@ -142,15 +170,21 @@ function renderSlot(day, slot) {
     checkbox.checked = !checked;
     modify(checked ? "block" : "unblock");
   });
-  if (["pending", "confirmed"].includes(slot.status)) {
+  if (["pending", "confirmed", "blocked"].includes(slot.status)) {
     const controls = element("div");
     controls.className = "actions";
-    for (const [action, title] of slot.status === "pending"
-      ? [["confirm", "Confirmar"], ["release", "Liberar"]] : [["release", "Liberar"]]) {
+    const actions = slot.status === "pending" ? [["confirm", "Confirmar"], ["cancel", "Cancelar turno"]]
+      : slot.status === "confirmed" ? [["complete", "Marcar completado"], ["no_show", "Registrar ausencia"], ["cancel", "Cancelar turno"]]
+      : [["unblock", "Liberar bloqueo"]];
+    for (const [action, title] of actions) {
       const button = element("button", title);
       button.type = "button";
       button.addEventListener("click", () => {
-        if (action !== "release" || window.confirm("¿Liberar este turno?")) modify(action);
+        const needsConfirm = action === "cancel" || action === "unblock" || action === "no_show";
+        const message = action === "unblock" ? "¿Liberar este bloqueo? Se conservará en el historial."
+          : action === "no_show" ? "¿Registrar que la persona estuvo ausente?"
+          : "¿Cancelar este turno? Se conservará en el historial y se liberará el horario.";
+        if (!needsConfirm || window.confirm(message)) modify(action);
       });
       controls.append(button);
     }
@@ -373,17 +407,72 @@ function makeCatalogEditor(service) {
 async function showSection(hash) {
   const catalog = hash === "#servicios";
   const configuration = hash === "#configuracion";
+  const history = hash === "#historial";
   if (catalog) renderCatalog((await request("/catalog")).services);
+  else if (history) await loadHistory();
   else if (configuration) await loadSettings();
   else await loadWeek(undefined, !list.children.length);
   document.querySelector("#horarios").hidden = catalog || configuration;
   document.querySelector("#servicios").hidden = !catalog;
+  document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
-  document.querySelector("[data-title]").textContent = catalog ? "Catálogo de servicios" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-title]").textContent = catalog ? "Catálogo de servicios" : history ? "Historial de turnos" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (catalog ? "#servicios" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (catalog ? "#servicios" : history ? "#historial" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+}
+
+function historyDate(value) {
+  return value ? timestampFormat.format(new Date(Number(value))) : "No disponible";
+}
+
+function historyPrice(row) {
+  if (row.service_price_mode_snapshot === "free") return "Gratis";
+  if (row.service_price_mode_snapshot === "quote") return "A consultar";
+  return row.service_price_snapshot == null ? "Sin dato histórico" : bookingPrice.format(row.service_price_snapshot);
+}
+
+async function loadHistory() {
+  const selected = historyFilters.elements.service.value;
+  const services = historyFilters.elements.service;
+  const params = new URLSearchParams(new FormData(historyFilters));
+  const result = await request("/history?" + params.toString());
+  const unique = new Map(result.services.map(item => [item.id, item.name || "Servicio sin nombre guardado"]));
+  services.replaceChildren(new Option("Todos", ""), ...[...unique].map(([id, name]) => new Option(name, id)));
+  services.value = unique.has(selected) ? selected : "";
+  if (!result.rows.length) {
+    historyResults.replaceChildren(element("p", "No hay registros para esos filtros."));
+    historyResults.firstChild.className = "history-empty";
+    return;
+  }
+  const table = element("table");
+  table.className = "history-table";
+  const head = element("thead");
+  const headingRow = element("tr");
+  for (const title of ["Fecha", "Horario", "Servicio", "Duración", "Precio histórico", "Estado", "Creado", "Último cambio"]) {
+    const cell = element("th", title);
+    cell.scope = "col";
+    headingRow.append(cell);
+  }
+  head.append(headingRow);
+  const body = element("tbody");
+  for (const row of result.rows) {
+    const tr = element("tr");
+    const values = [dateFormat.format(asDate(row.day)), `${row.start_time || row.time}–${row.end_time || "No disponible"}`,
+      row.record_type === "block" ? "Bloqueo administrativo" : row.service_name_snapshot || "Servicio sin dato histórico",
+      row.duration_minutes == null ? "No disponible" : `${row.duration_minutes} min`, historyPrice(row)];
+    for (const value of values) tr.append(element("td", value));
+    const stateCell = element("td");
+    stateCell.append(stateBadge(row.status, "history-state"));
+    tr.append(stateCell, element("td", historyDate(row.created_at)), element("td", historyDate(row.updated_at)));
+    body.append(tr);
+  }
+  table.append(head, body);
+  const scroll = element("div");
+  scroll.className = "history-scroll";
+  scroll.append(table);
+  historyResults.replaceChildren(scroll, element("p", `Mostrando ${result.rows.length} registros (máximo 200).`));
 }
 
 function inputField(labelText, name, type, value, attributes = {}) {
@@ -518,6 +607,11 @@ navigation.addEventListener("click", event => {
     await showSection(link.hash);
     history.replaceState(null, "", link.hash);
   });
+});
+
+historyFilters.addEventListener("submit", event => {
+  event.preventDefault();
+  run(loadHistory, "Historial actualizado.");
 });
 
 document.querySelectorAll("[data-week]").forEach(button => button.addEventListener("click", () => {

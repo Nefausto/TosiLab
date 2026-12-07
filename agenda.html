@@ -166,6 +166,20 @@
     .catalog-create h2 { font-size:19px; margin-bottom:10px; }
     .catalog-empty { padding:18px 0; color:var(--muted); }
     .catalog-warning { padding:10px 12px; border-left:3px solid var(--gold); background:var(--bone); }
+    .history-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto; align-items:end; gap:12px; margin:18px 0; }
+    .history-filters label { display:grid; gap:5px; font-size:13px; }
+    .history-filters input, .history-filters select { min-height:40px; width:100%; border:1px solid #aabbbc; border-radius:6px; padding:7px 9px; background:var(--white); color:var(--ink); }
+    .history-scroll { overflow-x:auto; border:1px solid var(--line); border-radius:6px; background:var(--white); }
+    .history-table { width:100%; border-collapse:collapse; min-width:850px; }
+    .history-table th, .history-table td { padding:10px 12px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
+    .history-table th { background:var(--bone); color:var(--navy-2); font-size:13px; }
+    .history-table tr:last-child td { border-bottom:0; }
+    .status-badge { display:inline-flex; align-items:center; gap:5px; color:var(--navy-2); font-weight:650; }
+    .status-badge svg { width:16px; height:16px; flex:none; }
+    .history-state { padding:2px 7px; border:1px solid var(--line); border-radius:4px; white-space:nowrap; }
+    .history-state[data-state="completed"] { border-color:var(--teal-dark); color:var(--teal-dark); }
+    .history-state[data-state="cancelled"], .history-state[data-state="expired"], .history-state[data-state="no_show"] { border-color:#a95b4d; color:#8e4035; }
+    .history-empty { padding:16px 0; color:var(--muted); }
     @media (max-width:1040px) { .days { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:760px) {
       .layout { display:block; }
@@ -174,6 +188,7 @@
       .sidebar-note { display:none; }
       main { padding:20px 16px; }
       .catalog-editor, #configuracion > .catalog-editor { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .history-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
     @media (max-width:920px) { .catalog { grid-template-columns:1fr; } }
     @media (max-width:480px) {
@@ -191,6 +206,7 @@
       <a class="brand" href="/"><img src="/assets/tosilab-monograma.png" alt=""><span>TosiLab<small>Masajes · La Plata</small></span></a>
       <nav aria-label="Gestión" hidden>
         <a href="#horarios" aria-current="page">Agenda</a>
+        <a href="#historial">Historial de turnos</a>
         <a href="#servicios">Catálogo de servicios</a>
         <a href="#configuracion">Horarios y disponibilidad</a>
       </nav>
@@ -275,6 +291,17 @@
           </div>
         </div>
         <div data-catalog-list aria-live="polite"></div>
+      </section>
+      <section id="historial" aria-label="Historial de turnos" hidden>
+        <p class="catalog-warning">Los turnos finalizados se conservan durante 365 días desde su último cambio. Los registros anteriores sin una fecha de modificación fiable no se eliminan automáticamente.</p>
+        <form class="history-filters" data-history-filters>
+          <label>Desde <input name="from" type="date"></label>
+          <label>Hasta <input name="to" type="date"></label>
+          <label>Servicio <select name="service"><option value="">Todos</option></select></label>
+          <label>Estado <select name="status"><option value="">Todos</option><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="blocked">Bloqueado</option><option value="completed">Completado</option><option value="cancelled">Cancelado</option><option value="no_show">Ausente</option><option value="expired">Vencido</option></select></label>
+          <button class="primary" type="submit">Filtrar</button>
+        </form>
+        <div data-history-results aria-live="polite"></div>
       </section>
       <section id="configuracion" aria-label="Configuración de disponibilidad" hidden>
         <p class="catalog-warning">La duración se configura en el catálogo. Estos ajustes controlan la grilla pública, la preparación entre sesiones y los horarios de atención.</p>

@@ -2,6 +2,14 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — Implementación local TOSI-004
+- El panel ahora permite confirmar, completar, cancelar, registrar ausencia y liberar bloqueos con transiciones verificadas en el servidor. Los registros terminales se conservan en una tabla de historial, con reservas y bloqueos diferenciados.
+- Se agregó historial filtrable por rango de fechas, servicio y estado; conserva snapshots de servicio, precio y duración sin datos personales añadidos. Registros antiguos sin fechas fiables siguen sin timestamps inventados.
+- Migración local aditiva/repetible `states-v4` crea columnas de tipo/timestamps y `appointment_history`, transfiere bloqueos al tipo correspondiente y pasa las retenciones ya vencidas al historial. No se ejecutó en producción.
+- Conservación: los estados terminales con `updated_at` se eliminan tras 365 días; históricos sin timestamp fiable no se purgan automáticamente. Ver limitaciones de reversión en AGENDA.md.
+- `node --test agenda.test.cjs`: 32 aprobadas, 0 fallidas con SQLite en memoria y datos ficticios. `node --check agenda.js` y `node --check agenda-admin.js`: sin errores.
+- No se ejecutó una prueba visual de navegador ni del runtime Worker/SQLite de Durable Objects. Sin migración productiva, push, merge, cambios de secretos o despliegue.
+
 ## 2026-12-06 — Implementación local TOSI-005
 - API de disponibilidad y retención ahora valida intervalos usando solo la duración activa del catálogo; nuevas retenciones guardan instantes UTC y snapshots de catálogo/preparación. Retenciones sin duración y consultas no crean ocupación.
 - Se agregó migración aditiva y repetible `interval-v3`, con horario semanal, intervalo público (15 min inicial), preparación (0 inicial), excepciones por fecha y columnas de intervalo. Registros históricos sin instantes mantienen una ocupación fija de 60 min y sus snapshots originales.
