@@ -252,6 +252,9 @@ async function verify(cli, browserType) {
     const contender = await openTurnera("/enlaces");
     await customer.form.locator("[name=time]").selectOption("09:00");
     await contender.form.locator("[name=time]").selectOption("09:00");
+    await contender.form.locator("[name=date]").dispatchEvent("change");
+    assert.equal(await contender.form.locator("[name=time]").inputValue(), "09:00",
+      "a repeated change for the same date must preserve its selected time");
     await customer.form.locator("[name=name]").fill("Persona ficticia QA");
     await customer.form.locator("[name=notes]").fill("Dato de prueba: se\u00f1al & espacio + 10%");
     const holdUrl = base + "/api/agenda/hold";

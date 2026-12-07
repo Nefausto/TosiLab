@@ -222,6 +222,7 @@ function initBookingForm(bookingForm) {
   let submitting = false;
   let loadingCatalog = false;
   let catalogLoaded = false;
+  let offeredFor = "";
   let servicesById = new Map();
   let requestedServiceId = "";
   let applyingRequestedService = false;
@@ -314,18 +315,22 @@ function initBookingForm(bookingForm) {
   async function loadBookingSlots(refresh = false) {
     const request = ++loadingSlots;
     const day = bookingDate.value;
+    const serviceId = bookingService.value;
+    const selection = serviceId + ":" + day;
+    refresh = refresh && offeredFor === selection;
     if (!refresh) {
+      offeredFor = "";
       bookingTime.replaceChildren(new Option(day ? "Buscando horarios…" : "Elegí primero un día", ""));
       bookingTime.disabled = true;
     }
     if (!day || bookingDate.disabled) return;
     try {
-      const serviceId = bookingService.value;
       if (!serviceId) return;
       const response = await fetch("/api/agenda/availability?day=" + encodeURIComponent(day) + "&service=" + encodeURIComponent(serviceId));
       if (!response.ok) throw new Error("Agenda unavailable");
       const { slots, available, reason } = await response.json();
       if (request !== loadingSlots || bookingDate.disabled) return;
+      offeredFor = selection;
       const selected = bookingTime.value;
       if (refresh && available.join(",") === Array.from(bookingTime.options).slice(1).map(option => option.value).join(",") &&
           bookingTime.options[0]?.text === (available.length ? "Elegí un horario" : "Sin horarios libres")) return;
@@ -347,7 +352,10 @@ function initBookingForm(bookingForm) {
     }
   }
 
-  bookingDate.addEventListener("change", () => loadBookingSlots());
+  bookingDate.addEventListener("change", () => {
+    // Some native date controls dispatch change again on blur after the same date was loaded.
+    if (offeredFor !== bookingService.value + ":" + bookingDate.value) loadBookingSlots();
+  });
   bookingTime.addEventListener("pointerdown", () => loadBookingSlots(true));
   bookingService.addEventListener("change", () => {
     if (!applyingRequestedService) requestedServiceId = "";
