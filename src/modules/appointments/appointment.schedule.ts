@@ -1,4 +1,4 @@
-import { clock } from './rules';
+import { clock } from './appointment.rules';
 /** Calcula horarios futuros en Buenos Aires. */
 export function schedule(day: string, now: Date): string[] {
   const weekday = new Date(day + 'T00:00:00Z').getUTCDay();

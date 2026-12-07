@@ -1,6 +1,6 @@
-import type { AppointmentRow } from '../core/types';
-import type { AppointmentRepository } from './appointment-repository';
-import type { SqlDriver } from './sql-driver';
+import type { AppointmentRow } from './appointment.types';
+import type { AppointmentRepository } from './appointment.repository';
+import type { SqlDriver } from '../../db/sql-driver';
 
 export class SqlAppointmentRepository implements AppointmentRepository {
   /** Recibe el adaptador SQL. */
@@ -29,13 +29,13 @@ export class SqlAppointmentRepository implements AppointmentRepository {
   async hold(input: { day: string; time: string; expires: number }, now: Date) {
     await this.purgeExpired(now);
     const id = crypto.randomUUID();
-    return this.db.run('INSERT OR IGNORE INTO appointments VALUES (?, ?, ?, ?, ?)', id, input.day, input.time, 'pending', input.expires) ? id : null;
+    return this.db.run('INSERT OR IGNORE INTO appointments (id, day, time, status, expires) VALUES (?, ?, ?, ?, ?)', id, input.day, input.time, 'pending', input.expires) ? id : null;
   }
   /** Bloquea un horario libre. */
   async block(input: { day: string; time: string }, now: Date) {
     await this.purgeExpired(now);
     const id = crypto.randomUUID();
-    return this.db.run('INSERT OR IGNORE INTO appointments VALUES (?, ?, ?, ?, ?)', id, input.day, input.time, 'blocked', null) ? id : null;
+    return this.db.run('INSERT OR IGNORE INTO appointments (id, day, time, status, expires) VALUES (?, ?, ?, ?, ?)', id, input.day, input.time, 'blocked', null) ? id : null;
   }
   /** Confirma una reserva pendiente vigente. */
   async confirm(day: string, id: string, now: Date) {

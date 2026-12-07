@@ -5,15 +5,17 @@
 | Capa | Implementación comprobada | Responsabilidad |
 |---|---|---|
 | HTTP legado | `agenda.js`: `createAgenda`, `handleAgenda`, `json`, `readBody` | Validar ruta, autorización y entrada; aplicar reglas y producir respuestas. |
-| Core | `src/core/appointments.ts`: `availability`, `hold`, `block`, `confirm`, `release`; `src/core/schedule.ts`: `schedule`; `src/core/rules.ts` | Reglas sin transporte ni SQL. `now` se recibe como parámetro. |
-| Repositorio | `src/repository/appointment-repository.ts`: `AppointmentRepository`; `src/repository/sql-appointment-repository.ts`: `SqlAppointmentRepository` | Contrato async y persistencia SQL; el repositorio genera UUID y devuelve `string | null` al crear. |
-| Driver | `src/repository/sql-driver.ts`: `SqlDriver`; `src/repository/drivers/node-sqlite.ts`: `NodeSqliteDriver`; `src/repository/drivers/durable-object.ts`: `DurableObjectDriver` | Adaptar operaciones parametrizadas a SQLite de Node o SQL del Durable Object. |
+| Core | `src/modules/appointments/appointment.service.ts`: `availability`, `hold`, `block`, `confirm`, `release`; `src/modules/appointments/appointment.schedule.ts`: `schedule`; `src/modules/appointments/appointment.rules.ts` | Reglas sin transporte ni SQL. `now` se recibe como parámetro. |
+| Repositorio | `src/modules/appointments/appointment.repository.ts`: `AppointmentRepository`; `src/modules/appointments/appointment.sql-repository.ts`: `SqlAppointmentRepository` | Contrato async y persistencia SQL; el repositorio genera UUID y devuelve `string | null` al crear. |
+| Driver | `src/db/sql-driver.ts`: `SqlDriver`; `src/db/drivers/node-sqlite.ts`: `NodeSqliteDriver`; `src/db/drivers/durable-object.ts`: `DurableObjectDriver` | Adaptar operaciones parametrizadas a SQLite de Node o SQL del Durable Object. |
 | Handler nuevo | No existe en esta fase | **Planificado, fase 3**: adaptador HTTP entre petición y core/repositorio. |
 | Astro | Solo spike descrito en `spike/RESULTADO.md`; no hay aplicación Astro del producto | Integración elegida; implementación planificada en fase 4. |
 
+El módulo `src/modules/appointments/` reúne reglas, servicio, tipos y repositorio de turnos. La infraestructura SQL reside en `src/db/`: el módulo depende de ella, pero los drivers no dependen del módulo de turnos.
+
 ## Modelo y persistencia
 
-La tabla `appointments` tiene `id`, `day`, `time`, `status`, `expires`, restricción `UNIQUE(day,time)` y estados `pending`, `confirmed`, `blocked`. Las consultas de `SqlAppointmentRepository` usan placeholders `?`; `INSERT OR IGNORE` delega la unicidad al índice y evita un patrón susceptible a carreras de check-then-insert. El id lo crea el repositorio con `crypto.randomUUID`; el core no genera ids. Las operaciones del contrato son async.
+La tabla `appointments` tiene `id`, `day`, `time`, `status`, `expires`, restricción `UNIQUE(day,time)` y estados `pending`, `confirmed`, `blocked`. Las consultas de `SqlAppointmentRepository` usan placeholders `?`; `INSERT OR IGNORE` enumera explícitamente las columnas `id`, `day`, `time`, `status` y `expires`, delega la unicidad al índice y evita un patrón susceptible a carreras de check-then-insert. La lista explícita permite agregar columnas compatibles sin romper estos insertos; `OR IGNORE` no silencia errores de cantidad de valores. El id lo crea el repositorio con `crypto.randomUUID`; el core no genera ids. Las operaciones del contrato son async.
 
 La purga lazy de filas `pending` vencidas forma parte de cada operación de lectura/escritura del repositorio, antes de operar. El `now` explícito del core permite determinar horarios y expiración sin tomar el reloj dentro de esas reglas. La fila vencida puede permanecer en disco hasta la siguiente operación.
 

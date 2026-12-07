@@ -1,6 +1,6 @@
 # Flujo core y repositorio
 
-Implementación presente en `src/core/` y `src/repository/`. Las secuencias describen llamadas probadas con SQLite de Node; el handler HTTP que las invoque está planificado para la fase 3.
+Implementación presente en el módulo `src/modules/appointments/` y la infraestructura `src/db/`. Las secuencias describen llamadas probadas con SQLite de Node; el handler HTTP que las invoque está planificado para la fase 3.
 
 ## Glosario
 
@@ -33,12 +33,12 @@ sequenceDiagram
 
 ### Paso a paso
 
-1. `src/core/appointments.ts`, función `availability`: recibe `repo`, `day` y `now`; solicita `listDay`. Necesita las filas vigentes para excluir horarios ocupados.
-2. `src/repository/appointment-repository.ts`, método `listDay`: recibe día y reloj explícito; define el contrato que cumple el repositorio SQL.
-3. `src/repository/sql-appointment-repository.ts`, método `listDay`: purga primero las reservas vencidas y luego devuelve filas ordenadas del día. La purga evita tratar holds vencidos como ocupados.
-4. `src/repository/sql-appointment-repository.ts`, método `purgeExpired`, y `src/repository/drivers/node-sqlite.ts`, método `run`: ejecutan `DELETE` parametrizado; el driver devuelve el número de filas afectadas.
+1. `src/modules/appointments/appointment.service.ts`, función `availability`: recibe `repo`, `day` y `now`; solicita `listDay`. Necesita las filas vigentes para excluir horarios ocupados.
+2. `src/modules/appointments/appointment.repository.ts`, método `listDay`: recibe día y reloj explícito; define el contrato que cumple el repositorio SQL.
+3. `src/modules/appointments/appointment.sql-repository.ts`, método `listDay`: purga primero las reservas vencidas y luego devuelve filas ordenadas del día. La purga evita tratar holds vencidos como ocupados.
+4. `src/modules/appointments/appointment.sql-repository.ts`, método `purgeExpired`, y `src/db/drivers/node-sqlite.ts`, método `run`: ejecutan `DELETE` parametrizado; el driver devuelve el número de filas afectadas.
 5. El mismo `listDay` consulta `id`, `time`, `status` del día y devuelve `AppointmentRow[]` al core.
-6. `src/core/appointments.ts`, función `availability`, usa `schedule(day, now)` y excluye los tiempos presentes en las filas; devuelve `{ available, rows }`.
+6. `src/modules/appointments/appointment.service.ts`, función `availability`, usa `schedule(day, now)` y excluye los tiempos presentes en las filas; devuelve `{ available, rows }`.
 
 ## Hold
 
@@ -67,10 +67,10 @@ sequenceDiagram
 
 ### Paso a paso
 
-1. `src/core/appointments.ts`, función `hold`: valida que la hora pertenezca a `schedule(day, now)`; si no, devuelve error `slot` sin acceder al repositorio. Si es válida, calcula expiración con `holdMinutes * 60000` (30 minutos) y envía el input al repositorio.
-2. `src/repository/appointment-repository.ts`, método `hold`: declara el contrato de entrada con `expires` y retorno `string | null`.
-3. `src/repository/sql-appointment-repository.ts`, método `hold`: purga vencidos antes del INSERT para que un hold expirado no bloquee el mismo horario bajo `UNIQUE(day,time)`.
-4. El método genera un UUID y `SqlDriver.run` ejecuta `INSERT OR IGNORE` con estado `pending`; el número de filas afectadas determina si devuelve el UUID o `null`.
+1. `src/modules/appointments/appointment.service.ts`, función `hold`: valida que la hora pertenezca a `schedule(day, now)`; si no, devuelve error `slot` sin acceder al repositorio. Si es válida, calcula expiración con `holdMinutes * 60000` (30 minutos) y envía el input al repositorio.
+2. `src/modules/appointments/appointment.repository.ts`, método `hold`: declara el contrato de entrada con `expires` y retorno `string | null`.
+3. `src/modules/appointments/appointment.sql-repository.ts`, método `hold`: purga vencidos antes del INSERT para que un hold expirado no bloquee el mismo horario bajo `UNIQUE(day,time)`.
+4. El método genera un UUID y `SqlDriver.run` ejecuta `INSERT OR IGNORE` con las columnas explícitas `id, day, time, status, expires` y estado `pending`; el número de filas afectadas determina si devuelve el UUID o `null`.
 5. El core devuelve `{ ok: false, error: 'unavailable' }` si hubo conflicto; en otro caso devuelve `{ ok: true, id, holdMinutes }`.
 
 ## Block
@@ -99,10 +99,10 @@ sequenceDiagram
 
 ### Paso a paso
 
-1. `src/core/appointments.ts`, función `block`: valida que la hora pertenezca a `schedule(day, now)`; si no, devuelve error `slot` sin acceder al repositorio. Si es válida, delega el bloqueo.
-2. `src/repository/appointment-repository.ts`, método `block`: define entrada día/hora y retorno `string | null`.
-3. `src/repository/sql-appointment-repository.ts`, método `block`: purga primero las reservas vencidas para liberar horarios antes de insertar.
-4. Genera UUID y solicita al driver `INSERT OR IGNORE` con estado `blocked` y `expires` nulo. Devuelve UUID si hubo inserción; de lo contrario `null`.
+1. `src/modules/appointments/appointment.service.ts`, función `block`: valida que la hora pertenezca a `schedule(day, now)`; si no, devuelve error `slot` sin acceder al repositorio. Si es válida, delega el bloqueo.
+2. `src/modules/appointments/appointment.repository.ts`, método `block`: define entrada día/hora y retorno `string | null`.
+3. `src/modules/appointments/appointment.sql-repository.ts`, método `block`: purga primero las reservas vencidas para liberar horarios antes de insertar.
+4. Genera UUID y solicita al driver `INSERT OR IGNORE` con las mismas columnas explícitas, estado `blocked` y `expires` nulo. Devuelve UUID si hubo inserción; de lo contrario `null`.
 5. El core transforma el resultado en `{ ok: true, id, holdMinutes }` o `{ ok: false, error: 'unavailable' }`.
 
 ## Confirm
@@ -124,9 +124,9 @@ sequenceDiagram
 
 ### Paso a paso
 
-1. `src/core/appointments.ts`, función `confirm`: recibe repositorio, día, id y `now`; delega y devuelve el booleano.
-2. `src/repository/appointment-repository.ts`, método `confirm`: define el contrato de resultado booleano.
-3. `src/repository/sql-appointment-repository.ts`, método `confirm`: purga antes de actualizar; un hold ya vencido no debe poder confirmarse.
+1. `src/modules/appointments/appointment.service.ts`, función `confirm`: recibe repositorio, día, id y `now`; delega y devuelve el booleano.
+2. `src/modules/appointments/appointment.repository.ts`, método `confirm`: define el contrato de resultado booleano.
+3. `src/modules/appointments/appointment.sql-repository.ts`, método `confirm`: purga antes de actualizar; un hold ya vencido no debe poder confirmarse.
 4. Ejecuta `UPDATE` solo para la fila del día e id cuyo estado sea `pending`; marca `confirmed`, limpia expiración y convierte filas afectadas a booleano.
 
 ## Release
@@ -148,9 +148,9 @@ sequenceDiagram
 
 ### Paso a paso
 
-1. `src/core/appointments.ts`, función `release`: recibe repositorio, día, id y `now`; delega y devuelve el booleano.
-2. `src/repository/appointment-repository.ts`, método `release`: define el contrato de resultado booleano.
-3. `src/repository/sql-appointment-repository.ts`, método `release`: purga primero las reservas vencidas para mantener la regla común de limpieza lazy antes de operar.
+1. `src/modules/appointments/appointment.service.ts`, función `release`: recibe repositorio, día, id y `now`; delega y devuelve el booleano.
+2. `src/modules/appointments/appointment.repository.ts`, método `release`: define el contrato de resultado booleano.
+3. `src/modules/appointments/appointment.sql-repository.ts`, método `release`: purga primero las reservas vencidas para mantener la regla común de limpieza lazy antes de operar.
 4. El método elimina la fila coincidente con día e id mediante el driver y devuelve `true` si hubo cambios, `false` en caso contrario.
 
 ## Observaciones
