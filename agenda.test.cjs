@@ -506,6 +506,199 @@ test("weekly summary counts appointments by day without counting blocks or cance
   assert.equal((await call(path, null, true)).days[0].summary.blocked, 0);
 });
 
+test("weekly summary stays consistent under repeated contention and exact hold expiration", async () => {
+  const day = "2030-01-07";
+  const db = new DatabaseSync(":memory:");
+  let now = Date.parse(day + "T10:00:00Z");
+  const call = client(db, { now: () => now });
+  const path = "admin?week=" + day;
+  const summary = async () => (await call(path, null, true)).days[0].summary;
+  for (let round = 0; round < 5; round++) {
+    const results = await Promise.all(Array.from({ length: 40 }, (_, index) =>
+      call("hold", { day, time: "14:00", service: "cuerpo-completo" }, false, `192.0.2.${index + 1}`)));
+    assert.equal(results.filter(result => result.status === 201).length, 1);
+    assert.equal(results.filter(result => result.status === 409).length, 39);
+    assert.deepEqual(await summary(), { confirmed: 0, pending: 1, completed: 0, blocked: 0 });
+    now += 30 * 60000 - 1;
+    assert.equal((await summary()).pending, 1);
+    now++;
+    assert.equal((await summary()).pending, 0);
+    assert.ok((await call("availability?day=" + day)).available.includes("14:00"));
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments").get().count, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointment_history WHERE status = 'expired'").get().count, 5);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
+test("weekly totals are complete beyond the history page limit and isolated at year boundaries", async () => {
+  const start = "2029-12-31";
+  const now = Date.parse("2030-01-08T10:00:00Z");
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => now });
+  const insert = db.prepare(`INSERT INTO appointment_history
+    (id, day, time, status, record_type, updated_at) VALUES (?, ?, '12:00', ?, ?, ?)`);
+  for (let i = 0; i < 230; i++) insert.run(`fixture-${i}`, "2030-01-01", "completed", "booking", now);
+  insert.run("end-of-week", "2030-01-06", "completed", "booking", now);
+  insert.run("before-week", "2029-12-30", "completed", "booking", now);
+  insert.run("after-week", "2030-01-07", "completed", "booking", now);
+  insert.run("cancelled-block", "2030-01-01", "cancelled", "block", now);
+  insert.run("absent", "2030-01-01", "no_show", "booking", now);
+  insert.run("past-retention", "2030-01-01", "completed", "booking", now - 365 * 86400000);
+  const path = "admin?week=" + start;
+  const denied = await call(path);
+  assert.equal(denied.status, 401);
+  assert.equal("days" in denied, false);
+  const week = await call(path, null, true);
+  assert.equal(week.headers["Cache-Control"], "no-store");
+  assert.deepEqual(week.days.map(day => [day.day, day.summary.completed]), [
+    ["2029-12-31", 0], ["2030-01-01", 230], ["2030-01-02", 0], ["2030-01-03", 0],
+    ["2030-01-04", 0], ["2030-01-05", 0], ["2030-01-06", 1]
+  ]);
+  assert.equal((await call("admin/history?from=2029-12-31&to=2030-01-06", null, true)).rows.length, 200);
+  assert.deepEqual((await call("admin?week=2030-01-07", null, true)).days.map(day => day.summary.completed), [1, 0, 0, 0, 0, 0, 0]);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
+const rawScenarioSeed = process.env.TOSILAB_QA_SEED ?? "12012";
+
+test(`seeded weekly fixture reconciles API summaries and stored states (seed ${rawScenarioSeed})`, async () => {
+  assert.match(rawScenarioSeed, /^\d{1,10}$/, "TOSILAB_QA_SEED must be an unsigned 32-bit integer");
+  let seed = Number(rawScenarioSeed);
+  assert.ok(seed <= 0xffffffff, "TOSILAB_QA_SEED exceeds 32 bits");
+  function shuffled(values) {
+    const items = [...values];
+    for (let i = items.length - 1; i > 0; i--) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const j = Math.floor(seed / 0x100000000 * (i + 1));
+      [items[i], items[j]] = [items[j], items[i]];
+    }
+    return items;
+  }
+  const monday = "2030-01-07";
+  const db = new DatabaseSync(":memory:");
+  let now = Date.parse(monday + "T10:00:00Z");
+  const call = client(db, { now: () => now });
+  const expected = [];
+  const initial = await call("catalog");
+  for (let offset = 0; offset < 5; offset++) {
+    const day = new Date(Date.parse(monday) + offset * 86400000).toISOString().slice(0, 10);
+    const states = shuffled(["completed", "cancelled", "no_show", "confirmed", "expired", "blocked"]);
+    for (const [index, status] of states.entries()) {
+      const time = String(9 + index).padStart(2, "0") + ":00";
+      const label = `seed ${rawScenarioSeed}, ${day} ${time}, ${status}`;
+      if (status === "blocked") {
+        const result = await call("admin", { action: "block", day, start_time: time,
+          end_time: String(10 + index).padStart(2, "0") + ":00" }, true);
+        assert.equal(result.status, 201, label);
+      } else {
+        const result = await call("hold", { day, time, service: "cuerpo-completo" }, false, `192.0.2.${offset * 6 + index + 1}`);
+        assert.equal(result.status, 201, label);
+        if (status !== "expired") {
+          assert.equal((await call("admin", { day, id: result.id, action: "confirm" }, true)).status, 200, label);
+          const action = { completed: "complete", cancelled: "cancel", no_show: "no_show" }[status];
+          if (action) assert.equal((await call("admin", { day, id: result.id, action }, true)).status, 200, label);
+        }
+      }
+      expected.push({ day, time, status });
+    }
+  }
+  now += 30 * 60000;
+  const week = await call("admin?week=" + monday, null, true);
+  assert.equal(week.status, 200);
+  for (const day of week.days.slice(0, 5)) {
+    assert.deepEqual(day.summary, { confirmed: 1, pending: 0, completed: 1, blocked: 1 }, day.day);
+    const { available } = await call("availability?day=" + day.day);
+    for (const slot of expected.filter(slot => slot.day === day.day)) {
+      assert.equal(available.includes(slot.time), !["blocked", "confirmed"].includes(slot.status), JSON.stringify(slot));
+    }
+  }
+  const history = await call("admin/history?from=" + monday + "&to=2030-01-11", null, true);
+  assert.deepEqual(history.rows.map(({ day, time, status }) => ({ day, time, status })).reverse(), expected);
+  assert.deepEqual(db.prepare(`SELECT day, time, status FROM appointments
+    UNION ALL SELECT day, time, status FROM appointment_history ORDER BY day, time`).all().map(row => ({ ...row })), expected);
+  assert.deepEqual((await call("catalog")).services, initial.services);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
+test("the catalog determines the full reserved interval regardless of extra client fields", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const result = await call("hold", { day, time: "09:00", end_time: "09:05", service: "cuerpo-completo" });
+  assert.equal(result.status, 201);
+  assert.equal(result.end_time, "10:00");
+  assert.equal(db.prepare("SELECT end_at_ms - start_at_ms AS length FROM appointments").get().length, 3600000);
+  assert.ok(!(await call("availability?day=" + day)).available.includes("09:15"));
+});
+
+test("retry after response loss recovers only the matching pending hold without extending it", async () => {
+  const db = new DatabaseSync(":memory:");
+  let now = Date.now();
+  const call = client(db, { now: () => now });
+  const request = { day, time: "09:00", service: "cuerpo-completo", attempt_id: "a".repeat(32) };
+  const first = await call("hold", request);
+  assert.equal(first.status, 201);
+  const initial = db.prepare("SELECT expires FROM appointments WHERE id = ?").get(first.id).expires;
+  assert.equal((await call("hold", request, false, "192.0.2.18")).status, 409);
+  assert.equal((await call("hold", { ...request, time: "10:00" })).status, 409);
+  const replay = await call("hold", request);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.id, first.id);
+  assert.equal(replay.end_time, first.end_time);
+  assert.equal(db.prepare("SELECT expires FROM appointments WHERE id = ?").get(replay.id).expires, initial);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM appointments").get().total, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM security_attempts WHERE category = 'hold'").get().total, 1);
+  now = initial;
+  assert.equal((await call("hold", request)).status, 409);
+  assert.equal(db.prepare("SELECT status FROM appointment_history WHERE id = ?").get(first.id).status, "expired");
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM appointments").get().total, 0);
+});
+
+test("rejected date, time and administrator inputs leave booking and catalog state unchanged", async () => {
+  const db = new DatabaseSync(":memory:");
+  const monday = "2030-01-07";
+  const call = client(db, { now: () => Date.parse(monday + "T11:50:00Z") });
+  const catalog = (await call("catalog")).services;
+  const valid = { day: monday, time: "09:00", service: "cuerpo-completo" };
+  for (const [patch, status] of [
+    [{ day: "2030-02-30" }, 400], [{ day: "2030-03-01" }, 400], [{ day: "" }, 400],
+    [{ day: 20300107 }, 400], [{ time: [] }, 400], [{ time: "9:0" }, 400],
+    [{ time: "08:00" }, 409], [{ time: "14:30" }, 409], [{ time: "09:20" }, 409],
+    [{ service: "missing" }, 409], [{ attempt_id: "invalid" }, 400]
+  ]) {
+    assert.equal((await call("hold", { ...valid, ...patch })).status, status, JSON.stringify(patch));
+  }
+  assert.equal((await call("admin", { action: "block", day: monday, start_time: "12:00", end_time: "11:00" }, true)).status, 400);
+  assert.equal((await call("admin/catalog", { action: "setPrice", id: valid.service, price: 1 })).status, 401);
+  assert.equal((await call("admin/catalog", { action: "setPrice", id: valid.service, price: -1 }, true)).status, 400);
+  assert.deepEqual((await call("catalog")).services, catalog);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM appointments").get().total, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM appointment_history").get().total, 0);
+  assert.ok((await call(`availability?day=${monday}`)).available.includes("09:00"));
+});
+
+test("a failed terminal transaction rolls back its archive insert and can be retried", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const { id } = await call("hold", { day, time: "09:00", service: "cuerpo-completo" });
+  assert.ok(id);
+  assert.equal((await call("admin", { action: "confirm", day, id }, true)).status, 200);
+  const catalog = (await call("catalog")).services;
+  db.exec(`CREATE TEMP TRIGGER qa_write_failure BEFORE DELETE ON appointments
+    BEGIN SELECT RAISE(ABORT, 'qa write failure'); END;`);
+  await assert.rejects(call("admin", { action: "complete", day, id }, true), /qa write failure/);
+  assert.equal(db.prepare("SELECT status FROM appointments WHERE id = ?").get(id).status, "confirmed");
+  assert.equal(db.prepare("SELECT id FROM appointment_history WHERE id = ?").get(id), undefined);
+  assert.ok(!(await call(`availability?day=${day}`)).available.includes("09:00"));
+  db.exec("DROP TRIGGER qa_write_failure");
+  const restarted = client(db);
+  assert.equal((await restarted("admin", { action: "complete", day, id }, true)).status, 200);
+  assert.equal(db.prepare("SELECT status FROM appointment_history WHERE id = ?").get(id).status, "completed");
+  assert.equal(db.prepare("SELECT id FROM appointments WHERE id = ?").get(id), undefined);
+  assert.deepEqual((await restarted("catalog")).services, catalog);
+  assert.ok((await restarted(`availability?day=${day}`)).available.includes("09:00"));
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
 test("concurrent origins cannot hold the same service interval twice", async () => {
   const call = client(new DatabaseSync(":memory:"), { limits: { holdAttempts: 10, activeHolds: 10 } });
   const results = await Promise.all([

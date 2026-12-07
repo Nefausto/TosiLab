@@ -808,8 +808,23 @@ function createAgenda(database, adminKey, options = {}) {
     if (!admin && (!hold || typeof input.service !== "string" || typeof time !== "string")) return json(response, 400, { error: "input" });
     if (admin && action !== "block") return json(response, 400, { error: "input" });
 
-    const bookingId = randomUUID();
+    const attemptId = hold ? input.attempt_id : undefined;
+    if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[a-f0-9]{32}$/.test(attemptId))) {
+      return json(response, 400, { error: "attempt_id" });
+    }
+    const bookingId = attemptId ? digest(`tosilab-hold-v1:${originKey}:${attemptId}`).toString("hex") : randomUUID();
     const outcome = transactionSync(database, () => {
+      if (attemptId) {
+        const existing = database.prepare(`SELECT day, time, service_id, status, expires,
+          start_at_ms, end_at_ms, service_duration_snapshot FROM appointments WHERE id = ?`).all(bookingId)[0];
+        if (existing) {
+          if (existing.status !== "pending" || existing.expires <= requestNow ||
+              existing.day !== day || existing.time !== time || existing.service_id !== input.service) return { conflict: true };
+          return { recovered: true, id: bookingId, start_time: existing.time,
+            end_time: partsAt(existing.end_at_ms, settings.timezone).time, duration_minutes: existing.service_duration_snapshot };
+        }
+        if (database.prepare("SELECT id FROM appointment_history WHERE id = ?").all(bookingId).length) return { conflict: true };
+      }
       const service = hold ? requestedService.all(input.service)[0] : null;
       if (hold && !service) return { serviceUnavailable: true };
       if (hold && service.booking_mode === "inquiry") return { inquiryOnly: true };
@@ -855,7 +870,7 @@ function createAgenda(database, adminKey, options = {}) {
     if (outcome.retryAt) return rateLimited(response, outcome.retryAt, requestNow);
     if (outcome.conflict || outcome.unavailable) return json(response, 409, { error: "unavailable" });
     if (outcome.invalidSlot) return json(response, 400, { error: "slot" });
-    return json(response, admin ? 201 : 201, { ...outcome, holdMinutes: holdMinutes });
+    return json(response, outcome.recovered ? 200 : 201, { ...outcome, holdMinutes });
   };
 }
 

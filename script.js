@@ -393,6 +393,24 @@ function initBookingForm(bookingForm) {
     return lines.join("\n");
   }
 
+  async function requestHold(service) {
+    const attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("");
+    const body = JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service, attempt_id: attempt });
+    for (let retry = 0; retry < 2; retry++) {
+      try {
+        const response = await fetch("/api/agenda/hold", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body
+        });
+        if (!response.ok) return { response };
+        const { id } = await response.json();
+        if (typeof id !== "string" || !id) throw new Error("Missing hold ID");
+        return { response, id };
+      } catch (error) {
+        if (retry) throw error;
+      }
+    }
+  }
+
   bookingForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submitting) return;
@@ -414,10 +432,7 @@ function initBookingForm(bookingForm) {
       let held = false;
       signalHold("sending");
       try {
-        const response = await fetch("/api/agenda/hold", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service: bookingService.value })
-        });
+        const { response, id } = await requestHold(bookingService.value);
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
           if (response.status === 429) {
@@ -441,14 +456,13 @@ function initBookingForm(bookingForm) {
             : "No pudimos guardar el horario. Probá de nuevo o consultá por WhatsApp.";
           return;
         }
-        const { id } = await response.json();
         message += "\nCódigo de turno: " + id;
         bookingNote.textContent = "Horario guardado por 30 minutos. Enviá el mensaje para coordinar la confirmación.";
         held = true;
         // A visible assistive animation can request a brief pause, not cancel the handoff.
         if (!signalHold("success")) await new Promise(resolve => setTimeout(resolve, 950));
       } catch {
-        bookingNote.textContent = "No pudimos conectar con la agenda. Probá de nuevo.";
+        bookingNote.textContent = "No pudimos comprobar si el horario se guardó. Si aparece ocupado, consultá por WhatsApp antes de pedir otro.";
         return;
       } finally {
         submitting = false;
