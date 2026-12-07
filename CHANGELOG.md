@@ -3,6 +3,7 @@
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
 ## 2026-12-07 — Preparación de publicación
+- Antes del despliegue, se confirmaron los dos secretos y se verificó una exportación SQLite privada del Durable Object con `PRAGMA integrity_check`. No se versionaron datos productivos.
 - Se añadió la bitácora de cambios al README. La consulta de solo lectura confirmó la versión activa de Cloudflare y que el Worker aún no tiene `TOSILAB_RATE_LIMIT_HMAC_KEY`. No se modificó producción.
 - El commit funcional `d97266b` se subió a GitHub en `integration/consolidacion`, sin tocar `main`. Se verificó que la versión activa de Cloudflare procede de un cambio de secreto en el panel y no incluye Mini Tosi ni sus recursos.
 
@@ -10,6 +11,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - El ojo tachado indica clave oculta y el ojo abierto indica texto visible. El área táctil de 44 × 44 px permanece transparente y el foco de teclado resalta el campo, no un cuadrado sobre el icono.
 
 ## 2026-12-07 — Mini Tosi (integración local)
+- La escena de masaje permanece en su lugar al abrir la turnera o activar otras animaciones.
 - Cinco estrellas pixeladas se llenan en «Dejá tu reseña en Google» con hover o foco y se ocultan al terminar, incluso si el cursor sigue encima. El enlace y la publicación de reseñas no cambian.
 - «Cómo llegar» muestra el zoom de Plaza Moreno dentro de la tarjeta con hover o foco, sin cambiar su enlace al mapa.
 - Mini Tosi se alinea con «Visitar TosiLab» y simula presionar el botón, sin navegar por su cuenta. El botón conserva su degradé y su reflejo diagonal, con un borde blanco en reposo y turquesa al oscurecerse.

@@ -5,7 +5,6 @@
     storageKey: "tosilab-mini-tosi",
     desktop: "(min-width: 880px)",
     rest: [11000, 19000],
-    massagePause: 2300,
     roamingSize: 80,
     curiousSize: 136,
     curiousHandRows: [108, 108, 108, 108, 104, 104, 104, 104, 99, 99, 99, 101],
@@ -42,7 +41,7 @@
   const desktop = matchMedia(settings.desktop);
   const dock = document.createElement("div");
   dock.className = "mini-tosi-dock";
-  dock.classList.toggle("mini-tosi-massage-home", Boolean(disclosure));
+  dock.hidden = Boolean(disclosure);
   dock.innerHTML = '<span class="mini-tosi-home" aria-hidden="true"></span><p class="mini-tosi-dialog" aria-hidden="true" hidden></p>';
   if (disclosure) mount.before(dock);
   else mount.append(dock);
@@ -161,7 +160,7 @@
     bubble.hidden = true;
     park();
     if (disclosure) {
-      play("massage", { done: () => clock(rest, settings.massagePause) });
+      stop();
       return;
     }
     play("idle", { done: () => clock(() => {
@@ -219,7 +218,7 @@
     document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
     guideActive = Boolean(enabled && form && (disclosure ? disclosure.open : guide.dataset.visible === "true"));
     guide.hidden = !guideActive;
-    dock.hidden = !enabled || Boolean(disclosure && guideActive);
+    dock.hidden = !enabled || Boolean(disclosure);
     guide.dataset.reserved = String(enabled && !disclosure);
     home.hidden = !enabled || guideActive;
     bubble.hidden = true;

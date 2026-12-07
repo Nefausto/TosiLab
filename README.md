@@ -13,6 +13,9 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Escena de masaje:** queda arriba de «Reservá tu sesión» al abrir la guía o usar otras tarjetas. Mantiene el modo de movimiento reducido y la opción de ocultar a Mini Tosi.
+- **Verificación previa en Cloudflare:** ambos secretos están cifrados. Se exportó una copia privada completa del calendario SQLite, se abrió fuera del repositorio y pasó `PRAGMA integrity_check`. La copia no tenía turnos ni retenciones pendientes. No se incluyeron datos productivos en Git.
+
 ### 2026-12-07 — Mini Tosi, ajustes visuales y revisión de publicación
 
 - **Enlaces y Masajes:** escena de masaje, guía de turnos y reacciones de Mini Tosi; los gestos de presionar no activan enlaces. «Visitar TosiLab» tiene degradé turquesa, borde blanco en reposo, borde turquesa al oscurecerse y reflejo diagonal.
@@ -20,7 +23,7 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 - **Agenda:** ojo tachado con la clave oculta y abierto con la clave visible; área táctil transparente de 44 × 44 px y foco de teclado en el campo. Sin cambios a la lógica de autenticación por este ajuste.
 - **Validación local:** 40 pruebas Node aprobadas, paquete generado con `node reorganizar.cjs`, empaquetado aprobado con Wrangler 4.171.0 (`deploy --dry-run`) y comprobaciones de navegador en móvil y escritorio. Los resultados detallados y los pendientes están en [CHANGELOG.md](CHANGELOG.md) y [MINI-TOSI.md](MINI-TOSI.md).
 - **GitHub:** cambios publicados en [`integration/consolidacion`](https://github.com/Nefausto/TosiLab/tree/integration/consolidacion), commit funcional `d97266b`; `main` no se modificó.
-- **Cloudflare:** la versión `194d0b2c-13f9-4438-a621-51625d25c845` se activó desde el panel tras una actualización de `TOSILAB_AGENDA_KEY`, no desde esta rama. La página pública y sus archivos confirman que Mini Tosi y los cambios de esta candidata aún no están publicados. Falta `TOSILAB_RATE_LIMIT_HMAC_KEY`. Antes del despliegue completo, configurar el secreto independiente, verificar el respaldo del Durable Object y autorizar la ventana para `interval-v3` y `states-v4` según [AGENDA.md](AGENDA.md). No se cambió ningún secreto ni dato productivo desde esta intervención.
+- **Cloudflare, verificación anterior:** la versión `194d0b2c-13f9-4438-a621-51625d25c845` se había activado desde el panel tras una actualización de `TOSILAB_AGENDA_KEY`, no desde esta rama. Todavía no incluía Mini Tosi ni sus recursos públicos.
 
 ## Cómo se usa
 

@@ -6,7 +6,7 @@ En el bloque inferior de redes de Inicio y Enlaces, Mini Tosi con el hueso y el 
 
 La tarjeta «Experiencias de quienes vinieron» muestra la animación de la estrella a la derecha bajo las mismas condiciones. Estas dos animaciones se activan directamente por CSS y se ocultan al quitar el mouse o el foco, sin depender del estado de la turnera. No reemplaza el enlace de las reseñas de Instagram ni la acción de dejar una reseña en Google.
 
-En Inicio y Enlaces, la escena de masaje se reproduce con pausas sobre «Reservá tu sesión» (en modo de movimiento reducido queda fija). En escritorio, al enfocar o pasar el mouse por «Cómo llegar», Mini Tosi se asoma por el borde superior alineado con el ícono de ubicación, sin interceptar el enlace. Su tamaño se ajusta con `curiousSize`.
+En Inicio y Enlaces, la escena de masaje permanece sobre «Reservá tu sesión» incluso al abrir la guía o usar otras tarjetas. Se reproduce con pausas (en modo de movimiento reducido muestra un fotograma fijo) y respeta «Ocultar personaje». En escritorio, al enfocar o pasar el mouse por «Cómo llegar», Mini Tosi se asoma por el borde superior alineado con el ícono de ubicación, sin interceptar el enlace. Su tamaño se ajusta con `curiousSize`.
 
 «Cómo llegar» también muestra a la derecha una miniatura de Plaza Moreno al pasar el mouse o enfocar la tarjeta. El mismo preparador convierte el GIF original en una hoja WebP de 16 fotogramas; con movimiento reducido solo se muestra el primero. El enlace al mapa no cambia.
 
