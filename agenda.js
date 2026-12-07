@@ -711,16 +711,28 @@ function createAgenda(database, adminKey, options = {}) {
       const dayStart = localTimeToEpoch(date, 0, settings.timezone);
       const dayEnd = localTimeToEpoch(addDays(date, 1), 0, settings.timezone);
       const upcoming = [];
+      const quickBlocks = { 30: [], 60: [] };
       if (!hours.closed) {
-        for (let minute = Number(hours.open_minute); minute < Number(hours.close_minute); minute += settings.public_interval_minutes) {
+        const close = Number(hours.close_minute);
+        for (let minute = Number(hours.open_minute); minute < close; minute += settings.public_interval_minutes) {
           const start = localTimeToEpoch(date, minute, settings.timezone);
-          if (start != null && start > requestNow) upcoming.push(minutesToTime(minute));
+          if (start == null || start <= requestNow) continue;
+          const time = minutesToTime(minute);
+          upcoming.push(time);
+          for (const duration of [30, 60]) {
+            const endMinute = minute + duration;
+            if (endMinute > close) continue;
+            const end = localTimeToEpoch(date, endMinute, settings.timezone);
+            if (end == null || partsAt(end - 1, settings.timezone).day !== date) continue;
+            if (!overlapsAny({ start, end, prep: 0 }, rows)) quickBlocks[duration].push({ time, end_time: minutesToTime(endMinute) });
+          }
         }
       }
       const exception = database.prepare("SELECT id, closed, open_minute, close_minute FROM agenda_exceptions WHERE day = ?").all(date)[0];
       return { day: date, closed: hours.closed, open_time: hours.closed ? "" : minutesToTime(hours.open_minute),
         close_time: hours.closed ? "" : minutesToTime(hours.close_minute), rows, upcoming,
-        hours: upcoming, available: upcoming, exception_id: exception?.id || null, day_start_ms: dayStart, day_end_ms: dayEnd };
+        hours: upcoming, available: upcoming, quick_blocks: quickBlocks,
+        exception_id: exception?.id || null, day_start_ms: dayStart, day_end_ms: dayEnd };
     }
     if (admin && get && validDay(input.week)) {
       const start = Date.parse(input.week + "T00:00:00Z");

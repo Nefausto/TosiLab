@@ -2,6 +2,18 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Horarios semanales más claros (local)
+- TOSI-005: ajustes generales separados de la semana y una fila adaptable por día, con estado textual y casilla de cierre. La etiqueta ahora corresponde al día real de la API; el guardado conserva el orden que la API requiere. No cambian las reglas, el esquema ni los horarios guardados.
+- `node --test agenda.test.cjs`: 41/41. Chrome en escritorio y móvil: cierre por teclado, apertura táctil, guardado, relectura y correspondencia con el catálogo público en SQLite en memoria.
+
+## 2026-12-07 — Catálogo compacto en agenda (local)
+- TOSI-002: vistas separadas de Masajes y Packs, borradores rápidos, control de visibilidad y edición de precio fijo o a consultar por fila. Los destinos de publicación, la duración y demás ajustes siguen en el editor. No se modificó la API, los datos ni el esquema.
+- `node --test agenda.test.cjs`: 41/41. Chrome: creación, edición de duración y precio, visibilidad por teclado y tacto, y actualización de los selectores de Enlaces y Masajes con SQLite en memoria.
+
+## 2026-12-07 — Bloqueo rápido de agenda (local)
+- Vuelven las franjas libres de 30 o 60 minutos con bloqueo directo y liberación mediante el control existente. El servidor excluye franjas pasadas, cerradas o en conflicto y conserva la validación al guardar.
+- La agenda abre en la semana actual; el bloqueo manual es desplegable y el Historial no muestra la grilla de la agenda.
+
 ## 2026-12-07 — Publicación de Mini Tosi y la agenda
 - Cloudflare: versión `b0053e8f-976a-4a73-8c68-e1b555471220`, al 100 %, construida desde `b1f5be9` con Wrangler 4.171.0. Se verificó un respaldo privado íntegro antes de publicar.
 - Se comprobaron la agenda pública, el login, los recursos de Mini Tosi, el catálogo y la disponibilidad. Se confirmaron las marcas `catalog-v2`, `interval-v3` y `states-v4` mediante una consulta de solo lectura al mismo calendario. No se crearon turnos de prueba.

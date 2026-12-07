@@ -15,6 +15,7 @@ const settingsForm = document.querySelector("[data-settings-form]");
 const exceptionForm = document.querySelector("[data-exception-form]");
 const exceptionsList = document.querySelector("[data-exceptions-list]");
 const blockForm = document.querySelector("[data-block-form]");
+const quickDuration = document.querySelector("[data-quick-block-duration]");
 passwordToggle.addEventListener("click", () => {
   const showPassword = passwordInput.type === "password";
   passwordInput.type = showPassword ? "text" : "password";
@@ -32,6 +33,7 @@ const timestampFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", t
 let authorization = "";
 let busy = false;
 let week = currentMonday();
+let weekDays = [];
 let currentCatalog = [];
 
 function asDate(day) {
@@ -99,6 +101,7 @@ function locked() {
   for (const section of ["#horarios", "#servicios", "#historial", "#configuracion"]) document.querySelector(section).hidden = true;
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
+  weekDays = [];
   catalogList.replaceChildren();
   historyResults.replaceChildren();
   catalogCreateForm.reset();
@@ -206,27 +209,74 @@ function renderSlot(day, slot) {
   return row;
 }
 
-async function loadWeek(focusSlot, jumpToUpcoming = false) {
-  let { days } = await request("?week=" + encodeURIComponent(week));
-  if (jumpToUpcoming && !days.some(day => day.rows.some(row => row.status === "pending" || row.status === "confirmed"))) {
-    const next = shift(week, 7);
-    ({ days } = await request("?week=" + encodeURIComponent(next)));
-    week = next;
-  }
-  const range = dateFormat.format(asDate(week)) + " al " + dateFormat.format(asDate(shift(week, 6)));
-  document.querySelector("[data-week-label]").textContent = "Semana del " + range;
-  list.replaceChildren(...days.map(({ day, rows, closed, open_time, close_time }) => {
+function renderWeek(focusSlot, focusDay) {
+  const duration = quickDuration.value;
+  list.replaceChildren(...weekDays.map(({ day, rows, closed, open_time, close_time, quick_blocks }) => {
     const column = element("section");
     column.className = "day";
-    column.append(element("small", weekdayFormat.format(asDate(day))), element("h3", dateFormat.format(asDate(day))));
+    const heading = element("h3", dateFormat.format(asDate(day)));
+    heading.tabIndex = -1;
+    heading.dataset.dayHeading = day;
+    column.append(element("small", weekdayFormat.format(asDate(day))), heading);
     column.append(element("p", closed ? "Cerrado" : `${open_time}–${close_time}`));
-    const slots = [...rows];
-    slots.sort((a, b) => a.time.localeCompare(b.time));
-    column.append(...(slots.length ? slots.map(slot => renderSlot(day, slot)) : [element("p", "Sin turnos ni bloqueos." )]));
+    const slots = [...rows].sort((a, b) => a.time.localeCompare(b.time));
+    column.append(...(slots.length ? slots.map(slot => renderSlot(day, slot)) : [element("p", "Sin turnos ni bloqueos.")]));
+    if (closed) return column;
+    const starts = quick_blocks?.[duration] || [];
+    if (!starts.length) {
+      column.append(element("p", `Sin franjas libres de ${duration} min.`));
+      return column;
+    }
+    const title = element("h4", "Horarios libres");
+    title.className = "quick-block-title";
+    const actions = element("div");
+    actions.className = "quick-blocks";
+    for (const { time, end_time } of starts) {
+      const button = element("button", time);
+      button.type = "button";
+      button.dataset.quickBlock = time;
+      const label = `Bloquear ${weekdayFormat.format(asDate(day))} ${dateFormat.format(asDate(day))}, de ${time} a ${end_time}`;
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.addEventListener("click", async () => {
+        if (busy) return;
+        button.disabled = true;
+        await run(async () => {
+          try {
+            await request("", { action: "block", day, start_time: time, end_time });
+          } catch (error) {
+            if (error.status === 409 || error.message === "slot") await loadWeek(day + time, day);
+            throw error;
+          }
+          await loadWeek(day + time, day);
+        }, `Bloqueado: ${dateFormat.format(asDate(day))}, ${time}–${end_time}.`);
+        if (button.isConnected) {
+          button.disabled = false;
+          button.focus();
+        }
+      });
+      actions.append(button);
+    }
+    column.append(title, actions);
     return column;
   }));
-  if (focusSlot) Array.from(list.querySelectorAll("[data-slot]")).find(input => input.dataset.slot === focusSlot)?.focus();
+  const selected = focusSlot && Array.from(list.querySelectorAll("[data-slot]")).find(input => input.dataset.slot === focusSlot);
+  const heading = focusDay && Array.from(list.querySelectorAll("[data-day-heading]")).find(item => item.dataset.dayHeading === focusDay);
+  (selected || heading)?.focus();
 }
+
+async function loadWeek(focusSlot, focusDay) {
+  ({ days: weekDays } = await request("?week=" + encodeURIComponent(week)));
+  const range = dateFormat.format(asDate(week)) + " al " + dateFormat.format(asDate(shift(week, 6)));
+  document.querySelector("[data-week-label]").textContent = "Semana del " + range;
+  const manualDate = blockForm.elements.day;
+  if (!manualDate.value || manualDate.value < week || manualDate.value > shift(week, 6)) {
+    manualDate.value = weekDays.find(day => day.upcoming.length)?.day || week;
+  }
+  renderWeek(focusSlot, focusDay);
+}
+
+quickDuration.addEventListener("change", () => renderWeek());
 
 function catalogField(form, labelText, name, type = "text", options = {}) {
   const label = element("label", labelText);
@@ -248,92 +298,202 @@ function displayPrice(service) {
   return service.price_mode === "from" ? "Desde " + value : value;
 }
 
-function renderCatalog(services, focusId) {
+function catalogVisible(service) {
+  return !service.archived && Boolean(service.active && (service.show_in_booking || service.show_on_services));
+}
+
+function makeQuickCatalogForm(type, name, category) {
+  const form = element("form");
+  form.className = "catalog-add";
+  const serviceName = catalogField(form, "Nombre del " + name, "name", "text", { attributes: { maxlength: "80", required: "" } });
+  const price = catalogField(form, "Precio (ARS)", "price", "number", { attributes: { min: "0", max: "999999999", step: "1", inputmode: "numeric", placeholder: "Opcional" } });
+  serviceName.label.className = price.label.className = "field";
+  const add = element("button", "Agregar " + name);
+  add.className = "primary";
+  add.type = "submit";
+  form.append(serviceName.label, price.label, add);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const value = serviceName.control.value.trim().replace(/\s+/g, " ");
+    if (!value) {
+      serviceName.control.value = "";
+      serviceName.control.reportValidity();
+      return;
+    }
+    const amount = price.control.value === "" ? null : Number(price.control.value);
+    run(async () => {
+      const result = await request("/catalog", {
+        action: "create", name: value, service_type: type, category,
+        price: amount, price_mode: amount === null ? "quote" : "fixed",
+        duration_minutes: null, description_short: "", description_long: "", image_ref: null,
+        sort_order: Math.min(9999, Math.max(0, ...currentCatalog.map(item => item.sort_order)) + 10),
+        active: false, archived: false, booking_mode: "appointment",
+        show_in_booking: false, show_on_services: false
+      });
+      const created = result.services.find(item => item.name === value);
+      renderCatalog(result.services, created?.id);
+    }, "Borrador creado. Podés publicarlo desde Editar.");
+  });
+  return form;
+}
+
+function makeQuickPrice(service) {
+  if (!["fixed", "quote"].includes(service.price_mode)) return element("small", displayPrice(service));
+  const form = element("form");
+  form.className = "catalog-priceform";
+  const price = element("input");
+  Object.assign(price, { type: "number", min: "0", max: "999999999", step: "1", inputMode: "numeric", value: service.price ?? "", placeholder: "Consultar", className: "catalog-inline-price" });
+  price.setAttribute("aria-label", "Precio en pesos de " + service.name);
+  const save = element("button", "Guardar");
+  save.type = "submit";
+  save.dataset.catalogControl = "price";
+  save.setAttribute("aria-label", "Guardar precio de " + service.name);
+  form.append(price, save);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const amount = price.value === "" ? null : Number(price.value);
+    if (amount === (service.price ?? null)) return;
+    run(async () => {
+      const result = await request("/catalog", { action: "setPrice", id: service.id, price: amount });
+      renderCatalog(result.services, service.id, "price");
+    }, "Precio guardado.");
+  });
+  return form;
+}
+
+function makeCatalogRow(service) {
+  const item = element("article");
+  item.className = "catalog-item";
+  item.dataset.serviceId = service.id;
+  const row = element("div");
+  row.className = "catalog-row";
+  const heading = element("div");
+  heading.append(element("h3", service.name));
+  if (service.duration_minutes) heading.append(element("small", service.duration_minutes + " min"));
+  else if (!service.archived && service.booking_mode === "appointment") heading.append(element("small", "Sin duración · solo consulta"));
+  const visible = catalogVisible(service);
+  const badge = element(service.archived ? "small" : "label", service.archived ? "Archivado" : visible ? "Visible" : "Oculto");
+  badge.className = "catalog-status";
+  const meta = element("div");
+  meta.className = "catalog-meta";
+  meta.append(service.archived ? element("small", displayPrice(service)) : makeQuickPrice(service));
+  const edit = element("button", service.archived ? "Restaurar" : "Editar");
+  edit.type = "button";
+  edit.dataset.serviceId = service.id;
+  edit.dataset.catalogControl = "edit";
+  edit.setAttribute("aria-label", (service.archived ? "Restaurar " : "Editar ") + service.name);
+  row.append(heading, badge, meta, edit);
+  item.append(row);
+  if (service.archived) {
+    edit.addEventListener("click", () => run(async () => {
+      const result = await request("/catalog", { action: "restore", id: service.id });
+      catalogStateFilter.value = "";
+      renderCatalog(result.services, service.id);
+    }, "Servicio restaurado como oculto."));
+    return item;
+  }
+
+  const editor = makeCatalogEditor(service, () => toggleEditor(false));
+  editor.hidden = true;
+  edit.setAttribute("aria-expanded", "false");
+  function toggleEditor(open, publication = false) {
+    editor.hidden = !open;
+    edit.setAttribute("aria-expanded", String(open));
+    if (!open) edit.focus();
+    else if (publication) {
+      editor.elements.active.checked = true;
+      editor.elements.show_in_booking.focus();
+    } else editor.elements.name.focus();
+  }
+  edit.addEventListener("click", () => toggleEditor(editor.hidden));
+  const checkbox = element("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = visible;
+  checkbox.dataset.catalogControl = "visibility";
+  checkbox.setAttribute("aria-label", "Mostrar " + service.name);
+  badge.prepend(checkbox);
+  checkbox.addEventListener("change", async () => {
+    const checked = checkbox.checked;
+    if (checked && !service.show_in_booking && !service.show_on_services) {
+      checkbox.checked = visible;
+      toggleEditor(true, true);
+      return;
+    }
+    checkbox.disabled = true;
+    try {
+      const saved = await run(async () => {
+        const result = await request("/catalog", { action: "setActive", id: service.id, active: checked });
+        renderCatalog(result.services, service.id, "visibility");
+      }, checked ? "Servicio visible." : "Servicio oculto.");
+      if (!saved) {
+        checkbox.checked = visible;
+        checkbox.disabled = false;
+        if (checkbox.isConnected) checkbox.focus();
+      }
+    } finally {
+      checkbox.disabled = false;
+    }
+  });
+
+  const duplicate = element("button", "Duplicar");
+  duplicate.type = "button";
+  duplicate.addEventListener("click", () => run(async () => {
+    const result = await request("/catalog", { action: "duplicate", id: service.id });
+    catalogCategoryFilter.value = catalogStateFilter.value = "";
+    const existingIds = new Set(currentCatalog.map(entry => entry.id));
+    const created = result.services.find(entry => !existingIds.has(entry.id));
+    renderCatalog(result.services, created?.id);
+  }, "Se creó un borrador oculto."));
+  const archive = element("button", "Archivar");
+  archive.type = "button";
+  archive.addEventListener("click", () => {
+    if (!window.confirm("¿Archivar «" + service.name + "»? Se conservará el historial y no se podrá reservar.")) return;
+    run(async () => {
+      const result = await request("/catalog", { action: "archive", id: service.id });
+      renderCatalog(result.services);
+      catalogStateFilter.focus();
+    }, "Servicio archivado; sus referencias históricas se conservaron.");
+  });
+  editor.querySelector(".catalog-actions").append(duplicate, archive);
+  item.append(editor);
+  return item;
+}
+
+function renderCatalog(services, focusId, focusControl = "edit") {
   currentCatalog = services;
   const previousCategory = catalogCategoryFilter.value;
   const categories = [...new Set(services.map(item => item.category))].sort((a, b) => a.localeCompare(b, "es-AR"));
   catalogCategoryFilter.replaceChildren(new Option("Todas", ""), ...categories.map(value => new Option(value, value)));
   catalogCategoryFilter.value = categories.includes(previousCategory) ? previousCategory : "";
+  const state = catalogStateFilter.value;
   const filtered = services.filter(item => {
     if (catalogCategoryFilter.value && item.category !== catalogCategoryFilter.value) return false;
-    if (catalogStateFilter.value === "active") return Boolean(item.active) && !item.archived;
-    if (catalogStateFilter.value === "inactive") return !item.active && !item.archived;
-    if (catalogStateFilter.value === "archived") return Boolean(item.archived);
-    return true;
+    if (state === "archived") return Boolean(item.archived);
+    return !item.archived && (state === "" || (state === "visible") === catalogVisible(item));
   });
+  const showAdd = !catalogCategoryFilter.value && !state;
   catalogList.replaceChildren();
-  if (!filtered.length) {
-    catalogList.append(element("p", "No hay opciones con estos filtros."));
-    return;
+  for (const [type, title, singular] of [["massage", "Masajes", "masaje"], ["pack", "Packs", "pack"], ["other", "Otros servicios", ""]]) {
+    const matches = filtered.filter(item => type === "other" ? !["massage", "pack"].includes(item.service_type) : item.service_type === type);
+    if (!matches.length && (!showAdd || !singular)) continue;
+    const section = element("section");
+    section.className = type === "other" ? "catalog-section catalog-section-wide" : "catalog-section";
+    const heading = element("h2", title);
+    heading.className = "catalog-group";
+    section.append(heading);
+    if (showAdd && singular) section.append(makeQuickCatalogForm(type, singular, title));
+    section.append(...matches.map(makeCatalogRow));
+    if (!matches.length) section.append(element("p", "Todavía no hay opciones."));
+    catalogList.append(section);
   }
-  for (const category of [...new Set(filtered.map(item => item.category))]) {
-    const groupHeading = element("h3", category);
-    groupHeading.className = "catalog-group";
-    catalogList.append(groupHeading);
-    for (const service of filtered.filter(item => item.category === category)) {
-      const card = element("article");
-      card.className = "catalog-item";
-      card.dataset.serviceId = service.id;
-      const heading = element("header");
-      heading.append(element("h3", service.name));
-      const badge = element("small", service.archived ? "Archivado" : service.active ? "Activo" : "Inactivo");
-      badge.className = "catalog-status";
-      heading.append(badge);
-      const details = [service.category, displayPrice(service), service.duration_minutes ? `${service.duration_minutes} min` : "Duración pendiente · solo consulta hasta configurarla"];
-      card.append(heading, element("p", details.join(" · ")));
-      if (service.description_short) card.append(element("p", service.description_short));
-      const actions = element("div");
-      actions.className = "catalog-actions";
-      if (service.archived) {
-        const restore = element("button", "Restaurar");
-        restore.type = "button";
-        restore.dataset.serviceId = service.id;
-        restore.addEventListener("click", () => run(async () => {
-          const result = await request("/catalog", { action: "restore", id: service.id });
-          renderCatalog(result.services, service.id);
-        }, "Servicio restaurado como inactivo."));
-        actions.append(restore);
-      } else {
-        const editButton = element("button", "Editar");
-        editButton.type = "button";
-        editButton.dataset.serviceId = service.id;
-        editButton.setAttribute("aria-expanded", "false");
-        const editor = makeCatalogEditor(service);
-        editor.hidden = true;
-        editButton.addEventListener("click", () => {
-          editor.hidden = !editor.hidden;
-          editButton.setAttribute("aria-expanded", String(!editor.hidden));
-          if (!editor.hidden) editor.querySelector("input, select, textarea")?.focus();
-        });
-        actions.append(editButton);
-        const duplicate = element("button", "Duplicar");
-        duplicate.type = "button";
-        duplicate.dataset.serviceId = service.id;
-        duplicate.addEventListener("click", () => run(async () => {
-          const result = await request("/catalog", { action: "duplicate", id: service.id });
-          renderCatalog(result.services, service.id);
-        }, "Se creó un borrador inactivo."));
-        actions.append(duplicate);
-        const archive = element("button", "Archivar");
-        archive.type = "button";
-        archive.dataset.serviceId = service.id;
-        archive.addEventListener("click", () => {
-          if (!window.confirm(`¿Archivar «${service.name}»? Se conservará el historial y no se podrá reservar.`)) return;
-          run(async () => {
-            const result = await request("/catalog", { action: "archive", id: service.id });
-            renderCatalog(result.services);
-          }, "Servicio archivado; sus referencias históricas se conservaron.");
-        });
-        actions.append(archive, editor);
-      }
-      card.append(actions);
-      catalogList.append(card);
-    }
+  if (!catalogList.children.length) catalogList.append(element("p", "No hay opciones con estos filtros."));
+  if (focusId) {
+    const item = [...catalogList.querySelectorAll(".catalog-item")].find(row => row.dataset.serviceId === focusId);
+    (item?.querySelector('[data-catalog-control="' + focusControl + '"]') || catalogStateFilter).focus();
   }
-  if (focusId) Array.from(catalogList.querySelectorAll("button")).find(button => button.closest("[data-service-id]")?.dataset.serviceId === focusId)?.focus();
 }
 
-function makeCatalogEditor(service) {
+function makeCatalogEditor(service, close) {
   const form = element("form");
   form.className = "catalog-editor";
   const fields = {};
@@ -370,7 +530,7 @@ function makeCatalogEditor(service) {
   save.type = "submit";
   const cancel = element("button", "Cancelar");
   cancel.type = "button";
-  cancel.addEventListener("click", () => { form.hidden = true; });
+  cancel.addEventListener("click", close);
   buttons.append(save, cancel);
   form.append(buttons);
   for (const [name, field] of Object.entries(fields)) {
@@ -410,12 +570,12 @@ async function showSection(hash) {
   if (catalog) renderCatalog((await request("/catalog")).services);
   else if (history) await loadHistory();
   else if (configuration) await loadSettings();
-  else await loadWeek(undefined, !list.children.length);
-  document.querySelector("#horarios").hidden = catalog || configuration;
+  else await loadWeek();
+  document.querySelector("#horarios").hidden = catalog || configuration || history;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
-  document.querySelector("[data-title]").textContent = catalog ? "Catálogo de servicios" : history ? "Historial de turnos" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-title]").textContent = catalog ? "Servicios y packs" : history ? "Historial de turnos" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
   for (const link of navigation.querySelectorAll("a")) {
     if (link.hash === (catalog ? "#servicios" : history ? "#historial" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -491,38 +651,60 @@ async function loadSettings() {
     inputField("Intervalo público (min)", "public_interval_minutes", "number", data.settings.public_interval_minutes, { min: "5", max: "120", step: "5", required: "" }),
     inputField("Preparación entre sesiones (min)", "preparation_minutes", "number", data.settings.preparation_minutes, { min: "0", max: "120", step: "5", required: "" })
   ];
-  settingsForm.replaceChildren(element("h2", "Grilla de turnos"), ...fields.map(field => field.label));
-  const heading = element("h2", "Horarios semanales");
-  heading.className = "wide";
-  settingsForm.append(heading);
-  const weekly = data.weekly_hours.map(item => {
-    const fieldset = element("fieldset");
-    fieldset.className = "hours-day";
-    const legend = element("legend", weekdayFormat.format(asDate(week)).replace(/^./, char => char.toUpperCase()));
+  const grid = element("section");
+  grid.className = "hours-settings wide";
+  const parameters = element("div");
+  parameters.className = "hours-parameters";
+  for (const field of fields) field.label.className = "field";
+  parameters.append(...fields.map(field => field.label));
+  grid.append(element("h2", "Grilla de turnos"), parameters);
+  const schedule = element("section");
+  schedule.className = "hours-week wide";
+  const days = element("div");
+  days.className = "hours-list";
+  schedule.append(element("h2", "Horarios semanales"), days);
+  const weekly = [...data.weekly_hours].sort((a, b) => (a.weekday + 6) % 7 - (b.weekday + 6) % 7).map(item => {
+    const day = element("div");
+    day.className = "hours-day";
+    day.setAttribute("role", "group");
     const date = asDate(week);
-    date.setUTCDate(date.getUTCDate() + item.weekday - ((date.getUTCDay() + 6) % 7));
-    legend.textContent = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" }).format(date);
-    const closed = inputField("Cerrado", `closed-${item.weekday}`, "checkbox", null);
+    date.setUTCDate(date.getUTCDate() - date.getUTCDay() + item.weekday);
+    const dayName = weekdayFormat.format(date);
+    const title = element("span", dayName);
+    title.id = `hours-day-${item.weekday}`;
+    title.className = "hours-day-name";
+    day.setAttribute("aria-labelledby", title.id);
+    const closed = inputField("", `closed-${item.weekday}`, "checkbox", null);
+    const state = element("span");
+    closed.label.className = "hours-toggle";
+    closed.label.append(state);
+    closed.input.setAttribute("aria-label", `Cerrar el ${dayName}`);
     closed.input.checked = item.closed;
     const open = inputField("Abre", `open-${item.weekday}`, "time", item.open_time, { step: "300" });
     const close = inputField("Cierra", `close-${item.weekday}`, "time", item.close_time, { step: "300" });
-    for (const input of [open.input, close.input]) input.disabled = item.closed;
-    closed.input.addEventListener("change", () => { open.input.disabled = close.input.disabled = closed.input.checked; });
-    fieldset.append(legend, closed.label, open.label, close.label);
-    return { fieldset, closed: closed.input, open: open.input, close: close.input };
+    open.label.className = close.label.className = "field";
+    const sync = () => {
+      open.input.disabled = close.input.disabled = closed.input.checked;
+      day.dataset.closed = String(closed.input.checked);
+      state.textContent = closed.input.checked ? "Cerrado" : "Abierto";
+    };
+    closed.input.addEventListener("change", sync);
+    sync();
+    day.append(title, closed.label, open.label, close.label);
+    days.append(day);
+    return { weekday: item.weekday, closed: closed.input, open: open.input, close: close.input };
   });
-  settingsForm.append(...weekly.map(item => item.fieldset));
   const save = element("button", "Guardar horarios");
-  save.className = "primary wide";
+  save.className = "primary wide hours-submit";
   save.type = "submit";
-  settingsForm.append(save);
+  settingsForm.replaceChildren(grid, schedule, save);
   settingsForm.onsubmit = event => {
     event.preventDefault();
     run(async () => {
       const response = await request("/settings", { action: "save", settings: {
         public_interval_minutes: Number(fields[0].input.value), preparation_minutes: Number(fields[1].input.value)
-      }, weekly_hours: weekly.map((item, weekday) => ({ weekday, closed: item.closed.checked,
-        open_time: item.open.value, close_time: item.close.value })) });
+      }, weekly_hours: weekly.map(item => ({ weekday: item.weekday, closed: item.closed.checked,
+        open_time: item.open.value, close_time: item.close.value })).sort((a, b) => a.weekday - b.weekday) });
       renderExceptions(response.exceptions);
     }, "Configuración guardada. Los turnos existentes conservaron sus datos.");
   };
@@ -619,7 +801,7 @@ document.querySelectorAll("[data-week]").forEach(button => button.addEventListen
     const offset = Number(button.dataset.week);
     week = offset ? shift(week, offset * 7) : currentMonday();
     try {
-      await loadWeek(undefined, !offset);
+      await loadWeek();
     } catch (error) {
       week = old;
       throw error;

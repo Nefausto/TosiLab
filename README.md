@@ -13,6 +13,12 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Horarios semanales (local, TOSI-005):** filas de lunes a domingo con estado y horarios alineados. Se corrigió el desfase entre la etiqueta visible y el día editado, sin migrar datos. 41 pruebas aprobadas; Chrome verificado en escritorio y móvil, con guardado y relectura en una base ficticia. Sin despliegue.
+
+- **Servicios y packs (local, TOSI-002):** catálogo separado en Masajes y Packs, con alta de borradores, edición rápida de precio y control de visibilidad por fila. Se conserva el editor completo. 41 pruebas de agenda aprobadas; Chrome probado en escritorio y móvil con datos ficticios, incluyendo sincronización con Enlaces y Masajes. Sin despliegue.
+
+- **Bloqueo rápido (local):** la agenda semanal vuelve a mostrar franjas libres de 30 o 60 minutos con bloqueo de un clic. El bloqueo manual sigue disponible; la pestaña Historial muestra solo el historial.
+
 ### 2026-12-07 — Mini Tosi y agenda publicados
 
 - **Cloudflare:** [Enlaces](https://tosilab.cheddar-droplet.workers.dev/enlaces) quedó publicado al 100 % en la versión `b0053e8f-976a-4a73-8c68-e1b555471220`, construida desde `b1f5be98fefb434f108aaf7817295dcb325e11ee` con `node reorganizar.cjs` y Wrangler 4.171.0.

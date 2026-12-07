@@ -443,6 +443,37 @@ test("manual interval and full-day blocks conflict with availability and can be 
   assert.deepEqual((await call(`availability?day=${day}&service=cuerpo-completo`)).available, []);
 });
 
+test("weekly quick blocks expose only free 30/60 minute spans and share public availability", async () => {
+  const monday = "2030-01-07";
+  const call = client(new DatabaseSync(":memory:"), { now: () => Date.parse(monday + "T11:50:00Z") });
+  const path = "admin?week=" + monday;
+  const firstDay = async () => (await call(path, null, true)).days[0];
+  const initial = await firstDay();
+  assert.deepEqual(initial.quick_blocks[60][0], { time: "09:00", end_time: "10:00" });
+  assert.deepEqual(initial.quick_blocks[60].at(-1), { time: "14:00", end_time: "15:00" });
+  assert.deepEqual(initial.quick_blocks[30].at(-1), { time: "14:30", end_time: "15:00" });
+  const settings = await call("admin/settings", null, true);
+  assert.equal((await call("admin/settings", {
+    action: "save", settings: { public_interval_minutes: 15, preparation_minutes: 10 }, weekly_hours: settings.weekly_hours
+  }, true)).status, 200);
+  assert.equal((await call("hold", { day: monday, time: "10:00", service: "cuerpo-completo" })).status, 201);
+  const afterHold = await firstDay();
+  assert.ok(afterHold.quick_blocks[30].some(slot => slot.time === "09:30"));
+  assert.ok(!afterHold.quick_blocks[30].some(slot => slot.time === "11:00"));
+  assert.ok(afterHold.quick_blocks[30].some(slot => slot.time === "11:15"));
+  const stale = { action: "block", day: monday, start_time: "09:30", end_time: "10:30" };
+  assert.equal((await call("admin", stale, true)).status, 409);
+  const block = await call("admin", { ...stale, start_time: "09:00", end_time: "10:00" }, true);
+  assert.equal(block.status, 201);
+  assert.ok(!(await firstDay()).quick_blocks[60].some(slot => slot.time === "09:00"));
+  assert.ok(!(await call(`availability?day=${monday}`)).available.includes("09:00"));
+  assert.equal((await call("admin", { action: "unblock", day: monday, id: block.id }, true)).status, 200);
+  assert.ok((await firstDay()).quick_blocks[60].some(slot => slot.time === "09:00"));
+  const week = (await call(path, null, true)).days;
+  assert.deepEqual(week[6].quick_blocks, { 30: [], 60: [] });
+  assert.deepEqual((await call("admin?week=2025-01-06", null, true)).days[0].quick_blocks, { 30: [], 60: [] });
+});
+
 test("concurrent origins cannot hold the same service interval twice", async () => {
   const call = client(new DatabaseSync(":memory:"), { limits: { holdAttempts: 10, activeHolds: 10 } });
   const results = await Promise.all([
