@@ -214,6 +214,9 @@ function initBookingForm(bookingForm) {
   const { service: bookingService, plan: bookingPlan, date: bookingDate, time: bookingTime } = bookingForm.elements;
   const bookingNote = bookingForm.querySelector("[data-booking-note]");
   const bookingSubmit = bookingForm.querySelector("button[type=submit]");
+  const signalHold = phase => bookingForm.dispatchEvent(new CustomEvent("tosilab:hold", {
+    detail: phase, cancelable: phase === "success"
+  }));
   const localPreview = location.protocol === "file:";
   let loadingSlots = 0;
   let submitting = false;
@@ -396,16 +399,20 @@ function initBookingForm(bookingForm) {
     const selectedService = servicesById.get(bookingService.value);
     if (!selectedService) {
       bookingNote.textContent = "Elegí una opción del catálogo para continuar.";
+      signalHold("error");
       return;
     }
     let message = buildWhatsAppMessage();
     if (selectedService.booking_mode !== "inquiry" && Number.isInteger(selectedService.duration_minutes) && !localPreview) {
       if (!bookingTime.value || bookingTime.disabled) {
         bookingNote.textContent = "Elegí un día y un horario disponible para solicitar el turno.";
+        signalHold("error");
         return;
       }
       submitting = true;
       bookingSubmit.disabled = true;
+      let held = false;
+      signalHold("sending");
       try {
         const response = await fetch("/api/agenda/hold", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -437,12 +444,16 @@ function initBookingForm(bookingForm) {
         const { id } = await response.json();
         message += "\nCódigo de turno: " + id;
         bookingNote.textContent = "Horario guardado por 30 minutos. Enviá el mensaje para coordinar la confirmación.";
+        held = true;
+        // A visible assistive animation can request a brief pause, not cancel the handoff.
+        if (!signalHold("success")) await new Promise(resolve => setTimeout(resolve, 950));
       } catch {
         bookingNote.textContent = "No pudimos conectar con la agenda. Probá de nuevo.";
         return;
       } finally {
         submitting = false;
         bookingSubmit.disabled = false;
+        if (!held) signalHold("error");
       }
     }
     window.location.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;

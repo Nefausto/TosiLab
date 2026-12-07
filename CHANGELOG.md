@@ -2,6 +2,29 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Preparación de publicación
+- Se añadió la bitácora de cambios al README. La consulta de solo lectura confirmó la versión activa de Cloudflare y que el Worker aún no tiene `TOSILAB_RATE_LIMIT_HMAC_KEY`. No se modificó producción.
+
+## 2026-12-07 — Ajuste del acceso a la agenda
+- El ojo tachado indica clave oculta y el ojo abierto indica texto visible. El área táctil de 44 × 44 px permanece transparente y el foco de teclado resalta el campo, no un cuadrado sobre el icono.
+
+## 2026-12-07 — Mini Tosi (integración local)
+- Cinco estrellas pixeladas se llenan en «Dejá tu reseña en Google» con hover o foco y se ocultan al terminar, incluso si el cursor sigue encima. El enlace y la publicación de reseñas no cambian.
+- «Cómo llegar» muestra el zoom de Plaza Moreno dentro de la tarjeta con hover o foco, sin cambiar su enlace al mapa.
+- Mini Tosi se alinea con «Visitar TosiLab» y simula presionar el botón, sin navegar por su cuenta. El botón conserva su degradé y su reflejo diagonal, con un borde blanco en reposo y turquesa al oscurecerse.
+- Las tarjetas de redes y experiencias muestran las figuras solo con hover o foco de teclado. El efecto CSS no depende de la guía ni deja una imagen fija al salir.
+- Pasar el mouse por la turnera cerrada ya no activa un gesto de señalar: arriba se conserva la escena de masaje.
+- Las reacciones laterales se cancelan al salir de su tarjeta y el fotograma anterior se limpia antes de cargar el siguiente. «Dejá tu reseña» ya no reproduce la reacción fuera de su tarjeta si no hay espacio visible.
+- La tarjeta «Experiencias de quienes vinieron» muestra el sprite transparente de la estrella al pasar el mouse o enfocarla con el teclado.
+- Las redes muestran el GIF transparente de Mini Tosi con el hueso junto a «¡Seguime!» en texto HTML. La tarjeta de experiencias comienza en un fotograma con la estrella y reserva espacio en móvil.
+- La animación de redes también se activa si la turnera quedó abierta fuera de pantalla. Al volver a la guía se conserva el estado del formulario.
+- Inicio y Enlaces muestran la escena de masaje sobre la reserva. En escritorio, la animación curiosa ampliada se asoma por el borde superior de «Cómo llegar», alineada con el ícono de ubicación y con la mano de apoyo anclada fotograma a fotograma.
+- Se retiró el botón de Mini Tosi de la zona de reserva. Ahora el control de visibilidad es un texto discreto al pie de las páginas públicas.
+- La tarjeta de WhatsApp se desplaza durante los fotogramas de contacto del empuje y vuelve al retirar las manos. El desplazamiento se cancela junto con la reacción.
+- Se incorporó Mini Tosi en Inicio, Enlaces y Masajes, con guía de los campos reales, animaciones condicionadas, preferencia para ocultarlo y modo estático con movimiento reducido.
+- Diez hojas WebP con transparencia y manifiesto, 218.616 bytes en conjunto, derivadas de los GIF originales sin reemplazarlos. La maqueta de turnera no se empaqueta.
+- Validación local: 40/40 pruebas Node y Chromium a 320, 390 y 1440 px con conflicto y retención simulados. Sin despliegue ni cambios de backend.
+
 ## 2026-12-07 — Validaciones pendientes de TOSI-008
 - Firefox y WebKit aprobaron la matriz local contra Wrangler 4.171.0 en 390 y 1440 px. Suite de regresión: 39/39. No se modificó código funcional.
 - Agenda obtuvo Lighthouse desktop válido (rendimiento 1.00, accesibilidad 1.00, FCP 0.2 s, LCP 0.6 s); el control con otra configuración reprodujo `NO_FCP`.

@@ -82,7 +82,9 @@
     }
     .login-brand h1 { margin:2px 0 0; color:var(--navy); font-size:29px; }
     .login-brand p { color:var(--muted); }
-    .login input:focus { border-color:var(--teal-dark); box-shadow:0 0 0 4px #35c7ba33; }
+    .login input:focus, .password-control:has(.password-toggle:focus-visible) input {
+      border-color:var(--teal-dark); box-shadow:0 0 0 4px #35c7ba33;
+    }
     .password-control { position:relative; display:block; }
     .password-control input { padding-right:54px; }
     .password-toggle {
@@ -91,8 +93,12 @@
       padding:0; border:0; color:var(--muted); background:transparent;
       touch-action:manipulation;
     }
-    .password-toggle:hover { color:var(--navy); background:var(--sage); }
-    .password-toggle svg { width:20px; height:20px; }
+    .password-toggle:not(:disabled):is(:hover, :active, :focus-visible) {
+      color:var(--navy); background:transparent;
+    }
+    .password-toggle:focus-visible { outline:none; }
+    .password-toggle svg { width:20px; height:20px; pointer-events:none; }
+    .password-toggle svg[hidden] { display:none; }
     .login .primary {
       position:relative; overflow:hidden; min-height:46px;
       box-shadow:0 2px 15px #107a7440;
@@ -230,9 +236,9 @@
           <label for="agenda-key">Clave de la agenda</label>
           <span class="password-control">
             <input id="agenda-key" type="password" name="key" autocomplete="current-password" placeholder="Ingresá tu clave" required>
-            <button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña" aria-controls="agenda-key" aria-pressed="false" title="Mostrar contraseña">
-              <svg data-eye-open viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg data-eye-closed viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A11 11 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-3 3.9M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1 0 2-.2 2.9-.5"/></svg>
+            <button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña" aria-controls="agenda-key" aria-pressed="false">
+              <svg data-eye-open viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg data-eye-closed viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A11 11 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-3 3.9M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1 0 2-.2 2.9-.5"/></svg>
             </button>
           </span>
         </div>

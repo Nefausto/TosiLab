@@ -29,12 +29,18 @@
   position: relative;
   overflow: hidden;
 }
+.visit {
+  background: linear-gradient(115deg, #47d2c4, #24ac9f);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .85);
+  color: #081724;
+}
 .website:is(:hover, :focus-visible, :active) .visit {
-  background: #107a74;
+  background: linear-gradient(115deg, #116e65, #0c4855);
+  box-shadow: inset 0 0 0 1px var(--teal);
   color: var(--text);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .visit { transition: background-color .2s ease, color .2s ease; }
+  .visit { transition: box-shadow .2s ease, color .2s ease; }
   :is(.socials a, a.link):is(:hover, :focus-visible)::after,
   .website:is(:hover, :focus-visible) .visit::after {
     content: "";
@@ -54,7 +60,7 @@
   background: linear-gradient(115deg, rgba(53, 199, 186, .17), var(--card));
   box-shadow: 0 0 16px rgba(53, 199, 186, .14);
 }
-.booking-link .icon, .visit {
+.booking-link .icon {
   background: var(--teal);
   color: #081724;
 }
@@ -168,6 +174,7 @@
 }
 </style>
 <style>.logo-picture{display:contents}</style>
+<link rel="stylesheet" href="/mascot.css?v=8">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><defs>
@@ -198,16 +205,17 @@
 </nav>
 <a class="website" href="/masajes"><div class="photo" role="img" aria-label="Manos de Fausto dando un masaje de espalda"></div><div class="website-copy"><p class="eyebrow">Conocé mi nueva web</p><h2>Tu bienestar tiene un lugar.</h2><p>Conocé los tratamientos y encontrá una sesión que se adapte a lo que necesitás.</p><div class="tags"><span>Descontracturantes</span><span>Deportivos</span><span>Relajantes</span></div><span class="visit">Visitar TosiLab</span></div></a>
 <nav class="links" aria-label="Ubicación y experiencias">
-<a class="link primary" href="https://search.google.com/local/writereview?placeid=ChIJi41-HwDnopURZT1eOuFRlD0" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#star"/></svg></span><span><strong>Dejá tu reseña en Google</strong><small>Contá cómo fue tu experiencia en TosiLab.</small></span></a>
-<a class="link" href="https://maps.app.goo.gl/aD9Xj8rGpx4TvyZc9" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#pin"/></svg></span><span><strong>Cómo llegar</strong><small>Calle 12 e/ 47 y 48, n° 756.</small></span></a>
-<a class="link" href="https://www.instagram.com/stories/highlights/18106054127016310/" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#star"/></svg></span><span><strong>Experiencias de quienes vinieron</strong><small>Leé las reseñas en Instagram.</small></span></a>
+<a class="link primary" href="https://search.google.com/local/writereview?placeid=ChIJi41-HwDnopURZT1eOuFRlD0" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#star"/></svg></span><span><strong>Dejá tu reseña en Google</strong><small>Contá cómo fue tu experiencia en TosiLab.</small></span><span class="review-stars" aria-hidden="true"></span></a>
+<a class="link" href="https://maps.app.goo.gl/aD9Xj8rGpx4TvyZc9" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#pin"/></svg></span><span><strong>Cómo llegar</strong><small>Calle 12 e/ 47 y 48, n° 756.</small></span><span class="location-preview" aria-hidden="true"></span></a>
+<a class="link" data-mascot-review href="https://www.instagram.com/stories/highlights/18106054127016310/" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#star"/></svg></span><span><strong>Experiencias de quienes vinieron</strong><small>Leé las reseñas en Instagram.</small></span><span class="mini-tosi-card-art" aria-hidden="true"></span></a>
 </nav>
-<nav class="links" aria-label="Más redes de TosiLab" style="margin-top:24px">
-<a class="link" href="https://www.instagram.com/tosi.lab/" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#instagram"/></svg></span><span><strong>Seguime en Instagram</strong><small>Conocé más de TosiLab.</small></span></a>
-<a class="link" href="https://www.tiktok.com/@tosi.lab" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#tiktok"/></svg></span><span><strong>Encontrame en TikTok</strong><small>Seguí a @tosi.lab.</small></span></a>
-<a class="link" href="https://www.facebook.com/Tosilab.ok/" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#facebook"/></svg></span><span><strong>Seguime en Facebook</strong><small>Tosilab.ok</small></span></a>
+<nav class="links" data-mascot-social aria-label="Más redes de TosiLab" style="margin-top:24px">
+<a class="link" href="https://www.instagram.com/tosi.lab/" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#instagram"/></svg></span><span><strong>Seguime en Instagram</strong><small>Conocé más de TosiLab.</small></span><span class="mini-tosi-card-art" aria-hidden="true"></span><span class="mini-tosi-social-label" aria-hidden="true">¡Seguime!</span></a>
+<a class="link" href="https://www.tiktok.com/@tosi.lab" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#tiktok"/></svg></span><span><strong>Encontrame en TikTok</strong><small>Seguí a @tosi.lab.</small></span><span class="mini-tosi-card-art" aria-hidden="true"></span><span class="mini-tosi-social-label" aria-hidden="true">¡Seguime!</span></a>
+<a class="link" href="https://www.facebook.com/Tosilab.ok/" target="_blank" rel="noopener noreferrer"><span class="icon"><svg aria-hidden="true"><use href="#facebook"/></svg></span><span><strong>Seguime en Facebook</strong><small>Tosilab.ok</small></span><span class="mini-tosi-card-art" aria-hidden="true"></span><span class="mini-tosi-social-label" aria-hidden="true">¡Seguime!</span></a>
 </nav>
 <footer>Tosi<span>Lab</span> · Alivio, recuperación y bienestar.</footer>
 </main>
 <script src="/script.js" defer></script>
+<script src="/mascot.js?v=6" defer></script>
 </body></html>

@@ -9,6 +9,17 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 - [ROADMAP.md](ROADMAP.md): fases, criterios, pruebas y reversión de las mejoras pendientes.
 - [CHANGELOG.md](CHANGELOG.md): registro de hechos y cambios comprobados.
 - [AGENDA.md](AGENDA.md): uso local y operación de la agenda.
+- [MINI-TOSI.md](MINI-TOSI.md): vista previa, animaciones y configuración de la mascota.
+
+## Bitácora
+
+### 2026-12-07 — Mini Tosi, ajustes visuales y revisión de publicación
+
+- **Enlaces y Masajes:** escena de masaje, guía de turnos y reacciones de Mini Tosi; los gestos de presionar no activan enlaces. «Visitar TosiLab» tiene degradé turquesa, borde blanco en reposo, borde turquesa al oscurecerse y reflejo diagonal.
+- **Tarjetas de Enlaces:** Mini Tosi con el hueso y «¡Seguime!» en redes, estrella en «Experiencias de quienes vinieron» y animaciones de cinco estrellas en Google y de Plaza Moreno en «Cómo llegar». No quedan fijas al salir; las cinco estrellas se ocultan también al completar la animación. Se mantienen los destinos originales y la opción de ocultar a Mini Tosi.
+- **Agenda:** ojo tachado con la clave oculta y abierto con la clave visible; área táctil transparente de 44 × 44 px y foco de teclado en el campo. Sin cambios a la lógica de autenticación por este ajuste.
+- **Validación local:** 40 pruebas Node aprobadas, paquete generado con `node reorganizar.cjs`, empaquetado aprobado con Wrangler 4.171.0 (`deploy --dry-run`) y comprobaciones de navegador en móvil y escritorio. Los resultados detallados y los pendientes están en [CHANGELOG.md](CHANGELOG.md) y [MINI-TOSI.md](MINI-TOSI.md).
+- **Publicación:** candidata en `integration/consolidacion`; no se requiere fusionar a `main` para revisar en GitHub. Cloudflare mantiene la versión `724a2e62-707f-4a77-a217-9cdf73c67cce`; la consulta por nombre confirmó que existe `TOSILAB_AGENDA_KEY` y falta `TOSILAB_RATE_LIMIT_HMAC_KEY`. El despliegue completo queda pendiente de ese secreto independiente, respaldo verificable del Durable Object y autorización de la ventana para `interval-v3` y `states-v4`. Ver [AGENDA.md](AGENDA.md). No se cambiaron secretos ni datos de producción.
 
 ## Cómo se usa
 
@@ -23,7 +34,7 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
 | Agenda (/agenda) | Acceso por clave; vista semanal, confirmación, finalización, cancelación, ausencia, liberación de bloqueos, gestor de catálogo e historial filtrable de hasta 200 registros. |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Validación | TOSI-007 completada localmente. TOSI-008 continúa parcial: 39 pruebas, Worker/DO local y flujos principales de navegador pasaron; lector de pantalla, Firefox/WebKit y Lighthouse válido para Agenda siguen pendientes. |
+| Validación | TOSI-007 completada localmente. La suite actual tiene 40 pruebas; la validación anterior en Firefox/WebKit y Lighthouse de Agenda quedó registrada en AUDITORIA.md. TOSI-008 sigue parcial por la validación con lector de pantalla. |
 
 El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turneras. Los valores existentes de $45.000 para cuerpo completo y $35.000 para localizado se conservan; no se agregan precios ni duraciones comerciales por defecto. La agenda ofrece inicios cada 15 minutos por defecto, calcula el fin según la duración configurada por el propietario y aplica horarios, preparación, reservas y bloqueos compartidos.
 
@@ -105,7 +116,7 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 a
 - Un Durable Object llamado tosilab centraliza calendario y catálogo en Cloudflare.
 - Las nuevas sesiones ocupan su duración de catálogo más la preparación configurada; las solicitudes pendientes vencen a los 30 minutos.
 - La información de contacto y notas no se guarda en SQLite; se pasa al mensaje de WhatsApp.
-- TOSI-001 a TOSI-007, TOSI-009 y TOSI-011 están implementadas/verificadas localmente en el alcance indicado por ROADMAP. TOSI-008 sigue parcial. La rama no está publicada y no afirma paridad con producción.
+- TOSI-001 a TOSI-007, TOSI-009 y TOSI-011 están implementadas/verificadas localmente en el alcance indicado por ROADMAP. TOSI-008 sigue parcial. La rama candidata no afirma paridad con producción; ver la bitácora.
 
 ## Problemas conocidos
 

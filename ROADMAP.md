@@ -177,6 +177,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 ## Fase 6 — Identidad interactiva futura
 
 ### TOSI-010 — Mini Tosi: mascota digital interactiva
+
+- Avance posterior: integración inicial local desde los GIF entregados por el propietario, sin publicar. Ver [MINI-TOSI.md](MINI-TOSI.md) para configuración, pruebas y límites. Quedan pendientes revisión visual de poses, validación asistida y confirmación de preparación para producción.
 - Prioridad: Baja; iniciativa futura, posterior a las tareas prioritarias.
 - Módulos: Enlaces, agenda administrativa/pública y página de servicios.
 - Estado: Pendiente; TOSI-010A y TOSI-010B pueden avanzar visualmente en paralelo, fuera de la interfaz. Validar el diseño base antes de cerrar la biblioteca de sprites. No integrar la mascota.

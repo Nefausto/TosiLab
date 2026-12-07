@@ -19,10 +19,9 @@ passwordToggle.addEventListener("click", () => {
   const showPassword = passwordInput.type === "password";
   passwordInput.type = showPassword ? "text" : "password";
   passwordToggle.setAttribute("aria-label", showPassword ? "Ocultar contraseña" : "Mostrar contraseña");
-  passwordToggle.setAttribute("title", showPassword ? "Ocultar contraseña" : "Mostrar contraseña");
   passwordToggle.setAttribute("aria-pressed", String(showPassword));
-  passwordToggle.querySelector("[data-eye-open]").hidden = showPassword;
-  passwordToggle.querySelector("[data-eye-closed]").hidden = !showPassword;
+  passwordToggle.querySelector("[data-eye-open]").toggleAttribute("hidden", !showPassword);
+  passwordToggle.querySelector("[data-eye-closed]").toggleAttribute("hidden", showPassword);
 });
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
 const weekdayFormat = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" });

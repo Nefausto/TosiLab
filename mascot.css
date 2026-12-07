@@ -1,0 +1,140 @@
+.mini-tosi-dock, .mini-tosi-guide {
+  --mini-tosi-size: 80px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-block: 8px;
+}
+.mini-tosi-guide { grid-template-columns: auto minmax(0, 1fr); min-block-size: 95px; margin: 0 0 10px; }
+.mini-tosi-dock { min-block-size: calc(var(--mini-tosi-size) * .875); }
+.mini-tosi-dock .mini-tosi-dialog { grid-column: 2; }
+.mini-tosi-massage-home { --mini-tosi-size: 144px; grid-template-columns: 1fr; justify-items: center; }
+[data-mascot-social] > a, [data-mascot-review] { position: relative; padding-inline-end: 104px; }
+[data-mascot-social] > a { padding-inline-end: 146px; }
+.mini-tosi-card-art {
+  position: absolute;
+  inset-inline-end: 10px;
+  inset-block-end: 3px;
+  inline-size: 82px;
+  aspect-ratio: 8 / 7;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.mini-tosi-card-art, .mini-tosi-social-label { visibility: hidden; }
+:root:not([data-mini-tosi-hidden]) :is([data-mascot-social] > a, [data-mascot-review]):is(:hover, :focus-visible)
+  > :is(.mini-tosi-card-art, .mini-tosi-social-label) { visibility: visible; }
+[data-mascot-social] .mini-tosi-card-art {
+  background: url("/assets/mascot/social.webp?v=2") no-repeat 0 0 / 400% 300%;
+}
+[data-mascot-review] .mini-tosi-card-art {
+  background: url("/assets/mascot/review.webp?v=2") no-repeat 0 33.333333% / 400% 400%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-mini-tosi-hidden]) [data-mascot-social] > a:is(:hover, :focus-visible) > .mini-tosi-card-art {
+    animation: mini-tosi-columns 480ms steps(4, jump-none) 3 both,
+      mini-tosi-social-rows 1440ms steps(3, jump-none) both;
+  }
+  :root:not([data-mini-tosi-hidden]) [data-mascot-review]:is(:hover, :focus-visible) > .mini-tosi-card-art {
+    animation: mini-tosi-columns 880ms steps(4, jump-none) 3 both,
+      mini-tosi-review-rows 2640ms steps(3, jump-none) both;
+  }
+}
+@keyframes mini-tosi-columns { from { background-position-x: 0; } to { background-position-x: 100%; } }
+@keyframes mini-tosi-social-rows { from { background-position-y: 0; } to { background-position-y: 100%; } }
+@keyframes mini-tosi-review-rows { from { background-position-y: 33.333333%; } to { background-position-y: 100%; } }
+.link:has(> .location-preview) { padding-inline-end: 112px; }
+.location-preview {
+  position: absolute;
+  inset-inline-end: 13px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 88px;
+  aspect-ratio: 96 / 63;
+  border: 1px solid #365065;
+  border-radius: 5px;
+  background: url("/assets/plaza-moreno-preview.webp") no-repeat 0 0 / 400% 400%;
+  pointer-events: none;
+  visibility: hidden;
+}
+.link:is(:hover, :focus-visible) > .location-preview { visibility: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .link:is(:hover, :focus-visible) > .location-preview {
+    animation: mini-tosi-columns 600ms steps(4, jump-none) 4 both,
+      location-preview-rows 2400ms steps(4, jump-none) both;
+  }
+}
+@keyframes location-preview-rows { from { background-position-y: 0; } to { background-position-y: 100%; } }
+.link:has(> .review-stars) { padding-inline-end: 118px; }
+.review-stars {
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 100px;
+  aspect-ratio: 10 / 3;
+  background: url("/assets/review-stars.webp") no-repeat 100% 100% / 500% 600%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  visibility: hidden;
+}
+.link:is(:hover, :focus-visible) > .review-stars {
+  visibility: visible;
+  animation: review-stars-dismiss 0ms linear 1200ms forwards;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .link:is(:hover, :focus-visible) > .review-stars {
+    animation: mini-tosi-columns 500ms steps(5, jump-none) 6 both,
+      review-stars-rows 3000ms steps(6, jump-none) both,
+      review-stars-dismiss 180ms ease-out 3000ms forwards;
+  }
+}
+@keyframes review-stars-rows { from { background-position-y: 0; } to { background-position-y: 100%; } }
+@keyframes review-stars-dismiss { to { opacity: 0; visibility: hidden; } }
+[data-mini-tosi-hidden] [data-mascot-social] > a, [data-mini-tosi-hidden] [data-mascot-review] { padding-inline-end: 16px; }
+.mini-tosi-social-label {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 64px;
+  padding: 3px 5px;
+  border: 1px solid #081724;
+  border-radius: 3px;
+  color: #081724;
+  background: #f5f8f6;
+  font-size: .8125rem;
+  font-weight: 750;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mini-tosi-guide[hidden], .mini-tosi-dock[hidden], .mini-tosi-dock [hidden] { display: none !important; }
+.mini-tosi-guide[data-reserved="true"][hidden] { display: grid !important; visibility: hidden; }
+.mini-tosi-home { inline-size: var(--mini-tosi-size); block-size: calc(var(--mini-tosi-size) * .875); display: block; }
+.mini-tosi-sprite { display: block; inline-size: var(--mini-tosi-size, 80px); aspect-ratio: 8 / 7; block-size: auto; image-rendering: pixelated; pointer-events: none; }
+.mini-tosi-sprite.mini-tosi-roaming { position: fixed; z-index: 8; margin: 0; }
+.mini-tosi-dialog {
+  color: #081724; background: #f5f8f6; border: 2px solid #107a74;
+  box-shadow: 3px 3px 0 #081724; border-radius: 3px; margin: 0; padding: 8px 10px;
+  font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere;
+}
+.mini-tosi-toggle {
+  display: block; inline-size: fit-content; min-block-size: 44px; margin-inline: auto;
+  padding: 0; color: inherit; background: none; border: 0;
+  font: inherit; font-size: .75rem; text-decoration: underline;
+  text-underline-offset: .2em; cursor: pointer;
+}
+.footer-hours .mini-tosi-toggle { margin-inline: 0; }
+.mini-tosi-toggle:focus-visible { outline: 2px solid #35c7ba; outline-offset: 2px; }
+.mini-tosi-target { box-shadow: inset 0 0 0 2px #107a74; }
+@media (max-width: 600px) {
+  .mini-tosi-dock, .mini-tosi-guide { --mini-tosi-size: 56px; gap: 8px; }
+  .mini-tosi-massage-home { --mini-tosi-size: 110px; }
+  [data-mascot-social] > a, [data-mascot-review] { padding-inline-end: 98px; }
+  .mini-tosi-card-art { inline-size: 66px; }
+  .mini-tosi-social-label { inset-inline-end: 10px; }
+  .link:has(> .location-preview) { padding-inline-end: 89px; }
+  .location-preview { inline-size: 69px; inset-inline-end: 10px; }
+  .link:has(> .review-stars) { padding-inline-end: 93px; }
+  .review-stars { inline-size: 78px; inset-inline-end: 10px; }
+}

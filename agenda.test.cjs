@@ -2,11 +2,29 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
 const { readFileSync } = require("node:fs");
+const mascotFrames = require("./assets/mascot/frames.json");
 const { createAgenda, cleanExpiredState, nextCleanupAt, rateLimitsFromEnv } = require("./agenda.js");
 const { createOriginKey, withTrustedOrigin, trustedOriginHeader } = require("./origin-context.js");
 
 const key = "Bearer agenda-test";
 const hmacSecret = "test-only-hmac-secret";
+
+test("Mini Tosi ships all timed sprite sheets and only receives the hold phase", () => {
+  assert.deepEqual(Object.keys(mascotFrames.frames).sort(),
+    ["blink", "celebrate", "curious", "greeting", "idle", "massage", "peek", "point", "push", "review", "social", "thinking", "walk"]);
+  const maxKb = { review: 42, social: 90 };
+  for (const [name, frames] of Object.entries(mascotFrames.frames)) {
+    assert.ok(frames.length > 1 && frames.every(delay => delay > 0));
+    const asset = readFileSync(`assets/mascot/${name}.webp`);
+    assert.equal(asset.toString("ascii", 8, 12), "WEBP");
+    assert.ok(asset.length < (maxKb[name] || 35) * 1024);
+  }
+  const publicScript = readFileSync("script.js", "utf8");
+  assert.match(publicScript, /new CustomEvent\("tosilab:hold", \{\s+detail: phase,/);
+  assert.match(publicScript, /held = true;\s+\/\/[^\n]+\s+if \(!signalHold\("success"\)\)/);
+  assert.match(publicScript, /if \(!held\) signalHold\("error"\)/);
+  assert.doesNotMatch(readFileSync("agenda.html", "utf8"), /src="\/mascot\.js"/);
+});
 const date = new Date(Date.now() + 10 * 86400000);
 while (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() + 1);
 const day = date.toISOString().slice(0, 10);
@@ -229,8 +247,10 @@ test("admin password visibility control is accessible and cannot submit the logi
   const controller = readFileSync("agenda-admin.js", "utf8");
   assert.match(markup, /id="agenda-key" type="password" name="key" autocomplete="current-password"/);
   assert.match(markup, /<button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña"/);
-  assert.match(markup, /data-eye-open[\s\S]*?aria-hidden="true"/);
-  assert.match(markup, /data-eye-closed[\s\S]*?aria-hidden="true" hidden/);
+  assert.match(markup, /<svg data-eye-open[^>]* aria-hidden="true" hidden>/);
+  assert.match(markup, /<svg data-eye-closed[^>]* aria-hidden="true">/);
+  assert.match(controller, /\[data-eye-open\].*toggleAttribute\("hidden", !showPassword\)/);
+  assert.match(controller, /\[data-eye-closed\].*toggleAttribute\("hidden", showPassword\)/);
   assert.match(controller, /passwordInput\.type = showPassword \? "text" : "password"/);
   assert.match(controller, /"Ocultar contraseña" : "Mostrar contraseña"/);
   assert.doesNotMatch(controller, /localStorage|sessionStorage/);

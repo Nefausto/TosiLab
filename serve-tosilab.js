@@ -4,6 +4,7 @@ const path = require("node:path");
 const { createAgenda, json, rateLimitsFromEnv, cleanExpiredState } = require("./agenda");
 const { createOriginKey } = require("./origin-context");
 const { DatabaseSync } = require("node:sqlite");
+const mascot = require("./assets/mascot/frames.json");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const limits = rateLimitsFromEnv(process.env);
 const database = adminKey
@@ -27,6 +28,15 @@ const files = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/script.js", ["script.js", "text/javascript; charset=utf-8"]],
+  ["/mascot.js", ["mascot.js", "text/javascript; charset=utf-8"]],
+  ["/mascot.css", ["mascot.css", "text/css; charset=utf-8"]],
+  ["/assets/plaza-moreno-preview.webp", ["assets/plaza-moreno-preview.webp", "image/webp"]],
+  ["/assets/review-stars.webp", ["assets/review-stars.webp", "image/webp"]],
+  ["/assets/mascot/frames.json", ["assets/mascot/frames.json", "application/json"]],
+  ...Object.keys(mascot.frames).map(name => {
+    const file = "assets/mascot/" + name + ".webp";
+    return ["/" + file, [file, "image/webp"]];
+  }),
   ["/agenda", ["agenda.html", "text/html; charset=utf-8"]],
   ["/agenda-admin.js", ["agenda-admin.js", "text/javascript; charset=utf-8"]],
   ["/assets/logo-tosilab.png", ["assets/logo-tosilab.png", "image/png"]],
