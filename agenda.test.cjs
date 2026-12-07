@@ -258,22 +258,87 @@ test("service booking links use catalog IDs and shared Enlaces turnera uses Masa
   assert.match(enlaces, /data-booking-disclosure/);
 });
 
+test("public booking form handles its empty selection before catalog data loads", () => {
+  const script = readFileSync("script.js", "utf8");
+  assert.match(script, /const isInquiry = Boolean\(service && \(service\.booking_mode === "inquiry"/);
+  assert.match(script, /bookingNote\.textContent = !service\s*\?\s*"Elegí una opción para ver disponibilidad\."/);
+});
+
+test("Durable Object consumes SQL cursors before reading rowsWritten", () => {
+  const worker = readFileSync("cloudflare-worker.mjs", "utf8");
+  assert.match(worker, /const cursor = sql\.exec\(query, \.\.\.params\);\s*cursor\.toArray\(\);\s*return \{ changes: cursor\.rowsWritten \};/);
+});
+
+test("terminal history archives and deletes one row via RETURNING in Durable Object SQLite", () => {
+  const agenda = readFileSync("agenda.js", "utf8");
+  assert.match(agenda, /const source = database\.prepare\(`SELECT[\s\S]*?FROM appointments WHERE day = \? AND id = \? AND status = \? AND record_type = \?`\)/);
+  assert.match(agenda, /INSERT INTO appointment_history[\s\S]*?VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?\) RETURNING id/);
+  assert.match(agenda, /DELETE FROM appointments WHERE day = \? AND id = \? AND status = \?[\s\S]*?RETURNING id/);
+});
+
 test("every selectable catalog image is included in the Cloudflare asset bundle", () => {
   const catalog = readFileSync("agenda.js", "utf8");
   const client = readFileSync("script.js", "utf8");
   const admin = readFileSync("agenda-admin.js", "utf8");
   const build = readFileSync("reorganizar.cjs", "utf8");
   const references = [...catalog.matchAll(/"(tosilab-[a-z-]+|hero-masaje-terapeutico)"/g)].map(match => match[1]);
-  const imageMap = [...client.matchAll(/^\s*"([a-z-]+)": "(\/assets\/[^\"]+)"/gm)];
+  const imageMap = [...client.matchAll(/^\s*"([a-z-]+)": \{ webp: "(\/assets\/[^\"]+)", fallback: "(\/assets\/[^\"]+)" \}/gm)];
   const adminChoices = [...admin.matchAll(/\["([a-z-]+)", "(?:Foto de masaje|Foto de TosiLab|Imagen de portada)"\]/g)].map(match => match[1]);
 
   for (const reference of new Set([...references, ...adminChoices])) {
-    const path = imageMap.find(([, id]) => id === reference)?.[2];
-    assert.ok(path, `catalog image ${reference} has a client path`);
-    const filename = path.slice("/assets/".length);
-    assert.ok(build.includes(`"assets/${filename}"`), `Cloudflare bundle includes ${filename}`);
-    assert.doesNotThrow(() => readFileSync(`assets/${filename}`), `asset ${filename} exists`);
+    const paths = imageMap.find(([, id]) => id === reference)?.slice(2);
+    assert.ok(paths, `catalog image ${reference} has optimized and fallback paths`);
+    for (const path of paths) {
+      const filename = path.slice("/assets/".length);
+      assert.ok(build.includes(`"assets/${filename}"`), `Cloudflare bundle includes ${filename}`);
+      assert.doesNotThrow(() => readFileSync(`assets/${filename}`), `asset ${filename} exists`);
+    }
   }
+});
+
+test("optimized monogram prefers WebP while retaining the transparent PNG fallback", () => {
+  const build = readFileSync("reorganizar.cjs", "utf8");
+  const localServer = readFileSync("serve-tosilab.js", "utf8");
+  const original = readFileSync("assets/tosilab-monograma.png");
+  const optimized = readFileSync("assets/tosilab-monograma.webp");
+  assert.ok(optimized.length < original.length * 0.35);
+  assert.match(build, /"assets\/tosilab-monograma\.webp"/);
+  assert.match(localServer, /\["\/assets\/tosilab-monograma\.webp", \["assets\/tosilab-monograma\.webp", "image\/webp"\]\]/);
+  for (const file of ["index.html", "enlaces.html", "masajes.html", "agenda.html"]) {
+    const markup = readFileSync(file, "utf8");
+    assert.match(markup, /<source srcset="\/assets\/tosilab-monograma\.webp" type="image\/webp">/);
+    assert.match(markup, /src="\/assets\/tosilab-monograma\.png(?:\?v=2)?"/);
+  }
+});
+
+test("remaining large photography and logos use compact WebP assets with public fallbacks", () => {
+  const build = readFileSync("reorganizar.cjs", "utf8");
+  const localServer = readFileSync("serve-tosilab.js", "utf8");
+  for (const [name, limit] of [["hero-masaje-terapeutico", 0.15], ["logo-tosilab", 0.5]]) {
+    const original = readFileSync(`assets/${name}.png`);
+    const optimized = readFileSync(`assets/${name}.webp`);
+    assert.ok(optimized.length < original.length * limit, `${name} WebP is materially smaller`);
+    assert.ok(build.includes(`"assets/${name}.webp"`));
+    assert.match(localServer, new RegExp(`\\[\\"/assets/${name}\\.webp\\"`));
+  }
+  const faviconPng = readFileSync("assets/tosilab-favicon.png");
+  const faviconWebp = readFileSync("assets/tosilab-favicon.webp");
+  assert.ok(faviconPng.length < 40000);
+  assert.ok(faviconWebp.length < 20000);
+  for (const extension of ["png", "webp"]) {
+    assert.ok(build.includes(`"assets/tosilab-favicon.${extension}"`));
+    assert.match(localServer, new RegExp(`\\[\\"/assets/tosilab-favicon\\.${extension}\\"`));
+  }
+  for (const file of ["index.html", "enlaces.html", "masajes.html", "agenda.html"]) {
+    assert.match(readFileSync(file, "utf8"), /href="\/assets\/tosilab-favicon\.webp"/);
+  }
+  assert.match(readFileSync("masajes.html", "utf8"), /<source srcset="\/assets\/logo-tosilab\.webp" type="image\/webp">/);
+});
+
+test("public brand link includes its visible text in the accessible name and admin has a local favicon", () => {
+  assert.match(readFileSync("masajes.html", "utf8"), /aria-label="TosiLab La Plata, inicio"/);
+  assert.match(readFileSync("agenda.html", "utf8"), /<link rel="icon" type="image\/webp" href="\/assets\/tosilab-favicon\.webp">/);
+  assert.match(readFileSync("agenda.html", "utf8"), /<link rel="icon" type="image\/png" href="\/assets\/tosilab-favicon\.png">/);
 });
 
 test("service duration controls start-to-end display and prevents overlapping reservations", async () => {

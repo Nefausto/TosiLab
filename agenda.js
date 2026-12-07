@@ -756,18 +756,25 @@ function createAgenda(database, adminKey, options = {}) {
             WHERE day = ? AND id = ? AND status = 'pending' AND record_type = 'booking'`)
             .run(requestNow, day, id).changes === 1;
         }
+        const source = database.prepare(`SELECT id, day, time, expires, origin_key, record_type, created_at,
+          service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
+          service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot
+          FROM appointments WHERE day = ? AND id = ? AND status = ? AND record_type = ?`)
+          .all(day, id, row.status, row.record_type)[0];
+        if (!source) return false;
         const archived = database.prepare(`INSERT INTO appointment_history
           (id, day, time, status, expires, origin_key, record_type, created_at, updated_at,
            service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
            service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot)
-          SELECT id, day, time, ?, expires, origin_key, record_type, created_at, ?,
-           service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
-           service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot
-          FROM appointments WHERE day = ? AND id = ? AND status = ? AND record_type = ?`)
-          .run(to, requestNow, day, id, row.status, row.record_type);
-        if (archived.changes !== 1) return false;
-        return database.prepare("DELETE FROM appointments WHERE day = ? AND id = ? AND status = ? AND record_type = ?")
-          .run(day, id, row.status, row.record_type).changes === 1;
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+          .all(source.id, source.day, source.time, to, source.expires, source.origin_key, source.record_type,
+            source.created_at, requestNow, source.service_id, source.service_name_snapshot,
+            source.service_price_snapshot, source.service_price_mode_snapshot, source.service_duration_snapshot,
+            source.start_at_ms, source.end_at_ms, source.prep_minutes_snapshot);
+        if (archived.length !== 1) return false;
+        const deleted = database.prepare(`DELETE FROM appointments WHERE day = ? AND id = ? AND status = ?
+          AND record_type = ? RETURNING id`).all(day, id, row.status, row.record_type);
+        return deleted.length === 1;
       });
       return json(response, transition ? 200 : 409, { ok: transition });
     }

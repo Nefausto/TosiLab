@@ -2,6 +2,24 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Estabilización local y recursos WebP
+- Imagen de catálogo `hero-masaje-terapeutico`: PNG 1,709,968 bytes; WebP de calidad alta 179,848 bytes (−89.5%). Logotipo usado en pie: PNG 475,749; WebP 192,768 (−59.5%). PNG originales preservados.
+- El favicon ahora usa monograma derivado transparente de 256×256: PNG 31,926 y WebP 13,716 bytes. Todos los recursos modernos y fallbacks PNG se incluyeron en el paquete local y respondieron 200 con tipo MIME esperado. Las referencias de portada ya existentes siguen con ahorros de 97.4% y 96.7%.
+- TOSI-007 se completó localmente. Lighthouse 13.6.0 desktop: Enlaces performance 0.99/accessibility 1.00 (FCP/LCP 0.8 s, TBT 0 ms, CLS 0); Masajes 0.95/1.00 (FCP/LCP 1.1 s, TBT 0 ms, CLS 0). Laboratorio local; no CrUX. Agenda terminó `NO_FCP` y queda sin score.
+- TOSI-008: `node --test agenda.test.cjs` aprobó 39/39. Wrangler 4.171.0 y Playwright verificaron 4 rutas, desconexión/recuperación, 500/recuperación, reintento duplicado 201/409, sincronización de agenda, cambios de catálogo (35 min), horario semanal, teclado/login y límite admin 401×5/429. 12/12 combinaciones responsive sin desbordes, labels faltantes, imágenes rotas o errores JS.
+- En la SQLite local aislada del Durable Object se observaron las migraciones `catalog-v2`, `interval-v3`, `states-v4`; no se leyeron turnos ni datos personales. Las pruebas unitarias incluyen expiración con reloj controlado, límites concurrentes y migraciones repetibles.
+- Mini Tosi solo fue inspeccionada: selectores y eventos documentados en AUDITORIA.md. No se modificó su interfaz ni se generaron sprites.
+- TOSI-008 sigue parcial por lector de pantalla, otros motores de navegador y Lighthouse Agenda. No se confirmaron secretos ni se migró, inspeccionó o modificó producción. Sin push, merge o despliegue.
+
+## 2026-12-06 — Validación local ampliada TOSI-007/008
+- TOSI-004: el archivado/cancelación en SQLite de Durable Objects ahora comprueba inserción y eliminación mediante `RETURNING id`; la adaptación de `rowsWritten` consume el cursor antes de leer el recuento. El runtime Wrangler local había mostrado historial insertado con conflicto y retención aún activa; el flujo corregido devolvió 200, una sola fila histórica y liberó disponibilidad.
+- TOSI-008: la turnera pública ahora tolera el estado inicial sin servicio elegido mientras carga el catálogo, sin acceder a datos de un servicio inexistente; se agregó una prueba de regresión.
+- TOSI-007: monograma WebP 230,146 bytes frente al PNG de 765,448 bytes (−69.9%), con dimensiones/transparencia conservadas, fallback PNG y PNG original intacto. Lighthouse 13.6.0 desktop local: Enlaces 0.74 → 0.98, Masajes 0.60 → 0.75; accesibilidad final 1.00 en ambas.
+- TOSI-008: se agregaron pruebas para el adaptador SQL, archivado con `RETURNING`, paquete/fallback WebP y accesibilidad/favicon. La suite aprobó 38/38. Playwright verificó reserva/cancelación con datos ficticios y 12 combinaciones de 3 páginas por 4 anchos: sin desbordes, recursos rotos o errores JS; alternancia de clave mediante teclado conserva el texto.
+- Se ajustó el nombre accesible del enlace de marca y se agregó el favicon faltante al panel. Wrangler 4.171.0 y Chromium se usaron localmente con persistencia aislada y secretos ficticios. La compilación local de assets incluyó WebP; sin push ni despliegue.
+- Dos ejecuciones Lighthouse del panel terminaron `NO_FCP`; no se registra resultado para Agenda. Quedan pendientes las imágenes `logo-tosilab.png` y `hero-masaje-terapeutico.png`, pruebas offline/interrupción, lector de pantalla, otros motores de navegador y auditoría Cloudflare productiva. TOSI-007/008 permanecen parciales.
+- Sin acceso, cambios ni despliegues en Cloudflare productivo; no se usaron datos reales.
+
 ## 2026-12-06 — Estabilización TOSI-007/008
 - Se incluyó `assets/hero-masaje-terapeutico.png` en la lista de assets públicos generados para Cloudflare; el catálogo permitía seleccionar esta imagen y el cliente ya la solicitaba, pero el paquete de publicación la omitía.
 - Se añadió una prueba de regresión que comprueba que las imágenes seleccionables tienen ruta de cliente, archivo local y entrada en el paquete de Cloudflare.

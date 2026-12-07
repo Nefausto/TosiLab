@@ -53,9 +53,9 @@ if (location.protocol !== "file:") {
 }
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const catalogImages = Object.freeze({
-  "tosilab-masaje-portada": "/assets/tosilab-masaje-portada.webp",
-  "tosilab-foto-portada": "/assets/tosilab-foto-portada.webp",
-  "hero-masaje-terapeutico": "/assets/hero-masaje-terapeutico.png"
+  "tosilab-masaje-portada": { webp: "/assets/tosilab-masaje-portada.webp", fallback: "/assets/tosilab-masaje-portada.png" },
+  "tosilab-foto-portada": { webp: "/assets/tosilab-foto-portada.webp", fallback: "/assets/tosilab-foto-portada.png" },
+  "hero-masaje-terapeutico": { webp: "/assets/hero-masaje-terapeutico.webp", fallback: "/assets/hero-masaje-terapeutico.png" }
 });
 
 function catalogPriceLabel(service) {
@@ -75,14 +75,20 @@ function renderServiceCard(service, pack = false) {
   if (pack && service.id === "Pack Estrés Off") article.classList.add("featured");
   if (!pack && ["Masaje descontracturante", "Masaje deportivo"].includes(service.id)) article.classList.add("feature");
   if (service.image_ref && Object.hasOwn(catalogImages, service.image_ref)) {
+    const picture = document.createElement("picture");
+    picture.className = "catalog-card-picture";
+    const source = document.createElement("source");
+    source.type = "image/webp";
+    source.srcset = catalogImages[service.image_ref].webp;
     const image = document.createElement("img");
     image.className = "catalog-card-image";
-    image.src = catalogImages[service.image_ref];
+    image.src = catalogImages[service.image_ref].fallback;
     image.alt = "";
     image.loading = "lazy";
     image.width = 560;
     image.height = 320;
-    article.append(image);
+    picture.append(source, image);
+    article.append(picture);
   }
   const heading = document.createElement("h3");
   heading.textContent = service.name;
@@ -219,7 +225,7 @@ function initBookingForm(bookingForm) {
 
   function syncBookingFields() {
     const service = servicesById.get(bookingService.value);
-    const isInquiry = service?.booking_mode === "inquiry" || !Number.isInteger(service?.duration_minutes);
+    const isInquiry = Boolean(service && (service.booking_mode === "inquiry" || !Number.isInteger(service.duration_minutes)));
     const showPlan = service?.service_type === "massage";
     const durationNote = bookingForm.querySelector("[data-booking-duration]");
 
@@ -239,8 +245,10 @@ function initBookingForm(bookingForm) {
     bookingTime.required = !bookingDate.disabled;
     bookingDate.closest("[data-booking-schedule]").hidden = bookingDate.disabled;
     bookingSubmit.textContent = !service || isInquiry || localPreview ? "Consultar por WhatsApp" : "Solicitar turno por WhatsApp";
-    bookingNote.textContent = isInquiry
-      ? (service.description_short || "Consultá por WhatsApp.")
+    bookingNote.textContent = !service
+      ? "Elegí una opción para ver disponibilidad."
+      : isInquiry
+        ? (service.description_short || "Consultá por WhatsApp.")
       : localPreview
         ? "El catálogo y los horarios actuales se consultan desde el sitio en línea."
         : "El horario se guarda por 30 minutos mientras coordinás por WhatsApp.";

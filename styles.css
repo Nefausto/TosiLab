@@ -537,6 +537,10 @@ p {
     var(--white);
 }
 
+.catalog-card-picture {
+  display: block;
+}
+
 .catalog-card-image {
   width: 100%;
   aspect-ratio: 16 / 9;

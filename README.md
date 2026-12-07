@@ -23,7 +23,7 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
 | Agenda (/agenda) | Acceso por clave; vista semanal, confirmación, finalización, cancelación, ausencia, liberación de bloqueos, gestor de catálogo e historial filtrable de hasta 200 registros. |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y [AUDITORIA.md](AUDITORIA.md). TOSI-004/005 están implementadas localmente; falta revisión interactiva en móvil/escritorio y validación del runtime Cloudflare. TOSI-003/006 requieren los secretos ya descritos antes de publicar. No desplegar sin autorización expresa. |
+| Validación | TOSI-007 completada localmente. TOSI-008 continúa parcial: 39 pruebas, Worker/DO local y flujos principales de navegador pasaron; lector de pantalla, Firefox/WebKit y Lighthouse válido para Agenda siguen pendientes. |
 
 El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turneras. Los valores existentes de $45.000 para cuerpo completo y $35.000 para localizado se conservan; no se agregan precios ni duraciones comerciales por defecto. La agenda ofrece inicios cada 15 minutos por defecto, calcula el fin según la duración configurada por el propietario y aplica horarios, preparación, reservas y bloqueos compartidos.
 
@@ -40,7 +40,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 - Zona horaria: America/Argentina/Buenos_Aires.
 - Servicios externos: Google Maps, Instagram, TikTok, Facebook y WhatsApp. No se detectó integración automática con Google Calendar.
 - Variables locales: TOSILAB_AGENDA_KEY, TOSILAB_RATE_LIMIT_HMAC_KEY, TOSILAB_PORT y opcionalmente TOSILAB_AGENDA_DB. La clave HMAC es independiente de la clave de agenda y se requiere para las rutas protegidas.
-- Node.js 22.13+ es necesario para la agenda local. Wrangler 4.171.0 aparece en registros previos; el proyecto no lo fija en un manifiesto.
+- Node.js 22.13+ es necesario. Wrangler local verificado: 4.171.0; ejecútalo fijado con `npx --yes wrangler@4.171.0 dev --local` y sin `--remote`.
 
 ## Estructura
 
@@ -72,6 +72,10 @@ No requiere instalar dependencias npm. Requiere Node.js 22.13 o posterior.
 
 El servidor escucha en 127.0.0.1:5184 por defecto. Panel /agenda, Enlaces / y Masajes /masajes. La base predeterminada es .tosilab-agenda.sqlite, ignorada por Git. Ver AGENDA.md.
 
+## Validación del Worker
+
+Para usar SQLite de Durable Objects local (no productivo), crea `.dev.vars` ignorado con dos secretos exclusivamente ficticios; ejecuta `node reorganizar.cjs` y `npx --yes wrangler@4.171.0 dev --local --ip 127.0.0.1 --port 8799 --persist-to .wrangler/qa`. No agregues `--remote`. Se probaron localmente las rutas y flujos descritos en AGENDA.md. Detén Wrangler y elimina únicamente el subdirectorio aislado `.wrangler/qa` al terminar; no borres otras carpetas de estado.
+
 ## Estado de consolidación
 
 La base oficial de desarrollo es `origin/main` (`764c2627c7a82e01b54b5e8dcdf64eb221a7858e`), en la rama aislada `integration/consolidacion`; el árbol original se conserva intacto y no se mezclaron historiales ni se incorporó `origin/dev`. TOSI-009 quedó cerrado operativamente. La deployment activa de Cloudflare no tiene SHA histórico verificable; el procedimiento para trazar futuros despliegues está en [ROADMAP.md](ROADMAP.md), y esta limitación permanece documentada en [AUDITORIA.md](AUDITORIA.md). No se afirma paridad exacta con producción.
@@ -101,7 +105,7 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 a
 - Un Durable Object llamado tosilab centraliza calendario y catálogo en Cloudflare.
 - Las nuevas sesiones ocupan su duración de catálogo más la preparación configurada; las solicitudes pendientes vencen a los 30 minutos.
 - La información de contacto y notas no se guarda en SQLite; se pasa al mensaje de WhatsApp.
-- TOSI-004/005 están implementadas localmente; requieren revisión visual del panel/historial y validación del runtime Worker antes de publicarse.
+- TOSI-001 a TOSI-007, TOSI-009 y TOSI-011 están implementadas/verificadas localmente en el alcance indicado por ROADMAP. TOSI-008 sigue parcial. La rama no está publicada y no afirma paridad con producción.
 
 ## Problemas conocidos
 
@@ -111,5 +115,7 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 a
 - La clave compartida no tiene rotación desde el panel; la rotación y recuperación manual por Cloudflare se documenta en AGENDA.md.
 - Lighthouse, métricas reales y pruebas con lector de pantalla no se ejecutaron.
 - El servidor Node y un servidor HTTP mínimo anunciaron escucha local, pero el puerto no fue visible desde la comprobación de esta sesión. Los flujos interactivos quedan pendientes; no se atribuye el resultado a una falla de la aplicación ni se modifica la seguridad del equipo.
-- Wrangler, workerd, Playwright, Lighthouse y conversores de imágenes no están instalados en este entorno. No se descargaron dependencias.
-- Las portadas principales ya usan WebP con fallback; se corrigió el empaquetado de `hero-masaje-terapeutico.png` y quedó cubierto por una prueba automatizada.
+- TOSI-007 usa WebP para portadas, logotipo, monograma, favicon y la imagen grande del catálogo, con PNG fuente/fallback preservado; recursos servidos verificados en el paquete local.
+- Wrangler 4.171.0, Playwright/Chromium y Lighthouse 13.6.0 se ejecutaron localmente, sin dependencias globales. No se desplegó ni se inspeccionó producción durante esta validación.
+- Lighthouse de Agenda termina en `NO_FCP` en los intentos disponibles; no se asigna puntuación. Tampoco se dispone de lector de pantalla ni otro motor de navegador en esta sesión.
+- TOSI-008 permanece parcial. No se han ejecutado en producción las migraciones `interval-v3` y `states-v4`, ni se confirmó la presencia de ambos secretos productivos. No publicar hasta una ventana aprobada y con respaldo.

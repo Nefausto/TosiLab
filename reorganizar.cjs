@@ -5,9 +5,10 @@ const output = path.join(__dirname, ".cloudflare-public");
 const productionOrigin = "https://tosilab.cheddar-droplet.workers.dev";
 const files = [
   "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js",
-  "agenda.html", "agenda-admin.js", "assets/logo-tosilab.png",
-  "assets/hero-masaje-terapeutico.png",
-  "assets/tosilab-monograma.png", "assets/tosilab-foto-portada.png",
+  "agenda.html", "agenda-admin.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
+  "assets/hero-masaje-terapeutico.png", "assets/hero-masaje-terapeutico.webp",
+  "assets/tosilab-favicon.png", "assets/tosilab-favicon.webp",
+  "assets/tosilab-monograma.png", "assets/tosilab-monograma.webp", "assets/tosilab-foto-portada.png",
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp"
 ];

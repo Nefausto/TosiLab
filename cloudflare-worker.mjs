@@ -10,7 +10,11 @@ export class BookingCalendar extends DurableObject {
       exec: query => sql.exec(query),
       prepare: query => ({
         all: (...params) => sql.exec(query, ...params).toArray(),
-        run: (...params) => ({ changes: sql.exec(query, ...params).rowsWritten })
+        run: (...params) => {
+          const cursor = sql.exec(query, ...params);
+          cursor.toArray();
+          return { changes: cursor.rowsWritten };
+        }
       }),
       transactionSync: callback => ctx.storage.transactionSync(callback)
     };

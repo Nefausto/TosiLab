@@ -156,11 +156,9 @@ Colores observados: azul noche #081724, secundario #10283B, turquesa #35C7BA, os
 
 ## 7. Rendimiento
 
-Inventario reproducible de `assets/`: `tosilab-masaje-portada.png` 2,355,001 bytes (941×1672) y WebP 60,468 bytes (941×1672), reducción de 97.4%; `tosilab-foto-portada.png` 1,160,342 bytes (666×1388) y WebP 38,236 bytes (666×1388), reducción de 96.7%. `masajes.html` usa `<picture>` con WebP y PNG de respaldo; `index.html` y `enlaces.html` usan `image-set` con WebP y PNG. Son tamaños locales, no tráfico medido.
+Inventario local: `tosilab-masaje-portada.png` 2,355,001 bytes y WebP 60,468 (−97.4%); `tosilab-foto-portada.png` 1,160,342 y WebP 38,236 (−96.7%); `tosilab-monograma.png` 765,448 y WebP 230,146 (−69.9%); `hero-masaje-terapeutico.png` 1,709,968 y WebP 179,848 (−89.5%); `logo-tosilab.png` 475,749 y WebP 192,768 (−59.5%). El favicon derivado del monograma mide 256×256: PNG 31,926 y WebP 13,716 bytes. Los PNG originales no se alteraron; transparencia, dimensiones fotográficas y aspecto se conservaron. WebP es preferido en cada imagen visual pública y los PNG siguen como fallback. El OG image conserva PNG para compatibilidad de plataformas sociales.
 
-Los PNG `logo-tosilab.png` (475,749 bytes; 1374×1145), `tosilab-monograma.png` (765,448 bytes; 1340×1174) y `hero-masaje-terapeutico.png` (1,709,968 bytes; 1816×866) siguen sin variante moderna. No se recomprimieron: no hay conversor instalado para generar variantes y comparar su apariencia. `hero-masaje-terapeutico.png` es una opción del catálogo y del cliente público; estaba omitida de `reorganizar.cjs`. Se agregó al paquete y se incorporó una prueba que coteja referencias seleccionables, ruta de cliente, archivo y lista de assets.
-
-No se ejecutaron Lighthouse, throttling, CrUX ni mediciones LCP/INP/CLS. TOSI-007 queda **parcial** hasta verificar apariencia en navegador, medir carga y optimizar recursos restantes con revisión visual.
+Paquete generado con `node reorganizar.cjs` y servido por Wrangler local: siete variantes de imagen respondieron 200 y con `image/webp`/`image/png` correcto. Verificación visual de los derivados y matriz Chromium (320/390/768/1440) sin overflow, imagen fallida ni errores de página. Lighthouse 13.6.0 desktop, entorno local sin throttling simulado: Enlaces performance 0.99, accesibilidad 1.00; Masajes performance 0.95, accesibilidad 1.00; FCP/LCP 0.8 s y 1.1 s respectivamente; TBT 0 ms y CLS 0 en ambas. Son mediciones locales de laboratorio, no datos de campo/CrUX. Agenda volvió a terminar `NO_FCP`; no se inventa score. TOSI-007 quedó completa en local; la publicación aún requiere autorización.
 
 ## 8. Matriz de pruebas
 
@@ -367,7 +365,7 @@ No fusionar las dos historias con --allow-unrelated-histories ni mover a la fuer
 - Pendiente de aceptación: revisión de teclado/táctil y layout responsive en navegador, smoke HTTP del servidor aislado, ambas turneras y el panel, y validación de compatibilidad con el runtime SQLite de Durable Objects/Worker. El entorno actual ha tenido problemas previos para exponer el listener local; no se afirma ninguna de esas pruebas como aprobada.
 - Sin datos reales, acceso a la agenda productiva, cambios de secretos, migración productiva, push, merge ni despliegue. TOSI-004 queda implementada localmente, con validación integral pendiente.
 
-## 21. Estabilización TOSI-007/008 — 2026-12-06
+## 21. Estado inicial de TOSI-007/008 — 2026-12-06
 
 Alcance: rama `integration/consolidacion`; sin acceso a producción, sin cambios de secretos, migraciones ni despliegues. Se corrigió el paquete local de assets para incluir la imagen de portada seleccionable `hero-masaje-terapeutico.png`, y se añadió una prueba de regresión que cruza las opciones del catálogo/admin con el mapa del cliente, archivos existentes y lista de publicación.
 
@@ -386,6 +384,35 @@ Alcance: rama `integration/consolidacion`; sin acceso a producción, sin cambios
 | Responsive 320/375/390/768/1024/1440 | NO EJECUTADO | Requiere navegador disponible y capturas/navegación. |
 | WCAG/lector de pantalla/Lighthouse | NO EJECUTADO | Playwright, Lighthouse y axe no disponibles; no se reportan métricas inventadas. |
 
-Los dos PNG de portada tienen variantes WebP ya seleccionadas en el markup: masaje 2,355,001 → 60,468 bytes (−97.4%); foto de TosiLab 1,160,342 → 38,236 bytes (−96.7%). Es comparación local de archivos, no una medición de transferencia real. Los logos y la imagen opcional siguen siendo PNG; no se generaron variantes nuevas por falta de un conversor y de verificación visual. TOSI-007 y TOSI-008 permanecen **parciales**, no cerradas.
+Los dos PNG de portada tienen variantes WebP ya seleccionadas en el markup: masaje 2,355,001 → 60,468 bytes (−97.4%); foto de TosiLab 1,160,342 → 38,236 bytes (−96.7%). Era el estado a la fecha de esa revisión inicial; la actualización posterior se registra abajo.
 
-Próximo paso requerido para completar: ejecutar el servidor desde una PowerShell normal con la DB `:memory:` y claves ficticias; verificar cuatro páginas, APIs y flujos en ambas turneras/panel; instalar/autorizado Wrangler compatible y ejecutar Worker local con bindings locales; recorrer los seis viewports, teclado, foco y lector; luego medir Lighthouse y comparar capturas/tamaños. No usar `--remote` ni datos productivos.
+Próximo paso requerido en ese momento: ejecutar el servidor desde una PowerShell normal con DB `:memory:` y claves ficticias; instalar Wrangler compatible y validar Worker local. La actualización de ejecución más reciente está en la sección 22.
+
+## 22. Verificación local ampliada TOSI-007/008 — 2026-12-06
+
+- Entorno: worktree `integration/consolidacion`, Wrangler 4.171.0 en `127.0.0.1`, Durable Object SQLite local aislado, claves ficticias; ninguna conexión o escritura productiva.
+- Prueba integral con Chromium/Playwright: retención ficticia 201; el horario se ocultó en las dos turneras; inicio de sesión administrativo válido; cancelación 200; exactamente un registro histórico; disponibilidad restaurada. Se limpió mediante instancia de prueba aislada, no en datos productivos.
+- Matriz posterior a cambios: `/enlaces`, `/masajes`, `/agenda` a 320, 390, 768 y 1440 px; 12/12 sin overflow, imágenes fallidas o errores JS. Se comprobó la carga del WebP y teclado para mostrar/ocultar la clave preservando el contenido.
+- Se detectó que la transición terminal insertaba el historial pero reportaba conflicto con el contador de cambios del cursor en el runtime local. La copia y eliminación ahora usan `RETURNING id`; el recorrido real confirmó respuesta 200, una fila de historial y liberación de horario. `cloudflare-worker.mjs` consume cursores antes de leer `rowsWritten`, conforme al comportamiento incremental documentado por Cloudflare.
+- Suite final: `node --test agenda.test.cjs`, 38 aprobadas/0 fallidas; chequeos `node --check` de módulos modificados y `git diff --check`: sin errores.
+- Lighthouse 13.6.0 desktop antes/después de optimizar monograma: Enlaces 0.74/0.98; Masajes 0.60/0.75; accesibilidad final 1.00 en rutas públicas. Dos intentos para Agenda no alcanzaron FCP; queda sin puntuación válida. Panel mantiene `noindex` por privacidad. Optimización transferida localmente: monograma PNG 765,448 bytes; WebP 230,146 bytes (−69.9%), a dimensión nativa 1340×1174 y con fallback PNG.
+- Corrección adicional: nombre accesible de enlace de marca incluye el texto visible; el favicon administrativo ya no solicita una ruta inexistente.
+- Límites: no se ejecutó Lighthouse de campo/CrUX, lector de pantalla, Firefox/WebKit, pruebas offline/interrupción o repetición/expiración visual, ni auditoría Cloudflare productiva. `logo-tosilab.png` y el PNG opcional grande siguen pendientes de optimización/revisión. TOSI-007 y TOSI-008 permanecen parciales; no iniciar integración Mini Tosi.
+- Sin cambios de secretos, producción, push, merge ni despliegue.
+
+## 23. Estabilización local y puntos Mini Tosi — 2026-12-07
+
+- Alcance ejecutado en `integration/consolidacion`; Wrangler 4.171.0, SQLite del Durable Object local en `.wrangler/qa-final` y secretos ficticios. Se identificaron en esa base aislada las migraciones `catalog-v2`, `interval-v3` y `states-v4`; no se consultaron filas de turnos para hacer esta comprobación. Ninguna migración productiva.
+- Suite: `node --test agenda.test.cjs`, 39/39; `node --check` de los seis módulos JavaScript y `git -c core.whitespace=cr-at-eol diff --check` sin errores. La advertencia estándar de Git sobre CRLF/LF en documentación corresponde a configuración de finales de línea.
+- Playwright local: rutas `/`, `/enlaces`, `/masajes`, `/agenda`; caída de catálogo y recuperación; respuesta 500 de disponibilidad y recuperación; primera retención 201/reintento duplicado 409; franja ocupada omitida; teclado para mostrar/ocultar clave; edición de duración de 35 min y horario semanal lunes 10:00 guardados y releídos; límite admin 401×5, luego 429. Sin errores JS o assets rotos. Todo sobre estado descartable y datos ficticios.
+- Accesibilidad: en las 12 combinaciones de rutas/ancho no hubo overflow, campos de formulario sin etiqueta ni imágenes fallidas. Los flujos clave de login se operaron por teclado. No hay lector de pantalla, axe, Firefox ni WebKit disponible; no se afirma certificación WCAG.
+- Lighthouse 13.6.0: Enlaces performance 0.99/accessibility 1.00; Masajes 0.95/1.00. Agenda falla `NO_FCP` pese a cargar la vista en Playwright; no tiene métrica válida. No se alteró la aplicación para forzar una puntuación.
+- Estado de tareas: TOSI-007 completa localmente; TOSI-008 continúa parcial por lector de pantalla/otros motores y Lighthouse Agenda. TOSI-003/006 siguen pendientes de secretos y validación productivos; TOSI-004/005 locales funcionan, pero migraciones productivas permanecen pendientes de respaldo y autorización. Sin push ni despliegue.
+
+### Inspección de puntos de integración Mini Tosi (sin cambios de interfaz)
+
+- Enlaces: los accesos usan `[data-booking-service-id]`; un listener delegado en `document` detecta el clic y pasa el ID a la turnera desplegable. El `<details data-booking-disclosure>` escucha `toggle`; al abrir importa desde `/masajes` el formulario `[data-booking-form]` dentro de `[data-booking-body]`. El enlace de respaldo es `[data-booking-source]`.
+- Formulario: controles nativos `select[name=service]`, `select[name=plan]`, `input[name=date]`, `select[name=time]`, `input[name=name]`, `textarea[name=notes]`; estado anunciado en `[data-booking-note][role=status]`. Los campos Servicio, fecha y horario disparan `change`/`pointerdown`; el submit valida selección/disponibilidad y solicita retención. Un asistente futuro puede observar estos eventos/valores sin sustituir la validación.
+- Ciclo de red: catálogo `GET /api/agenda/catalog`; disponibilidad `GET /api/agenda/availability`; retención `POST /api/agenda/hold`. Eventos existentes `pageshow`, `visibilitychange` y `details[toggle]` actualizan información. Resultado y errores visibles se escriben en `data-booking-note`; nunca inferir éxito de solo un clic.
+- Masajes: tarjetas generadas en `[data-service-cards="services"]` y `[data-service-cards="packs"]` desde el catálogo público; sus CTAs con `data-booking-service-id` son el punto actual de navegación al formulario. No se modifica esta UI para la inspección. Mini Tosi deberá evitar capturar punteros/teclado de esos controles, reservar espacio propio y respetar `prefers-reduced-motion`.
+- No se crearon sprites ni se implementó personaje, estados o animaciones.

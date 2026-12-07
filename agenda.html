@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <link rel="icon" type="image/webp" href="/assets/tosilab-favicon.webp">
+  <link rel="icon" type="image/png" href="/assets/tosilab-favicon.png">
   <title>Agenda | TosiLab</title>
   <style>
     :root {
@@ -71,6 +73,7 @@
       border-radius:8px;
       box-shadow:0 0 34px #35c7ba1f, 0 20px 50px #0007;
     }
+    .logo-picture { display:contents; }
     .login-brand { display:grid; justify-items:center; gap:10px; text-align:center; }
     .login-brand img {
       display:block; width:70px; height:70px; padding:8px; object-fit:contain;
@@ -203,7 +206,7 @@
 <body>
   <div class="layout">
     <aside>
-      <a class="brand" href="/"><img src="/assets/tosilab-monograma.png" alt=""><span>TosiLab<small>Masajes · La Plata</small></span></a>
+      <a class="brand" href="/"><picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt=""></picture><span>TosiLab<small>Masajes · La Plata</small></span></a>
       <nav aria-label="Gestión" hidden>
         <a href="#horarios" aria-current="page">Agenda</a>
         <a href="#historial">Historial de turnos</a>
@@ -219,7 +222,7 @@
       </header>
       <form data-agenda-form class="login" method="post" aria-labelledby="login-title">
         <div class="login-brand">
-          <img src="/assets/tosilab-monograma.png" alt="TosiLab" width="70" height="70">
+          <picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt="TosiLab" width="70" height="70"></picture>
           <h1 id="login-title">Agenda privada</h1>
           <p>Panel de turnos de TosiLab</p>
         </div>

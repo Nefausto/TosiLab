@@ -71,13 +71,13 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Pasos técnicos: usar los IDs persistidos del catálogo en los accesos directos; conservar la selección solicitada mientras carga el catálogo; avisar si el servicio está inactivo o ya no existe. Enlaces carga la turnera compartida de Masajes.
 - Criterios de aceptación: los 10 accesos directos de Masajes corresponden a IDs únicos existentes en el catálogo; la turnera compartida de Enlaces usa el mismo selector y formulario.
 - Pruebas: tests automatizados de unicidad y pertenencia de IDs y de la inclusión del formulario compartido; prueba interactiva de selección y caso inactivo queda pendiente si el navegador local no está disponible.
-- Estado: Implementado localmente; verificación de navegador limitada por indisponibilidad del servidor local en esta ejecución.
+- Estado: Implementado y verificado en el navegador local con datos ficticios; los 10 accesos siguen enlazados al catálogo y se comprobó la turnera común. No publicado.
 - Reversión: restaurar los valores previos de los accesos directos si falla una selección, sin borrar catálogo.
 
 ### TOSI-002 — Fuente coherente para servicios, precios y duración
 - Prioridad: Alta.
 - Módulo: catálogo, turneras pública y agenda administrativa.
-- Estado: implementación local en `integration/consolidacion`; criterios de aceptación pendientes de validación visual interactiva y validación del runtime Cloudflare. No publicado.
+- Estado: Implementado y verificado localmente en Chromium/Wrangler; catálogo y formulario compartido se cargaron desde el mismo Worker/DO aislado. No publicado.
 - Dependencias: TOSI-001 (IDs existentes), compatibilidad de reservas; el esquema deja la duración informativa para que TOSI-005 pueda definir después los intervalos.
 - Esfuerzo: Medio/alto.
 - Modelo local: conserva `id` y `kind` heredados; añade `service_type`, `category`, `booking_mode`, `price_mode`, `duration_minutes`, descripciones corta/ampliada, `image_ref` en allowlist, `sort_order`, `active`, `archived` y marcas `show_in_booking`/`show_on_services`. Precio fijo, «Desde», «A consultar» y «Gratis» se distinguen; duración y precio pueden quedar sin definir. «No sé qué masaje elegir» mantiene el flujo existente de solicitud con horario; Gift Card es consulta y no retiene un horario.
@@ -97,7 +97,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-004 — Estados e historial de solicitudes
 - Prioridad: Media.
-- Estado: implementación local en `integration/consolidacion`; 32 pruebas automatizadas pasan. Falta validación visual en navegador/escritorio/móvil y runtime Worker/SQLite de Durable Objects; no se desplegó ni se migró producción.
+- Estado: Implementado y validado localmente. Suite actual 39/39; Playwright confirmó login, transición terminal, una fila histórica y disponibilidad liberada; Wrangler usó SQLite real de Durable Objects local. Sin migración productiva.
 - Dependencias: TOSI-002 y TOSI-005 (snapshots, ocupación por intervalos); TOSI-003/006 (autorización y límites conservados).
 - Esfuerzo: Medio.
 - Pasos técnicos: modelar estados `pending`, `confirmed`, `blocked`, `completed`, `cancelled`, `no_show` y `expired`; distinguir filas `booking`/`block`; aplicar las transiciones en transacción en el servidor; incorporar acciones específicas y confirmación en operaciones críticas; exponer historial filtrable por fecha, servicio y estado, ordenado por lo más reciente; conservar snapshots e información no personal.
@@ -105,12 +105,12 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Retención: los registros terminales con timestamp fiable se conservan 365 días desde el último cambio; luego se limpian automáticamente. Timestamps heredados desconocidos quedan nulos y no se inventan ni se purgan automáticamente.
 - Datos y migración: `states-v4` agrega `record_type`, `created_at`, `updated_at` y una tabla `appointment_history`, sin reconstruir la tabla activa ni cambiar su unicidad. Transfiere filas vencidas a historial, etiqueta bloqueos existentes y preserva IDs, intervalos, catálogo, configuración y snapshots. La transferencia y las transiciones usan transacciones. No ejecutada en producción.
 - Criterios de aceptación: no se borran registros al cancelar/finalizar/liberar; cada acción solo permite transiciones válidas; terminales no ocupan horarios; catálogo futuro no altera snapshots; filtros no revelan información personal; todas las rutas admin exigen autorización; límites, turneras y prevención de solapamientos continúan activos.
-- Pruebas: `node --test agenda.test.cjs` (32 pruebas, SQLite `:memory:`), incluyendo estados y transiciones válidas/inválidas, expiración, autorización, filtros, snapshots, migración repetible, disponibilidad y dos acciones simultáneas.
+- Pruebas: `node --test agenda.test.cjs` (39 pruebas, SQLite `:memory:`), incluyendo estados y transiciones válidas/inválidas, expiración, autorización, filtros, snapshots, migración repetible, disponibilidad y dos acciones simultáneas; navegador local validó cancelar/historial/liberación.
 - Reversión: no revertir eliminando `appointment_history`. Un binario anterior puede seguir gestionando las filas activas, pero no presentará el historial; conservar la tabla nueva y restaurar el código actual para volver a consultar el historial. No se ejecutará migración productiva sin aprobación expresa.
 
 ### TOSI-005 — Duración variable y prevención de solapamientos
 - Prioridad: Media.
-- Estado: implementación local en `integration/consolidacion`; aceptación pendiente de revisión interactiva móvil/escritorio y compatibilidad del Worker/SQLite de Durable Objects. No se desplegó ni se ejecutó migración productiva.
+- Estado: Implementado y verificado localmente con Chromium y Wrangler/SQLite DO aislado: duración editable (35 min ficticios), intervalos y horarios semanales guardados; 12 combinaciones responsive sin overflow. No se desplegó ni se ejecutó migración productiva.
 - Dependencias: TOSI-002. Para permitir que un servicio se reserve, el propietario debe configurar su duración en catálogo; no se agregan valores comerciales.
 - Esfuerzo: Alto.
 - Alcance: usar solo el catálogo activo configurado. El propietario conserva control de servicios, duración y precios. La búsqueda del repositorio al 2026-12-06 no encontró referencias a presoterapia; no se añadió equipo/tratamiento. Packs reservan una sesión solo si su duración individual fue configurada; Gift Card y orientación son consulta WhatsApp. Sin duración se devuelve `duration_missing` y no se retiene.
@@ -119,8 +119,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Disponibilidad y atomicidad: API pide ID estable de servicio y calcula franjas según duración, apertura/cierre, fecha y conflictos. `hold` vuelve a leer catálogo/configuración y comprueba solapamientos y límites de seguridad en transacción SQLite sincrónica antes de escribir. Conflictos son 409; protección TOSI-003 y TOSI-006 se conserva. El buffer queda tras la sesión y no se aplica a bloqueos manuales.
 - Interfaz: Enlaces importa la misma turnera de Masajes; ambas consultan catálogo y disponibilidad vigentes, muestran duración y rango inicio-fin, recargan al cambiar servicio/fecha y conservan solo una selección que siga disponible. Servicios sin duración o de consulta llevan a WhatsApp sin hold. El panel muestra los registros reales con servicio, hora, duración, estado y precio snapshot; administra sesiones, bloqueos, horarios semanales, intervalo, preparación y excepciones.
 - Criterios de aceptación: catálogo propietario como fuente única; sin catálogo/precios/duraciones comerciales nuevos; duración faltante no retiene; registros históricos preservados; no hay solapamientos incluyendo buffer; turneras y panel comparten disponibilidad; expiración, liberación, confirmación y TOSI-003/006 se mantienen; no se reserva Gift Card/consulta.
-- Pruebas locales: `node --test agenda.test.cjs` (32 pruebas en la suite, SQLite `:memory:`), con duraciones ficticias 30/35/40/60/90, fin exacto, límites de horario, solapamiento, buffer, bloqueo por intervalo/día, excepciones, servicio sin duración, catálogo/estado, snapshot histórico, retención concurrente, conflictos simultáneos entre orígenes, vencimiento/liberación, TOSI-003/006, TOSI-004 y privacidad.
-- Validación pendiente: `node --check` para módulos; no se completó revisión visual interactiva móvil/escritorio ni prueba real del `node:sqlite` equivalente a Durable Objects. Wrangler/workerd no está disponible y el intento de listener local no es evidencia de visualización. El estado permanece abierto hasta repetir smoke HTTP local con DB `:memory:`, interactuar con ambas turneras y el panel, y validar el adaptador Worker con herramientas Cloudflare compatibles.
+- Pruebas locales: `node --test agenda.test.cjs` (39 pruebas en SQLite `:memory:`), con duraciones ficticias 30/35/40/60/90, fin exacto, límites de horario, solapamiento, buffer, bloqueo, excepciones, catálogo, snapshots, concurrencia, vencimiento y privacidad. Playwright/Wrangler comprobó turneras, catálogo y edición horaria en DO SQLite aislado.
+- Estado: Implementado y validado localmente; sin migración productiva. La matriz Chromium de 320/390/768/1440 px pasa. Pendientes para TOSI-008 global: lector de pantalla, Firefox/WebKit, Lighthouse válido de Agenda y verificación productiva únicamente tras autorización.
 - Reversión: usar backup privado o commit local; congelar nuevas retenciones antes de volver a código anterior, pues lectores que solo entienden slots horarios no sirven para nuevas sesiones no alineadas a la hora. No borrar columnas, configuración ni filas históricas. La migración productiva no está aplicada.
 
 ## Fase 5 — Calidad y rendimiento
@@ -129,7 +129,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad: Media.
 - Dependencias: TOSI-009; preservar logo, encuadre y calidad aprobados.
 - Esfuerzo: Bajo/medio.
-- Estado: Parcialmente verificado. Las portadas públicas ya seleccionan WebP con PNG de respaldo; tamaños locales indican reducciones de 97.4% (masaje) y 96.7% (foto TosiLab). No se ejecutaron pruebas visuales ni Lighthouse. Se corrigió la omisión de `hero-masaje-terapeutico.png` en el paquete de Cloudflare y se agregó una prueba de regresión. La optimización de logos y de la imagen opcional grande queda pendiente por falta de conversor y revisión visual.
+- Estado: Completada localmente el 2026-12-07. Todos los recursos grandes usados en pantalla tienen WebP preferido y PNG conservado como fallback; originales intactos. Variantes: monograma 765,448 → 230,146 bytes (−69.9%); foto terapéutica 1,709,968 → 179,848 (−89.5%); logotipo 475,749 → 192,768 (−59.5%); favicon 256 px, PNG 31,926 / WebP 13,716. Las portadas existentes mantienen reducciones de 97.4% y 96.7%. Se verificó visualmente, en el paquete servido localmente y en 12 tamaños; Lighthouse desktop público: Enlaces 0.99, Masajes 0.95; accesibilidad 1.00 en ambas. La preparación local está terminada; sigue sin publicarse y requiere despliegue autorizado para producción.
 - Pasos técnicos: auditar bytes servidos, dimensiones y formato; usar variantes modernas para fotos y logo; reservar fallbacks necesarios; revisar carga diferida y dimensiones.
 - Criterios de aceptación: bytes descargados bajan en rutas principales sin degradar nitidez ni alterar la identidad visual.
 - Pruebas: comparar transferencia, dimensiones y captura visual móvil/escritorio; Lighthouse antes/después.
@@ -139,7 +139,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad: Media/alta.
 - Dependencias: TOSI-001 a TOSI-006 según flujo probado.
 - Esfuerzo: Medio.
-- Estado: Parcialmente verificado. Las 32 pruebas existentes pasan e incluyen concurrencia, seguridad, catálogo, estados, migraciones, vencimientos y retenciones. Se añadió un test sobre consistencia del paquete de imágenes. Flujos de navegador, responsive, accesibilidad y Worker/workerd local quedan sin ejecutar: no hay herramientas instaladas y la sesión no pudo conectar a un listener local.
+- Estado: Parcialmente verificado; no cerrar. Suite actual: 39/39. Wrangler 4.171.0 y Playwright verificaron pérdida/recuperación de catálogo, error 500/recuperación de disponibilidad, reserva duplicada (201/409), ocultación del turno retenido, login/teclado, modificación de duración y horario semanal desde el navegador, y límite admin (401×5, después 429), todo con datos ficticios y DO local aislado. Se repitieron 12 combinaciones de ruta/ancho (320, 390, 768, 1440): sin overflow, controles de formulario sin etiqueta ni errores JS; siete assets respondieron 200 con MIME esperado. Expiración, límites concurrentes y migraciones se cubren en SQLite en memoria con reloj controlado. Lighthouse desktop público: Enlaces 0.99, Masajes 0.95; accesibilidad 1.00. Agenda continúa `NO_FCP`; no hay lector de pantalla ni Firefox/WebKit disponible. No se declara cerrada hasta resolver/aceptar esos pendientes.
 - Pasos técnicos: agregar pruebas de CTA, estados de carga/error, offline, expiración, persistencia y reintentos; automatizar flujos del panel y turneras.
 - Criterios de aceptación: casos críticos repetibles en CI/local sin cuenta ni datos productivos.
 - Pruebas: suite API y navegador con mocks/DB efímera.
