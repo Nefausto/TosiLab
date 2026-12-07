@@ -77,7 +77,12 @@ function run() {
 }
 
 async function verify(cli, browserType) {
-  const dir = fs.mkdtempSync(path.join(tmpdir(), "tosilab-qa-"));
+  const resultRoot = path.resolve(process.env.TOSILAB_QA_RESULTS || tmpdir());
+  fs.mkdirSync(resultRoot, { recursive: true });
+  const relativeRoot = path.relative(fs.realpathSync(__dirname), fs.realpathSync(resultRoot));
+  assert.ok(relativeRoot && (path.isAbsolute(relativeRoot) || relativeRoot === ".." || relativeRoot.startsWith(".." + path.sep)),
+    "QA results must stay outside the repository");
+  const dir = fs.mkdtempSync(path.join(resultRoot, "tosilab-qa-"));
   const state = path.join(dir, "state");
   const snapshot = path.join(dir, "initial-state");
   const restored = path.join(dir, "restored-state");
@@ -137,7 +142,7 @@ async function verify(cli, browserType) {
     assert.equal(response.status, status, route);
     return response.json();
   }
-  let browser, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past;
+  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -201,12 +206,100 @@ async function verify(cli, browserType) {
     baselineHistory = (await api(`admin/history?from=${past}&to=${past}`, { admin: true })).rows;
     assert.equal(baselineHistory.length, 3);
     assert.ok((await api(availability)).available.includes("09:00"));
+    if (process.env.TOSILAB_QA_MODE === "recovery") {
+      await require("./qa-recovery.cjs").auditRecovery({
+        api, read: () => calendarState(state), day, service, inquiry: fixtureIds[1],
+        async expireFixture(id) {
+          await stop();
+          withCalendar(state, false, db => {
+            assert.equal(db.prepare("UPDATE appointments SET expires = ? WHERE id = ? AND status = 'pending'")
+              .run(Date.now() - 1000, id).changes, 1);
+          });
+          await start(state);
+        }
+      });
+      return;
+    }
+    if (process.env.TOSILAB_QA_MODE === "operations") {
+      await require("./qa-operations.cjs").runOperations({
+        base, key, day: shiftDay(day, 3), service, dir,
+        read() {
+          return { ...calendarState(state),
+            bytes: fs.readdirSync(state, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
+              .reduce((sum, file) => sum + fs.statSync(path.join(state, file)).size, 0),
+            securityCounters: withCalendar(state, true, db => db.prepare("SELECT COUNT(*) AS n FROM security_attempts").get().n) };
+        },
+        restart: async () => { await stop(); await start(state); }
+      });
+      return;
+    }
+    if (process.env.TOSILAB_QA_MODE === "expiry") {
+      const opened = Date.now();
+      const { id: heldId } = await api("hold", {
+        status: 201, origin: "192.0.2.123", payload: { day, time: "09:00", service }
+      });
+      const first = calendarState(state).appointments.find(row => row.id === heldId);
+      assert.equal(first.expires - first.created_at, 30 * 60000, "the application must use its actual 30-minute TTL");
+      assert.ok(!(await api(availability)).available.includes("09:00"));
+      console.log("Real expiry fixture due at", new Date(first.expires).toISOString());
+      while (true) {
+        if (fs.existsSync(path.join(dir, "STOP"))) { console.log("Real expiry stopped by operator."); return; }
+        const current = calendarState(state);
+        const archivedHold = current.appointment_history.find(row => row.id === heldId);
+        if (archivedHold) {
+          assert.ok(Date.now() >= first.expires);
+          assert.equal(archivedHold.status, "expired");
+          assert.equal(archivedHold.updated_at, first.expires);
+          assert.ok(!current.appointments.some(row => row.id === heldId));
+          assert.ok((await api(availability)).available.includes("09:00"));
+          fs.writeFileSync(path.join(dir, "real-expiry.json"), JSON.stringify({
+            status: "passed", configuredMinutes: 30, elapsedSeconds: Math.round((Date.now() - opened) / 1000),
+            mechanism: "workerd alarm without HTTP during the wait"
+          }, null, 2) + "\n");
+          console.log("PASS: unshortened 30-minute expiry and real alarm.");
+          return;
+        }
+        assert.ok(Date.now() < first.expires + 20000, "expired hold was not archived by the runtime alarm");
+        assert.ok(current.appointments.some(row => row.id === heldId), "hold disappeared without history");
+        await wait(Math.max(100, Math.min(5000, first.expires - Date.now() + 100)));
+      }
+    }
     browser = await browserType.launch({ channel: process.env.TOSILAB_QA_CHANNEL || undefined });
     console.log("QA browser:", browserType.name(), browser.version());
     const desktop = process.env.TOSILAB_QA_DESKTOP === "1";
     const context = await browser.newContext({ viewport: desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 },
       hasTouch: !desktop, timezoneId: process.env.TOSILAB_QA_TIMEZONE || "America/Argentina/Buenos_Aires",
       extraHTTPHeaders: { "CF-Connecting-IP": ip }, reducedMotion: "reduce", serviceWorkers: "block" });
+    if (process.env.TOSILAB_QA_TRACE === "1") {
+      const eventLog = path.join(dir, "browser-events.ndjson");
+      const record = (type, detail) => fs.appendFileSync(eventLog, JSON.stringify({ at: Date.now(), type, ...detail }) + "\n");
+      await context.tracing.start({ screenshots: true, snapshots: true, sources: false });
+      traceContext = context;
+      context.on("page", page => {
+        page.on("console", message => {
+          if (message.text().startsWith("QA-FORM ")) record("form", JSON.parse(message.text().slice(8)));
+        });
+        page.on("pageerror", error => record("pageerror", { message: error.message }));
+        page.on("response", response => {
+          const url = new URL(response.url());
+          if (url.origin === base && url.pathname.startsWith("/api/")) record("response", { path: url.pathname, status: response.status() });
+        });
+      });
+      await context.addInitScript(() => {
+        for (const type of ["click", "submit", "change", "invalid"]) {
+          document.addEventListener(type, event => {
+            const target = event.target;
+            const form = target.closest?.("[data-booking-form]");
+            if (!form) return;
+            const button = form.querySelector('button[type="submit"]');
+            console.debug("QA-FORM " + JSON.stringify({ type, page: location.pathname, target: target.tagName,
+              field: target.name, associated: button.form === form, disabled: button.disabled,
+              service: Boolean(form.elements.service.value), day: Boolean(form.elements.date.value),
+              time: Boolean(form.elements.time.value), defaultPrevented: event.defaultPrevented }));
+          }, true);
+        }
+      });
+    }
     const handoffs = [];
     await context.route("**/*", route => {
       const request = route.request();
@@ -255,6 +348,16 @@ async function verify(cli, browserType) {
     await contender.form.locator("[name=date]").dispatchEvent("change");
     assert.equal(await contender.form.locator("[name=time]").inputValue(), "09:00",
       "a repeated change for the same date must preserve its selected time");
+    await contender.form.locator("[name=date]").evaluate((input, otherDay) => {
+      input.value = otherDay;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, shiftDay(day, 1));
+    assert.equal(await contender.form.locator("[name=time]").inputValue(), "", "a genuinely different date clears the old time");
+    await contender.form.locator("[name=date]").evaluate((input, restoredDay) => {
+      input.value = restoredDay;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, day);
+    await contender.form.locator("[name=time]").selectOption("09:00");
     await customer.form.locator("[name=name]").fill("Persona ficticia QA");
     await customer.form.locator("[name=notes]").fill("Dato de prueba: se\u00f1al & espacio + 10%");
     const holdUrl = base + "/api/agenda/hold";
@@ -283,7 +386,9 @@ async function verify(cli, browserType) {
     let conflictResponse;
     try {
       assert.equal(await contender.form.evaluate(form => form.checkValidity()), true, "contender form validity");
-      await contender.form.locator('button[type="submit"]').press("Enter");
+      const submit = contender.form.locator('button[type="submit"]');
+      assert.ok(await submit.evaluate(button => button.form === button.closest("form")), "submit button is associated with its form");
+      await submit.click();
       const waited = new AbortController();
       try {
         await Promise.race([secondIntercepted, wait(7000, null, { signal: waited.signal }).then(async () => {
@@ -375,7 +480,11 @@ async function verify(cli, browserType) {
     assert.deepEqual((await api("catalog")).services, initialCatalog);
     assert.deepEqual(errors, []);
   } finally {
-    try { await browser?.close(); } finally { await stop(); }
+    try {
+      if (traceContext) await traceContext.tracing.stop({ path: path.join(dir, "browser-trace.zip") });
+    } finally {
+      try { await browser?.close(); } finally { await stop(); }
+    }
   }
   const after = calendarState(state);
   assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id) }, baseline);

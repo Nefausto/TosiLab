@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — WebKit y simulador operativo TOSI-012
+- El evento redundante de la fecha ya consultada no borra el horario elegido. Una fecha distinta sigue invalidando la selección. Diagnóstico y regresión en [QA-RESULTS.md](docs/QA-RESULTS.md).
+- Auditoría de recuperación con HTTP real, perfiles operativos y procedimiento de staging sin provisionar. QUICK y expiración de 30 minutos iniciados, aún sin resultado de cierre al registrar esta entrada.
+
 ## 2026-12-07 — TOSI-012: recuperación y resistencia operativa
 - `5501bee`: una respuesta perdida ya no deja al visitante sin código tras un reintento automático exitoso. La API devuelve la retención original con su vencimiento intacto. Sin migración nueva.
 - 49 pruebas Node aprobadas. En workerd local: 625 operaciones, 87 rechazos esperados, alarma real con datos temporales y restauración aislada. Firefox y Chrome aprobados para el flujo principal; WebKit quedó pendiente. Ver [resultados](docs/QA-RESULTS.md).

@@ -49,6 +49,18 @@ npm exec --yes --package=wrangler@4.171.0 --package=playwright@1.58.2 -- node qa
 
 No mantener `TOSILAB_QA_CHANNEL=chrome` cuando se selecciona otro motor. Para la alarma real del Durable Object, usar `TOSILAB_QA_ALARM=1`; vence una copia con plazo de prueba acortado sin alterar los 30 minutos de la aplicación.
 
+### Simulador operativo y vencimiento real
+
+```powershell
+.\qa-run.ps1 -Mode recovery
+.\qa-run.ps1 -Mode expiry -Background
+.\qa-run.ps1 -Mode operations -Profile QUICK -Background
+```
+
+Perfiles: QUICK (15 min), INTENSIVE (2 h), SOAK (8 h), DAILY (24 h). Sin `-Background`, los comandos quedan visibles en PowerShell. Se puede elegir `-ResultRoot` fuera del repositorio; cada corrida crea su propia SQLite. Parámetros del simulador en variables de entorno: `TOSILAB_QA_SECONDS` (sobrescribe el perfil), `TOSILAB_QA_CLIENTS` (2–200), `TOSILAB_QA_INTERVAL_MS`, `TOSILAB_QA_CONCURRENCY` (hasta 50), `TOSILAB_QA_SEED`, `TOSILAB_QA_INVALID_PCT` y `TOSILAB_QA_FAILURE_PCT` (reintentos y reinicios adicionales). La semilla no controla credenciales. Para cancelar sin cortar una operación, crear `STOP` dentro de la carpeta `QA artifacts` que imprime la corrida. El modo expiry no acorta los 30 minutos; lee SQLite sin invocar HTTP durante la espera y escribe `real-expiry.json` solo al aprobar.
+
+`operations.ndjson` conserva una línea por escenario/lote, con latencias, rechazos, memoria del ejecutor (no del Worker), SQLite, historial, activos, vencidos, contadores y reinicios. Los errores de JavaScript no se miden en este modo HTTP; obtenerlos en el recorrido de navegador con `TOSILAB_QA_TRACE=1`. La traza puede contener valores ficticios, por eso no se versiona.
+
 Para resistencia, agregar `TOSILAB_QA_LOAD_SECONDS` al mismo comando: `0` ejecuta un lote corto; `600`–`900` una prueba rápida, `3600`–`7200` una intensiva y `28800`–`86400` una prolongada. `TOSILAB_QA_CONCURRENCY` acepta de 2 a 50. El lote usa otra copia persistente local, conserva los límites de seguridad y escribe `resistance.json` con latencias, rechazos esperados, errores y tamaño de almacenamiento. Para detenerlo sin interrumpir una operación, crear un archivo vacío `STOP` en el directorio de artefactos impreso al iniciar; no detener el proceso a la fuerza. Las pruebas prolongadas no se ejecutaron en esta etapa.
 
 ## Publicación y recuperación
@@ -63,6 +75,13 @@ El 2026-12-07 se publicó el commit `b1f5be9` en la versión de Cloudflare `b005
 6. Si hay fallos, mantener las escrituras pausadas. Para fallas solo de código, usar la versión anterior si es elegible y compatible con el esquema resultante. [El rollback del Worker no revierte datos](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/). Si la recuperación exige PITR, conservar un punto previo a la restauración, evaluar qué cambios posteriores se perderían y obtener aprobación explícita; coordinar la versión anterior y el bookmark para evitar que el código nuevo vuelva a migrar la base restaurada. Verificar integridad, catálogo y disponibilidad antes de reabrir.
 
 ### Lectura asistida pendiente (TOSI-008)
+
+Protocolo manual para el propietario, solo en una vista local con datos ficticios:
+
+1. Activá Narrador con `Win+Ctrl+Enter`. Usá Tab y Mayús+Tab para abrir la turnera de Enlaces y recorrer servicio, fecha y horario. Anotá qué nombre y valor anuncia y si el foco queda visible.
+2. Comprobá que se anuncien los horarios disponibles y los avisos de validación, conflicto y retención. Si se prueba una solicitud, hacelo con la interceptación local: no abras un enlace real de WhatsApp. El anuncio no debe decir «confirmado» antes de la confirmación administrativa.
+3. En Agenda, comprobá el nombre del campo de clave y que el botón cambie entre «Mostrar contraseña» y «Ocultar contraseña» sin enviar el formulario. Iniciá sesión con la clave ficticia y verificá que el foco llegue al título y que los estados/filtros del historial se lean correctamente.
+4. Registrá ruta, navegador, texto escuchado y el punto de foco si algo falla. Desactivá Narrador con el mismo atajo. Resultado todavía pendiente; no sustituirlo por Lighthouse.
 
 Con Wrangler local y claves ficticias, abrir `/enlaces`, `/masajes` y `/agenda` en una sesión interactiva de Windows. Activar Narrador con `Win+Ctrl+Enter`, recorrer con Tab/Mayús+Tab y comprobar: apertura y estado anunciado de la turnera, etiquetas de servicio/fecha/hora y mensajes de disponibilidad; etiqueta de clave, nombres «Mostrar/Ocultar contraseña», cambios de estado y foco al acceder; encabezados y estados en el historial. Anotar navegador, versión, ruta, anuncio esperado/real y pasos de cualquier fallo. Desactivar Narrador con el mismo atajo. El árbol accesible automatizado no sustituye esta prueba.
 

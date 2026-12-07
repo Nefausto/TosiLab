@@ -16,3 +16,5 @@ Validación vinculada a TOSI-008. La base comprobada al comenzar fue `58f08ad` e
 Casos adicionales por completar según [resultados](QA-RESULTS.md). Mini Tosi debe ser independiente de la turnera: recursos o animaciones ausentes, movimiento reducido y personaje oculto no deben cambiar opciones, validaciones ni el guardado. Conserva su código pendiente fuera de esta etapa.
 
 La reproducción, el control de duración y la parada están en [AGENDA.md](../AGENDA.md#entorno-aislado-para-la-prueba-integral-tosi-012). Las comparaciones a nivel de navegador no sustituyen comprobar reservas y snapshots en SQLite.
+
+El simulador operativo combina jornada habitual, día ocupado, edición de catálogo y horarios, reintentos, datos inválidos y reinicio con turnos vivos. Los perfiles rápidos y prolongados usan el mismo verificador. La prueba real de 30 minutos corre aparte, para no disparar la limpieza con lecturas HTTP. Preproducción: [diseño sin provisionar](QA-STAGING.md).

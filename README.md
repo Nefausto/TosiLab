@@ -14,6 +14,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Seguimiento TOSI-012 (local):** WebKit conservó el horario tras corregir el evento tardío de fecha; Chromium y Firefox también pasaron. Se agregó el [simulador y protocolo](AGENDA.md#simulador-operativo-y-vencimiento-real) y se diseñó [staging](docs/QA-STAGING.md) sin crear recursos remotos.
+
 - **Resistencia operativa (TOSI-012, local):** 49 pruebas Node; 625 operaciones locales con 100 perfiles y hasta 50 solicitudes concurrentes. Recuperación ante pérdida de respuesta corregida sin cambiar esquema. Lector de pantalla, WebKit y resistencia prolongada pendientes. Sin push ni despliegue.
 
 - **Entorno integral aislado (TOSI-012, local):** `qa-agenda.cjs` genera credenciales y catálogo ficticios, crea datos con la API real de Wrangler local y comprueba el recorrido en Chrome y SQLite. También restaura una copia inicial aparte y compara sus registros y conteos. Ver [procedimiento reproducible](AGENDA.md#entorno-aislado-para-la-prueba-integral-tosi-012). Sin despliegue.
