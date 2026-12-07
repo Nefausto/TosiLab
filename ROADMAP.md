@@ -97,7 +97,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-012 — Resumen semanal de Agenda
 
-- Prioridad media; esfuerzo corto; implementado y probado localmente, sin publicar.
+- Prioridad media; esfuerzo corto; publicado en producción desde `278c0f0`. Flujo autenticado validado con datos ficticios en local; rutas y archivos comprobados en producción.
 - Dependencias: estados e historial TOSI-004 y consulta semanal de agenda. Suma por día desde la API administrativa, calendario con enlaces al detalle y gráfico de barras sin dependencias.
 - Aceptación: seguir la semana seleccionada; separar bloqueos de turnos; refrescar con las acciones de agenda; conservar la autorización y no modificar disponibilidad. 42 pruebas Node y verificación Chromium con base descartable.
 - Reversión: retirar el resumen y el campo aditivo `summary`; no se cambió el esquema ni el almacenamiento.
