@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { block, hold } from '../../src/core/appointments';
-import type { AppointmentRepository } from '../../src/repository/appointment-repository';
+import { block, hold } from '../../../src/modules/appointments/appointment.service';
+import type { AppointmentRepository } from '../../../src/modules/appointments/appointment.repository';
 
 const now = new Date('2026-12-07T13:00:00Z');
 const day = '2026-12-07';

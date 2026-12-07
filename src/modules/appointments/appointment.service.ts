@@ -1,6 +1,6 @@
-import type { AppointmentRepository } from '../repository/appointment-repository';
-import { holdMinutes } from './rules';
-import { schedule } from './schedule';
+import type { AppointmentRepository } from './appointment.repository';
+import { holdMinutes } from './appointment.rules';
+import { schedule } from './appointment.schedule';
 
 /** Calcula horarios disponibles y filas del día. */
 export async function availability(repo: AppointmentRepository, day: string, now: Date) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inPublicWindow, validDay } from '../../src/core/rules';
-import { schedule } from '../../src/core/schedule';
+import { inPublicWindow, validDay } from '../../../src/modules/appointments/appointment.rules';
+import { schedule } from '../../../src/modules/appointments/appointment.schedule';
 
 describe('core rules', () => {
   const now = new Date('2026-12-07T13:00:00Z');

@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAgenda } from '../agenda.js';
-import { availability, block, confirm, hold, release } from '../src/core/appointments';
-import { inPublicWindow } from '../src/core/rules';
-import { schedule } from '../src/core/schedule';
-import { NodeSqliteDriver } from '../src/repository/drivers/node-sqlite';
-import { SqlAppointmentRepository } from '../src/repository/sql-appointment-repository';
+import { availability, block, confirm, hold, release } from '../src/modules/appointments/appointment.service';
+import { inPublicWindow } from '../src/modules/appointments/appointment.rules';
+import { schedule } from '../src/modules/appointments/appointment.schedule';
+import { NodeSqliteDriver } from '../src/db/drivers/node-sqlite';
+import { SqlAppointmentRepository } from '../src/modules/appointments/appointment.sql-repository';
 import { request } from './helpers/fake-http';
 
 const day = '2026-12-07';

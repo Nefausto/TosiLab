@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NodeSqliteDriver } from '../../src/repository/drivers/node-sqlite';
-import { SqlAppointmentRepository } from '../../src/repository/sql-appointment-repository';
+import { NodeSqliteDriver } from '../../../src/db/drivers/node-sqlite';
+import { SqlAppointmentRepository } from '../../../src/modules/appointments/appointment.sql-repository';
 
 const now = new Date('2026-12-07T13:00:00Z');
 const day = '2026-12-07';

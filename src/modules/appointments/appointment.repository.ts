@@ -1,4 +1,4 @@
-import type { AppointmentRow } from '../core/types';
+import type { AppointmentRow } from './appointment.types';
 /** Contrato de persistencia de turnos. */
 export interface AppointmentRepository {
   init(): Promise<void>;
