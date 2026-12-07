@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Publicación de Mini Tosi y la agenda
+- Cloudflare: versión `b0053e8f-976a-4a73-8c68-e1b555471220`, al 100 %, construida desde `b1f5be9` con Wrangler 4.171.0. Se verificó un respaldo privado íntegro antes de publicar.
+- Se comprobaron la agenda pública, el login, los recursos de Mini Tosi, el catálogo y la disponibilidad. Se confirmaron las marcas `catalog-v2`, `interval-v3` y `states-v4` mediante una consulta de solo lectura al mismo calendario. No se crearon turnos de prueba.
+
 ## 2026-12-07 — Preparación de publicación
 - Antes del despliegue, se confirmaron los dos secretos y se verificó una exportación SQLite privada del Durable Object con `PRAGMA integrity_check`. No se versionaron datos productivos.
 - Se añadió la bitácora de cambios al README. La consulta de solo lectura confirmó la versión activa de Cloudflare y que el Worker aún no tiene `TOSILAB_RATE_LIMIT_HMAC_KEY`. No se modificó producción.

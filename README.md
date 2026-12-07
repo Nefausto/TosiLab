@@ -13,6 +13,14 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+### 2026-12-07 — Mini Tosi y agenda publicados
+
+- **Cloudflare:** [Enlaces](https://tosilab.cheddar-droplet.workers.dev/enlaces) quedó publicado al 100 % en la versión `b0053e8f-976a-4a73-8c68-e1b555471220`, construida desde `b1f5be98fefb434f108aaf7817295dcb325e11ee` con `node reorganizar.cjs` y Wrangler 4.171.0.
+- **Respaldo y migraciones:** la copia privada previa pasó `PRAGMA integrity_check`; no contenía turnos ni retenciones. Se conservó el mismo calendario SQLite. Una consulta de solo lectura confirmó `catalog-v2`, `interval-v3` y `states-v4` en producción.
+- **Verificación:** 40 pruebas locales aprobadas. Inicio, Enlaces, Masajes, login de Agenda, catálogo, disponibilidad y los recursos principales de Mini Tosi respondieron `200`. No se inició sesión con la clave real ni se crearon turnos de prueba.
+
+### Ajustes previos a la publicación
+
 - **Escena de masaje:** queda arriba de «Reservá tu sesión» al abrir la guía o usar otras tarjetas. Mantiene el modo de movimiento reducido y la opción de ocultar a Mini Tosi.
 - **Verificación previa en Cloudflare:** ambos secretos están cifrados. Se exportó una copia privada completa del calendario SQLite, se abrió fuera del repositorio y pasó `PRAGMA integrity_check`. La copia no tenía turnos ni retenciones pendientes. No se incluyeron datos productivos en Git.
 
@@ -93,7 +101,7 @@ Para usar SQLite de Durable Objects local (no productivo), crea `.dev.vars` igno
 
 ## Estado de consolidación
 
-La base oficial de desarrollo es `origin/main` (`764c2627c7a82e01b54b5e8dcdf64eb221a7858e`), en la rama aislada `integration/consolidacion`; el árbol original se conserva intacto y no se mezclaron historiales ni se incorporó `origin/dev`. TOSI-009 quedó cerrado operativamente. La deployment activa de Cloudflare no tiene SHA histórico verificable; el procedimiento para trazar futuros despliegues está en [ROADMAP.md](ROADMAP.md), y esta limitación permanece documentada en [AUDITORIA.md](AUDITORIA.md). No se afirma paridad exacta con producción.
+La base de consolidación fue `origin/main` (`764c2627c7a82e01b54b5e8dcdf64eb221a7858e`), en la rama aislada `integration/consolidacion`; el árbol original se conserva intacto y no se mezclaron historiales ni se incorporó `origin/dev`. TOSI-009 quedó cerrado operativamente. La Bitácora identifica la versión activa de Cloudflare y el SHA usado para construirla.
 
 ## Respaldo y recuperación
 
@@ -103,7 +111,7 @@ Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobres
 
 ## Próximas etapas
 
-Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 aceptan únicamente servicios configurados en el catálogo; opciones sin duración y consultas no retienen horarios. Los registros previos conservan sus snapshots y se tratan como ocupación histórica de una hora en la agenda cuando no tienen instantes guardados; el historial no inventa sus duraciones. Las migraciones `interval-v3` y `states-v4` no se han ejecutado sobre el Durable Object productivo. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
+Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 aceptan únicamente servicios configurados en el catálogo; opciones sin duración y consultas no retienen horarios. Los registros previos conservan sus snapshots y se tratan como ocupación histórica de una hora en la agenda cuando no tienen instantes guardados; el historial no inventa sus duraciones. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. No desplegar sin autorización expresa.
 
 ## Criterios de finalización
 
@@ -124,7 +132,7 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 a
 
 ## Problemas conocidos
 
-- TOSI-003/006 aún no están en producción; el Worker actual no aplica estos límites hasta una publicación autorizada con los secretos requeridos.
+- Los límites de TOSI-003/006 se publicaron con los secretos requeridos. No se generaron retenciones ni intentos de acceso fallidos en producción para probarlos.
 - La interfaz nueva del catálogo y el historial requieren revisión visual interactiva en móvil/escritorio y validación en un Worker local compatible; Lighthouse y lector de pantalla no se ejecutaron.
 - No existe cancelación iniciada por clientes; los cambios de estado son administrativos o por vencimiento.
 - La clave compartida no tiene rotación desde el panel; la rotación y recuperación manual por Cloudflare se documenta en AGENDA.md.
@@ -133,4 +141,4 @@ Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-004/005 a
 - TOSI-007 usa WebP para portadas, logotipo, monograma, favicon y la imagen grande del catálogo, con PNG fuente/fallback preservado; recursos servidos verificados en el paquete local.
 - Wrangler 4.171.0, Playwright/Chromium y Lighthouse 13.6.0 se ejecutaron localmente, sin dependencias globales. No se desplegó ni se inspeccionó producción durante esta validación.
 - Lighthouse de Agenda termina en `NO_FCP` en los intentos disponibles; no se asigna puntuación. Tampoco se dispone de lector de pantalla ni otro motor de navegador en esta sesión.
-- TOSI-008 permanece parcial. No se han ejecutado en producción las migraciones `interval-v3` y `states-v4`, ni se confirmó la presencia de ambos secretos productivos. No publicar hasta una ventana aprobada y con respaldo.
+- TOSI-008 permanece parcial por la validación con lector de pantalla. Para futuros cambios de esquema, verificar el respaldo antes de publicar.
