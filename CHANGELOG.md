@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Resumen semanal de Agenda (local)
+- TOSI-012: mini calendario navegable y gráfico de turnos confirmados, pendientes y completados. Total de bloqueos separado; no se cuentan cancelaciones, ausencias ni vencimientos. Los datos se calculan en la consulta semanal autenticada, sin cambiar el esquema.
+- `node --test agenda.test.cjs`: 42/42. Chrome: semana vacía y con turnos ficticios, cambio de semana, teclado, bloqueo táctil, cierre de sesión y anchos de 320 a 1440 px.
+
 ## 2026-12-07 — Publicación de la actualización de la agenda
 - Cloudflare publicó `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1` al 100 %, con código de `c03d146b` en GitHub. Incluye los tres ajustes de agenda detallados debajo. La versión activa anterior era `9a85c298-56c6-4fc9-ae7a-b9ca7dcc677a`.
 - 41 pruebas aprobadas, paquete verificado con Wrangler 4.171.0 y comprobación en producción de páginas públicas, agenda, JavaScript actualizado y catálogo. Sin migraciones nuevas, cambios de secretos ni turnos de prueba.

@@ -428,6 +428,11 @@ function createAgenda(database, adminKey, options = {}) {
   const historyRows = database.prepare(`SELECT id, day, time, status, record_type, created_at, updated_at,
     service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
     service_duration_snapshot, start_at_ms, end_at_ms FROM appointments`);
+  const completedByDay = database.prepare(`SELECT day, COUNT(*) AS total FROM (
+    SELECT day FROM appointment_history WHERE day BETWEEN ? AND ? AND status = 'completed' AND record_type = 'booking'
+    UNION ALL
+    SELECT day FROM appointments WHERE day BETWEEN ? AND ? AND status = 'completed' AND record_type = 'booking'
+  ) GROUP BY day`);
 
   function readSetting(name, fallback) {
     return database.prepare("SELECT value FROM agenda_settings WHERE key = ?").all(name)[0]?.value ?? fallback;
@@ -737,6 +742,14 @@ function createAgenda(database, adminKey, options = {}) {
     if (admin && get && validDay(input.week)) {
       const start = Date.parse(input.week + "T00:00:00Z");
       const days = Array.from({ length: 7 }, (_, index) => new Date(start + index * 86400000).toISOString().slice(0, 10)).map(dayView);
+      const end = days[days.length - 1].day;
+      const completed = new Map(completedByDay.all(input.week, end, input.week, end).map(row => [row.day, Number(row.total)]));
+      for (const day of days) {
+        day.summary = { confirmed: 0, pending: 0, completed: completed.get(day.day) || 0, blocked: 0 };
+        for (const row of day.rows) {
+          if (["confirmed", "pending", "blocked"].includes(row.status)) day.summary[row.status]++;
+        }
+      }
       return json(response, 200, { days });
     }
     if (get && availability) {

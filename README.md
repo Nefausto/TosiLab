@@ -13,6 +13,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Resumen semanal (local, TOSI-012):** mini calendario con acceso al detalle de cada día, contadores y gráfico por estado. Los bloqueos se muestran por separado. 42 pruebas aprobadas; Chrome verificado de 320 a 1440 px con datos ficticios. Sin despliegue.
+
 ### 2026-12-07 — Actualización de la agenda publicada
 
 - **Cloudflare:** [Agenda](https://tosilab.cheddar-droplet.workers.dev/agenda) publicada al 100 % en la versión `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1`, compilada desde `c03d146b07b0e9ef731a646304e44128ba0f1c1d` de `integration/consolidacion` con `node reorganizar.cjs` y Wrangler 4.171.0. Versión activa anterior: `9a85c298-56c6-4fc9-ae7a-b9ca7dcc677a`.

@@ -1,5 +1,9 @@
 const login = document.querySelector("[data-agenda-form]");
 const list = document.querySelector("[data-agenda-list]");
+const weekOverview = document.querySelector("[data-week-overview]");
+const weekMetrics = document.querySelector("[data-week-metrics]");
+const miniWeek = document.querySelector("[data-mini-week]");
+const weekBars = document.querySelector("[data-week-bars]");
 const historyFilters = document.querySelector("[data-history-filters]");
 const historyResults = document.querySelector("[data-history-results]");
 const catalogList = document.querySelector("[data-catalog-list]");
@@ -26,6 +30,7 @@ passwordToggle.addEventListener("click", () => {
 });
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
 const weekdayFormat = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" });
+const weekdayShort = new Intl.DateTimeFormat("es-AR", { weekday: "short", timeZone: "UTC" });
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Bloqueado", completed: "Completado", cancelled: "Cancelado", no_show: "Ausente", expired: "Vencido", free: "Libre", elapsed: "Pasado" };
@@ -101,6 +106,7 @@ function locked() {
   for (const section of ["#horarios", "#servicios", "#historial", "#configuracion"]) document.querySelector(section).hidden = true;
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
+  for (const section of [weekMetrics, miniWeek, weekBars]) section.replaceChildren();
   weekDays = [];
   catalogList.replaceChildren();
   historyResults.replaceChildren();
@@ -209,6 +215,76 @@ function renderSlot(day, slot) {
   return row;
 }
 
+function renderWeekOverview() {
+  weekOverview.hidden = !weekDays.length || weekDays.some(item => !item.summary);
+  if (weekOverview.hidden) return;
+  const metrics = [["confirmed", "Confirmados"], ["pending", "Pendientes"], ["completed", "Completados"], ["blocked", "Bloqueos"]];
+  const totals = { confirmed: 0, pending: 0, completed: 0, blocked: 0 };
+  const days = weekDays.map(({ day, summary, closed }) => {
+    for (const [key] of metrics) totals[key] += summary[key];
+    return { day, summary, closed, bookings: summary.confirmed + summary.pending + summary.completed };
+  });
+  const max = Math.max(1, ...days.map(item => item.bookings));
+  const today = dayFormat.format(new Date());
+  weekMetrics.replaceChildren(...metrics.map(([key, title]) => {
+    const item = element("div");
+    item.className = "week-metric";
+    const label = element("dt", title);
+    label.className = "metric-key";
+    label.dataset.summary = key;
+    item.append(label, element("dd", String(totals[key])));
+    return item;
+  }));
+
+  miniWeek.replaceChildren(...days.map(({ day, summary, closed, bookings }) => {
+    const date = asDate(day);
+    const item = element("li");
+    const button = element("button");
+    button.type = "button";
+    const info = [`${weekdayFormat.format(date)} ${dateFormat.format(date)}`,
+      bookings === 1 ? "1 turno" : `${bookings} turnos`];
+    if (summary.blocked) info.push(summary.blocked === 1 ? "1 bloqueo" : `${summary.blocked} bloqueos`);
+    if (closed) info.push("Cerrado");
+    button.setAttribute("aria-label", info.join(", "));
+    button.title = info.join(" · ");
+    button.toggleAttribute("data-booked", bookings > 0);
+    button.toggleAttribute("data-blocked", summary.blocked > 0);
+    if (day === today) button.setAttribute("aria-current", "date");
+    const count = element("span", bookings ? String(bookings) : summary.blocked ? "B" : "–");
+    count.className = "day-count";
+    button.append(element("small", weekdayShort.format(date)), element("strong", String(date.getUTCDate())), count);
+    button.addEventListener("click", () => list.querySelector(`[data-day-heading="${day}"]`)?.focus());
+    item.append(button);
+    return item;
+  }));
+
+  weekBars.replaceChildren(...days.map(({ day, summary, bookings }) => {
+    const date = asDate(day);
+    const item = element("li");
+    const current = metrics.slice(0, 3);
+    const detail = `${weekdayFormat.format(date)}: ${current.map(([key, title]) => `${title.toLowerCase()} ${summary[key]}`).join(", ")}`;
+    item.title = detail;
+    const chart = element("div");
+    chart.setAttribute("aria-hidden", "true");
+    const track = element("div");
+    track.className = "week-bar-track";
+    for (const [key] of current) {
+      if (!summary[key]) continue;
+      const bar = element("span");
+      bar.className = "bar-" + key;
+      bar.style.height = `${summary[key] / max * 100}%`;
+      track.append(bar);
+    }
+    const number = element("small", String(bookings));
+    number.className = "week-bar-number";
+    chart.append(number, track, element("small", weekdayShort.format(date)));
+    const accessible = element("span", detail);
+    accessible.className = "visually-hidden";
+    item.append(chart, accessible);
+    return item;
+  }));
+}
+
 function renderWeek(focusSlot, focusDay) {
   const duration = quickDuration.value;
   list.replaceChildren(...weekDays.map(({ day, rows, closed, open_time, close_time, quick_blocks }) => {
@@ -273,6 +349,7 @@ async function loadWeek(focusSlot, focusDay) {
   if (!manualDate.value || manualDate.value < week || manualDate.value > shift(week, 6)) {
     manualDate.value = weekDays.find(day => day.upcoming.length)?.day || week;
   }
+  renderWeekOverview();
   renderWeek(focusSlot, focusDay);
 }
 

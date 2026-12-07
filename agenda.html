@@ -16,6 +16,7 @@
     }
     * { box-sizing:border-box; }
     [hidden] { display:none !important; }
+    .visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
     body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
     a { color:inherit; }
     button,input,select { font:inherit; }
@@ -124,6 +125,33 @@
     }
     .icon-button { display:grid; place-items:center; width:36px; padding:0; }
     .week-bar { padding:14px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+    .week-overview { padding:18px 0; border-bottom:1px solid var(--line); }
+    .week-overview h2 { margin-bottom:10px; }
+    .week-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; border:1px solid var(--line); border-radius:6px; background:var(--line); overflow:hidden; margin:0 0 14px; }
+    .week-metric { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 9px; min-width:0; padding:8px 12px; background:var(--white); }
+    .week-metric dt { color:var(--muted); font-size:13px; }
+    .week-metric dd { order:-1; margin:0; font-size:23px; font-weight:750; font-variant-numeric:tabular-nums; }
+    .week-visuals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
+    .week-visuals h3 { font-size:14px; margin-bottom:7px; }
+    .mini-week, .week-bars { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; list-style:none; margin:0; padding:0; }
+    .mini-week button { width:100%; min-height:68px; padding:5px 1px; display:grid; place-items:center; align-content:center; gap:1px; }
+    .mini-week button[data-booked] { background:var(--sage); border-color:var(--teal-dark); }
+    .mini-week button[aria-current="date"] { box-shadow:inset 0 3px var(--gold); }
+    .mini-week small, .week-bars small { font-size:11px; color:var(--muted); }
+    .mini-week .day-count { min-width:19px; font-size:11px; line-height:18px; color:var(--muted); }
+    .mini-week button[data-booked] .day-count { border-radius:4px; color:var(--white); background:var(--teal-dark); }
+    .mini-week button[data-booked][data-blocked] .day-count { box-shadow:0 2px var(--gold); }
+    .mini-week button[data-blocked]:not([data-booked]) .day-count { color:var(--navy); background:var(--bone); box-shadow:inset 0 0 0 1px var(--gold); border-radius:4px; }
+    .week-chart { margin:0; }
+    .week-bars li { min-width:0; text-align:center; }
+    .week-bar-track { height:44px; display:flex; align-items:center; justify-content:flex-end; flex-direction:column; border-bottom:1px solid var(--line); }
+    .week-bar-track span { width:min(58%,32px); display:block; }
+    .week-bar-track .bar-confirmed, .metric-key[data-summary="confirmed"]::before { background:var(--teal-dark); }
+    .week-bar-track .bar-pending, .metric-key[data-summary="pending"]::before { background:var(--gold); }
+    .week-bar-track .bar-completed, .metric-key[data-summary="completed"]::before { background:var(--navy-2); }
+    .metric-key::before { content:""; width:8px; height:8px; display:inline-block; margin-right:5px; border-radius:2px; background:#aabbbc; }
+    .week-bar-number { display:block; color:var(--muted); font-size:11px; min-height:16px; }
+    .day h3 { scroll-margin-top:16px; }
     .days { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; margin-top:18px; }
     .day { min-width:0; padding:14px; border:1px solid var(--line); border-radius:8px; background:var(--white); }
     .day h3 { font:700 23px/1.2 Georgia,serif; margin-bottom:10px; }
@@ -222,6 +250,7 @@
     .history-empty { padding:16px 0; color:var(--muted); }
     @media (max-width:1040px) { .days { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:760px) {
+      .week-visuals { grid-template-columns:1fr; }
       .layout { display:block; }
       aside { padding:12px 16px; flex-direction:row; justify-content:space-between; flex-wrap:wrap; gap:8px; }
       nav { display:flex; flex-wrap:wrap; }
@@ -243,6 +272,7 @@
       .hours-toggle { justify-self:end; }
     }
     @media (max-width:480px) {
+      .week-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .days { grid-template-columns:1fr; }
       .catalog-editor { grid-template-columns:1fr; }
       .hours-submit { justify-self:stretch; }
@@ -306,6 +336,20 @@
             </button>
           </div>
         </div>
+        <section class="week-overview" aria-labelledby="week-overview-title" data-week-overview hidden>
+          <h2 id="week-overview-title">Resumen semanal</h2>
+          <dl class="week-metrics" data-week-metrics></dl>
+          <div class="week-visuals">
+            <div>
+              <h3>Mini calendario</h3>
+              <ol class="mini-week" data-mini-week></ol>
+            </div>
+            <figure class="week-chart" aria-labelledby="week-chart-title">
+              <figcaption><h3 id="week-chart-title">Turnos por día</h3></figcaption>
+              <ol class="week-bars" data-week-bars></ol>
+            </figure>
+          </div>
+        </section>
         <div class="quick-block-bar">
           <strong>Bloqueo rápido</strong>
           <div class="quick-block-duration">
@@ -384,6 +428,6 @@
       </section>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=4"></script>
+  <script src="/agenda-admin.js?v=5"></script>
 </body>
 </html>

@@ -474,6 +474,38 @@ test("weekly quick blocks expose only free 30/60 minute spans and share public a
   assert.deepEqual((await call("admin?week=2025-01-06", null, true)).days[0].quick_blocks, { 30: [], 60: [] });
 });
 
+test("weekly summary counts appointments by day without counting blocks or cancellations as bookings", async () => {
+  const day = "2030-01-07";
+  const call = client(new DatabaseSync(":memory:"), {
+    now: () => Date.parse(day + "T11:50:00Z"), limits: { activeHolds: 10, holdAttempts: 10 }
+  });
+  const book = async time => {
+    const hold = await call("hold", { day, time, service: "cuerpo-completo" });
+    assert.equal(hold.status, 201);
+    return hold.id;
+  };
+  const change = async (id, action) => {
+    assert.equal((await call("admin", { day, id, action }, true)).status, 200);
+  };
+  const completed = await book("09:00");
+  await change(completed, "confirm");
+  await change(completed, "complete");
+  const confirmed = await book("10:00");
+  await change(confirmed, "confirm");
+  await book("11:00");
+  await change(await book("12:00"), "cancel");
+  const block = await call("admin", { action: "block", day, start_time: "13:00", end_time: "14:00" }, true);
+  assert.equal(block.status, 201);
+  const path = "admin?week=" + day;
+  assert.equal((await call(path)).status, 401);
+  const { days } = await call(path, null, true);
+  assert.deepEqual(days[0].summary, { confirmed: 1, pending: 1, completed: 1, blocked: 1 });
+  assert.deepEqual(days[1].summary, { confirmed: 0, pending: 0, completed: 0, blocked: 0 });
+  assert.ok((await call("availability?day=" + day)).available.includes("09:00"));
+  await change(block.id, "unblock");
+  assert.equal((await call(path, null, true)).days[0].summary.blocked, 0);
+});
+
 test("concurrent origins cannot hold the same service interval twice", async () => {
   const call = client(new DatabaseSync(":memory:"), { limits: { holdAttempts: 10, activeHolds: 10 } });
   const results = await Promise.all([
