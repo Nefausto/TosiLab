@@ -4,6 +4,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 
 ## 2026-12-07 — Preparación de publicación
 - Se añadió la bitácora de cambios al README. La consulta de solo lectura confirmó la versión activa de Cloudflare y que el Worker aún no tiene `TOSILAB_RATE_LIMIT_HMAC_KEY`. No se modificó producción.
+- El commit funcional `d97266b` se subió a GitHub en `integration/consolidacion`, sin tocar `main`. Se verificó que la versión activa de Cloudflare procede de un cambio de secreto en el panel y no incluye Mini Tosi ni sus recursos.
 
 ## 2026-12-07 — Ajuste del acceso a la agenda
 - El ojo tachado indica clave oculta y el ojo abierto indica texto visible. El área táctil de 44 × 44 px permanece transparente y el foco de teclado resalta el campo, no un cuadrado sobre el icono.
