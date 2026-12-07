@@ -39,6 +39,7 @@
   if (!mount) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia(settings.desktop);
+  const touch = matchMedia("(hover: none)");
   const dock = document.createElement("div");
   dock.className = "mini-tosi-dock";
   dock.hidden = Boolean(disclosure);
@@ -60,19 +61,57 @@
   const guideBubble = document.createElement("p");
   guideBubble.className = "mini-tosi-dialog";
   guide.append(guideHome, guideBubble);
-  const canvas = document.createElement("canvas");
-  canvas.className = "mini-tosi-sprite";
-  canvas.setAttribute("aria-hidden", "true");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) { dock.remove(); return; }
+  const ambient = createPlayer(home, dock);
+  const assistant = createPlayer(guideHome, guide);
+  const { canvas, play, clock, stop } = ambient;
 
   let enabled = true;
   try { enabled = localStorage.getItem(settings.storageKey) !== "off"; } catch {}
   document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
-  let manifest, form, observer, field, state = "hidden", request = 0, timer, motion, pushMotion, roamingTarget;
+  let manifest, form, observer, field, roaming;
   let greeted = false, openGreet = false, bookingStage = "", guideActive = false, guideKey = "";
   const images = new Map();
-  const clock = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+
+  function bindTouchCards() {
+    if (!disclosure || !("IntersectionObserver" in window)) return;
+    const cards = document.querySelectorAll(
+      "[data-mascot-social] > a, [data-mascot-review], .links > a:has(> .location-preview, > .review-stars), .links > a[href^='https://wa.me/'], .website"
+    );
+    const dismissals = new Map();
+    function clear(card) {
+      clearTimeout(dismissals.get(card));
+      dismissals.delete(card);
+      card.removeAttribute("data-mascot-in-view");
+    }
+    const visibility = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const card = entry.target.closest(".website") || entry.target;
+        clear(card);
+        if (!touch.matches || entry.intersectionRatio < .7) continue;
+        card.setAttribute("data-mascot-in-view", "");
+        dismissals.set(card, setTimeout(() => clear(card), card.matches(":has(> .review-stars)") ? 3300 : 2800));
+      }
+    }, { threshold: .7, rootMargin: "-18% 0px -18% 0px" });
+    function sync() {
+      visibility.disconnect();
+      for (const card of cards) {
+        card.toggleAttribute("data-touch-card", touch.matches);
+        clear(card);
+        if (!touch.matches) continue;
+        const slot = card.matches(".website") ? card.querySelector(".visit")
+          : card.matches("a[href^='https://wa.me/']") ? card : null;
+        if (slot && !slot.querySelector(".mini-tosi-touch-art")) {
+          const art = document.createElement("span");
+          art.className = "mini-tosi-touch-art";
+          art.setAttribute("aria-hidden", "true");
+          slot.append(art);
+        }
+        visibility.observe(card.matches(".website") && slot ? slot : card);
+      }
+    }
+    touch.addEventListener("change", sync);
+    sync();
+  }
 
   function sheet(name) {
     if (!images.has(name)) {
@@ -86,74 +125,90 @@
     return images.get(name);
   }
 
-  function stop() {
-    ++request;
-    clearTimeout(timer);
-    motion?.cancel();
-    motion = null;
-    pushMotion?.cancel();
-    pushMotion = null;
+  function loadFrames() {
+    if (!manifest) {
+      manifest = fetch(settings.assetRoot + "frames.json" + settings.assetVersion)
+        .then(response => {
+          if (!response.ok) throw new Error("Sprite metadata unavailable");
+          return response.json();
+        })
+        .catch(() => { manifest = undefined; return null; });
+    }
+    return manifest;
+  }
+
+  function createPlayer(parent, stateTarget) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "mini-tosi-sprite";
+    canvas.setAttribute("aria-hidden", "true");
+    const ctx = canvas.getContext("2d");
+    parent.append(canvas);
+    let request = 0, timer, motion, pushMotion;
+    const clock = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+    function stop() {
+      ++request;
+      clearTimeout(timer);
+      motion?.cancel();
+      motion = null;
+      pushMotion?.cancel();
+      pushMotion = null;
+    }
+    async function play(name, { flip = false, done, pushTarget, pressTarget } = {}) {
+      if (!ctx || !enabled || document.hidden) return;
+      stop();
+      const token = request;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      stateTarget.dataset.state = name;
+      const data = await loadFrames();
+      if (!data || token !== request) return;
+      const selected = reduced.matches && name !== "massage" ? "idle" : name;
+      const img = await sheet(selected);
+      if (!img || token !== request) return;
+      const { width, height, columns, frames } = data;
+      canvas.width = width;
+      canvas.height = height;
+      ctx.imageSmoothingEnabled = false;
+      const delays = frames[selected];
+      function next(index) {
+        if (token !== request) return;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        if (flip) ctx.setTransform(-1, 0, 0, 1, width, 0);
+        // The GIF drifts upward in groups of frames. Keep the planted hand on the same row.
+        const handRow = selected === "curious" ? settings.curiousHandRows[index] : undefined;
+        const offsetY = handRow === undefined ? 0 : settings.curiousHandRows[0] - handRow;
+        ctx.drawImage(img, index % columns * width, Math.floor(index / columns) * height,
+          width, height, 0, offsetY, width, height);
+        if (reduced.matches) return;
+        if (selected === "push" && (pushTarget || pressTarget) && settings.pushTravel[index] !== undefined) {
+          // Sample the visual response on the same clock as the sprite.
+          if (!pushMotion) {
+            const direction = flip ? -1 : 1;
+            pushMotion = (pressTarget || pushTarget).animate(
+              settings.pushTravel.map(distance => pressTarget
+                ? { scale: String(1 - distance * .006) }
+                : { translate: `${direction * distance}px` }),
+              { duration: settings.pushTravel.length - 1, fill: "both" }
+            );
+            pushMotion.pause();
+          }
+          pushMotion.currentTime = index;
+        }
+        clock(() => index + 1 < delays.length ? next(index + 1) : done?.(), delays[index]);
+      }
+      next(0);
+    }
+    return { canvas, play, stop, clock, track: animation => { motion = animation; } };
   }
 
   function park(parent = home) {
-    roamingTarget = null;
+    roaming = null;
+    canvas.hidden = false;
     canvas.classList.remove("mini-tosi-roaming");
     canvas.style.clipPath = "";
     canvas.style.removeProperty("--mini-tosi-size");
     parent.append(canvas);
-  }
-
-  async function play(name, { priority = 0, flip = false, done, pushTarget, pressTarget } = {}) {
-    if (!enabled || document.hidden || (guideActive && priority < 2)) return;
-    stop();
-    const token = request;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    state = name;
-    dock.dataset.state = state;
-    if (!manifest) {
-      try {
-        const response = await fetch(settings.assetRoot + "frames.json" + settings.assetVersion);
-        if (!response.ok) return;
-        manifest = await response.json();
-      } catch { return; }
-    }
-    const selected = reduced.matches && name !== "massage" ? "idle" : name;
-    const img = await sheet(selected);
-    if (!img || token !== request) return;
-    const { width, height, columns, frames } = manifest;
-    canvas.width = width;
-    canvas.height = height;
-    ctx.imageSmoothingEnabled = false;
-    const delays = frames[selected];
-    function next(index) {
-      if (token !== request) return;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      if (flip) ctx.setTransform(-1, 0, 0, 1, width, 0);
-      // The GIF drifts upward in groups of frames. Keep the planted hand on the same row.
-      const handRow = selected === "curious" ? settings.curiousHandRows[index] : undefined;
-      const offsetY = handRow === undefined ? 0 : settings.curiousHandRows[0] - handRow;
-      ctx.drawImage(img, index % columns * width, Math.floor(index / columns) * height,
-        width, height, 0, offsetY, width, height);
-      if (reduced.matches) return;
-      if (selected === "push" && (pushTarget || pressTarget) && settings.pushTravel[index] !== undefined) {
-        // Sample the visual response on the same clock as the sprite.
-        if (!pushMotion) {
-          const direction = flip ? -1 : 1;
-          pushMotion = (pressTarget || pushTarget).animate(
-            settings.pushTravel.map(distance => pressTarget
-              ? { scale: String(1 - distance * .006) }
-              : { translate: `${direction * distance}px` }),
-            { duration: settings.pushTravel.length - 1, fill: "both" }
-          );
-          pushMotion.pause();
-        }
-        pushMotion.currentTime = index;
-      }
-      clock(() => index + 1 < delays.length ? next(index + 1) : done?.(), delays[index]);
-    }
-    next(0);
   }
 
   function rest() {
@@ -205,22 +260,32 @@
     field = target || null;
     field?.classList.add("mini-tosi-target");
     guideBubble.textContent = settings.copy[key];
-    park(guideHome);
-    play(animation, { priority: 2 });
+    assistant.play(animation);
     if (!reduced.matches && ["name", "notes", "ready"].includes(key)) sheet("celebrate");
+  }
+
+  function syncGuide() {
+    const visible = Boolean(enabled && !document.hidden && form && (disclosure ? disclosure.open : guide.dataset.visible === "true"));
+    guide.dataset.reserved = String(enabled && !disclosure);
+    guide.hidden = !visible;
+    if (guideActive === visible) return;
+    guideActive = visible;
+    guideKey = "";
+    clearTarget();
+    if (visible) guideStep();
+    else assistant.stop();
   }
 
   function resume() {
     stop();
+    assistant.stop();
     clearTarget();
+    guideActive = false;
     guideKey = "";
     toggle.textContent = enabled ? "Ocultar personaje" : "Mostrar personaje";
     document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
-    guideActive = Boolean(enabled && form && (disclosure ? disclosure.open : guide.dataset.visible === "true"));
-    guide.hidden = !guideActive;
     dock.hidden = !enabled || Boolean(disclosure);
-    guide.dataset.reserved = String(enabled && !disclosure);
-    home.hidden = !enabled || guideActive;
+    syncGuide();
     bubble.hidden = true;
     if (!enabled || document.hidden) {
       park();
@@ -229,8 +294,7 @@
       return;
     }
     canvas.hidden = false;
-    if (guideActive) guideStep();
-    else if (!disclosure && !greeted && !reduced.matches) {
+    if (!disclosure && !greeted && !reduced.matches) {
       greeted = true;
       park();
       bubble.textContent = settings.copy.greeting;
@@ -248,7 +312,7 @@
       new IntersectionObserver(([entry]) => {
         if (guide.dataset.visible === String(entry.isIntersecting)) return;
         guide.dataset.visible = String(entry.isIntersecting);
-        resume();
+        syncGuide();
       }, { rootMargin: "180px" }).observe(form);
     }
     observer = new MutationObserver(guideStep);
@@ -265,22 +329,17 @@
       const bounds = guide.getBoundingClientRect();
       if (bounds.top >= 0 && bounds.bottom <= innerHeight) event.preventDefault();
     });
-    resume();
+    syncGuide();
   }
 
-  function react(target, name) {
-    if (!enabled || document.hidden || guideActive || reduced.matches || !desktop.matches) return;
+  function placement(target, name) {
     const pressTarget = name === "visit" ? target.querySelector(".visit") : null;
     const targetBounds = target.getBoundingClientRect();
     const bounds = pressTarget?.getBoundingClientRect() || targetBounds;
     const size = name === "curious" ? settings.curiousSize : settings.roamingSize;
     const roomLeft = targetBounds.left >= size + 4;
     const roomRight = innerWidth - targetBounds.right >= size + 4;
-    if ((!roomLeft && !roomRight) || bounds.top < 90 || bounds.top + bounds.height / 2 > innerHeight - 8) {
-      rest();
-      return;
-    }
-    const previous = canvas.getBoundingClientRect();
+    if ((!roomLeft && !roomRight) || bounds.top < 90 || bounds.top + bounds.height / 2 > innerHeight - 8) return null;
     const action = pressTarget ? "push" : name;
     const [anchorX, anchorY] = settings.contact[action] || [128, 56];
     const icon = action === "curious" ? target.querySelector(".icon")?.getBoundingClientRect() : null;
@@ -292,10 +351,11 @@
     const top = action === "curious" ? bounds.top - size * 109 / 128 + 2
       : Math.max(0, Math.min(innerHeight - size * 7 / 8,
       bounds.top + bounds.height / 2 - anchorY * size / 128));
-    bubble.hidden = true;
-    park(document.body);
-    roamingTarget = target;
-    canvas.classList.add("mini-tosi-roaming");
+    return { action, pressTarget, size, left, top, roomLeft, anchorX };
+  }
+
+  function positionSprite({ action, size, left, top, roomLeft, anchorX }) {
+    canvas.hidden = false;
     canvas.style.left = left + "px";
     canvas.style.top = top + "px";
     canvas.style.setProperty("--mini-tosi-size", size + "px");
@@ -303,6 +363,26 @@
       ? roomLeft ? `inset(0 ${100 - anchorX / 128 * 100}% 0 0)`
         : `inset(0 0 0 ${100 - anchorX / 128 * 100}%)`
       : "";
+  }
+
+  function reposition() {
+    if (!roaming) return;
+    const position = desktop.matches && placement(roaming.target, roaming.name);
+    if (position) positionSprite(position);
+    else canvas.hidden = true;
+  }
+
+  function react(target, name) {
+    if (!enabled || document.hidden || reduced.matches || !desktop.matches || !name) return;
+    const position = placement(target, name);
+    if (!position) return;
+    const previous = canvas.getBoundingClientRect();
+    const { action, pressTarget, roomLeft, left } = position;
+    bubble.hidden = true;
+    park(document.body);
+    roaming = { target, name };
+    canvas.classList.add("mini-tosi-roaming");
+    positionSprite(position);
     const finish = () => {
       play(action, { flip: !roomLeft, done: rest, pressTarget, pushTarget: name === "push" ? target : null });
     };
@@ -311,7 +391,7 @@
     play("walk", { flip: dx > 0 });
     const travel = canvas.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }],
       { duration: Math.abs(dx) / settings.walkSpeed * 1000, easing: "linear" });
-    motion = travel;
+    ambient.track(travel);
     travel.onfinish = finish;
   }
 
@@ -323,20 +403,9 @@
   }
   document.addEventListener("pointerover", event => { if (event.pointerType === "mouse") onTarget(event); });
   document.addEventListener("focusin", onTarget);
-  function leaveCard(event) {
-    const card = roamingTarget;
-    if (!card) return;
-    if (!card.contains(event.target) || (event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) return;
-    if (event.type === "pointerout" ? card.matches(":focus-visible") : card.matches(":hover")) return;
-    if (guideActive) resume();
-    else rest();
-  }
-  document.addEventListener("pointerout", leaveCard);
-  document.addEventListener("focusout", leaveCard);
-  window.addEventListener("scroll", () => {
-    if (roamingTarget) rest();
-  }, { passive: true });
-  window.addEventListener("resize", () => { if (roamingTarget) rest(); });
+  window.addEventListener("scroll", reposition, { passive: true });
+  window.addEventListener("resize", reposition);
+  if ("ResizeObserver" in window) new ResizeObserver(reposition).observe(mount);
   document.addEventListener("visibilitychange", resume);
   reduced.addEventListener("change", resume);
   toggle.addEventListener("click", () => {
@@ -347,8 +416,9 @@
   if (disclosure) {
     new MutationObserver(() => bind(disclosure.querySelector("[data-booking-form]")))
       .observe(disclosure.querySelector("[data-booking-body]"), { childList: true });
-    disclosure.addEventListener("toggle", () => { openGreet = false; resume(); });
+    disclosure.addEventListener("toggle", () => { openGreet = false; syncGuide(); });
   }
   bind(document.querySelector("[data-booking-form]"));
+  bindTouchCards();
   resume();
 })();

@@ -2,6 +2,10 @@
 
 ## Probar
 
+En pantallas táctiles sin mouse, las tarjetas de redes, experiencias, ubicación, reseña de Google, WhatsApp y «Visitar TosiLab» muestran una reacción breve cuando entran en pantalla. Se oculta sola y puede volver a aparecer al volver a la tarjeta. El primer toque abre el enlace normalmente. En movimiento reducido se muestra un fotograma fijo, sin animación.
+
+La guía de reserva y las reacciones laterales tienen reproductores independientes. Abrir, completar o cerrar la turnera no reinicia una reacción en curso ni la escena de masaje. La reacción lateral termina sola; si su tarjeta queda fuera de pantalla, el sprite no tapa el contenido.
+
 En el bloque inferior de redes de Inicio y Enlaces, Mini Tosi con el hueso y el cartel «¡Seguime!» aparecen a la derecha de cada tarjeta al pasar el mouse o enfocarla con el teclado, siempre que quede espacio libre. En modo de movimiento reducido muestra un fotograma fijo. No intercepta los enlaces.
 
 La tarjeta «Experiencias de quienes vinieron» muestra la animación de la estrella a la derecha bajo las mismas condiciones. Estas dos animaciones se activan directamente por CSS y se ocultan al quitar el mouse o el foco, sin depender del estado de la turnera. No reemplaza el enlace de las reseñas de Instagram ni la acción de dejar una reseña en Google.
@@ -20,7 +24,7 @@ La mascota está habilitada en Inicio, Enlaces y Masajes, no en el panel privado
 
 ## Configurar
 
-- `mascot.js`: en `settings` están los diálogos, selectores, intervalos de reposo, velocidad y coordenadas de contacto. El controlador reproduce una sola secuencia, cancela la anterior y prioriza el formulario sobre las reacciones laterales. Guarda solo la preferencia de mostrar u ocultar.
+- `mascot.js`: en `settings` están los diálogos, selectores, intervalos de reposo, velocidad y coordenadas de contacto. La guía y el personaje lateral comparten imágenes, pero cada uno controla su propia secuencia y temporizador. Guarda solo la preferencia de mostrar u ocultar.
 - `pushTravel` ajusta el desplazamiento de la tarjeta de WhatsApp fotograma a fotograma. Solo se aplica durante el contacto con las manos; si no hay espacio lateral, Mini Tosi señala la tarjeta en vez de empujarla.
 - `curiousHandRows` corrige la deriva vertical del GIF curioso por fotograma, manteniendo la mano de apoyo en el borde de «Cómo llegar».
 - `mascot.css`: tamaño con `--mini-tosi-size`, presentación compacta en móvil y foco visible. En espacios estrechos la guía queda dentro del flujo del formulario; al desplazarse, puede quedar fuera de pantalla en lugar de tapar controles.

@@ -44,7 +44,7 @@
   pointer-events: none;
 }
 .mini-tosi-card-art, .mini-tosi-social-label { visibility: hidden; }
-:root:not([data-mini-tosi-hidden]) :is([data-mascot-social] > a, [data-mascot-review]):is(:hover, :focus-visible)
+:root:not([data-mini-tosi-hidden]) :is([data-mascot-social] > a, [data-mascot-review]):is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view])
   > :is(.mini-tosi-card-art, .mini-tosi-social-label) { visibility: visible; }
 [data-mascot-social] .mini-tosi-card-art {
   background: url("/assets/mascot/social.webp?v=2") no-repeat 0 0 / 400% 300%;
@@ -53,11 +53,11 @@
   background: url("/assets/mascot/review.webp?v=2") no-repeat 0 33.333333% / 400% 400%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-mini-tosi-hidden]) [data-mascot-social] > a:is(:hover, :focus-visible) > .mini-tosi-card-art {
+  :root:not([data-mini-tosi-hidden]) [data-mascot-social] > a:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .mini-tosi-card-art {
     animation: mini-tosi-columns 480ms steps(4, jump-none) 3 both,
       mini-tosi-social-rows 1440ms steps(3, jump-none) both;
   }
-  :root:not([data-mini-tosi-hidden]) [data-mascot-review]:is(:hover, :focus-visible) > .mini-tosi-card-art {
+  :root:not([data-mini-tosi-hidden]) [data-mascot-review]:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .mini-tosi-card-art {
     animation: mini-tosi-columns 880ms steps(4, jump-none) 3 both,
       mini-tosi-review-rows 2640ms steps(3, jump-none) both;
   }
@@ -79,9 +79,9 @@
   pointer-events: none;
   visibility: hidden;
 }
-.link:is(:hover, :focus-visible) > .location-preview { visibility: visible; }
+.link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview { visibility: visible; }
 @media (prefers-reduced-motion: no-preference) {
-  .link:is(:hover, :focus-visible) > .location-preview {
+  .link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview {
     animation: mini-tosi-columns 600ms steps(4, jump-none) 4 both,
       location-preview-rows 2400ms steps(4, jump-none) both;
   }
@@ -100,12 +100,12 @@
   pointer-events: none;
   visibility: hidden;
 }
-.link:is(:hover, :focus-visible) > .review-stars {
+.link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .review-stars {
   visibility: visible;
   animation: review-stars-dismiss 0ms linear 1200ms forwards;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .link:is(:hover, :focus-visible) > .review-stars {
+  .link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .review-stars {
     animation: mini-tosi-columns 500ms steps(5, jump-none) 6 both,
       review-stars-rows 3000ms steps(6, jump-none) both,
       review-stars-dismiss 180ms ease-out 3000ms forwards;
@@ -114,6 +114,31 @@
 @keyframes review-stars-rows { from { background-position-y: 0; } to { background-position-y: 100%; } }
 @keyframes review-stars-dismiss { to { opacity: 0; visibility: hidden; } }
 [data-mini-tosi-hidden] [data-mascot-social] > a, [data-mini-tosi-hidden] [data-mascot-review] { padding-inline-end: 16px; }
+.mini-tosi-touch-art { display: none; }
+:root:not([data-mini-tosi-hidden]) a.link[data-touch-card]:has(> .mini-tosi-touch-art) { padding-inline-end: 80px; }
+:root:not([data-mini-tosi-hidden]) [data-touch-card][data-mascot-in-view] .mini-tosi-touch-art {
+  display: block;
+  position: absolute;
+  inset-inline-end: 8px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 60px;
+  aspect-ratio: 8 / 7;
+  background: url("/assets/mascot/push.webp?v=2") no-repeat 33.333333% 50% / 400% 300%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+:root:not([data-mini-tosi-hidden]) .website[data-mascot-in-view] .mini-tosi-touch-art {
+  inline-size: 48px;
+  background-image: url("/assets/mascot/point.webp?v=2");
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-mini-tosi-hidden]) [data-touch-card][data-mascot-in-view] .mini-tosi-touch-art {
+    animation: mini-tosi-columns 560ms steps(4, jump-none) 3 both,
+      mini-tosi-social-rows 1680ms steps(3, jump-none) both;
+  }
+  :root:not([data-mini-tosi-hidden]) .website[data-mascot-in-view] .mini-tosi-touch-art { animation-duration: 720ms, 2160ms; }
+}
 .mini-tosi-social-label {
   position: absolute;
   inset-block-start: 7px;
@@ -129,7 +154,7 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.mini-tosi-guide[hidden], .mini-tosi-dock[hidden], .mini-tosi-dock [hidden] { display: none !important; }
+.mini-tosi-guide[hidden], .mini-tosi-dock[hidden], .mini-tosi-dock [hidden], .mini-tosi-sprite[hidden] { display: none !important; }
 .mini-tosi-guide[data-reserved="true"][hidden] { display: grid !important; visibility: hidden; }
 .mini-tosi-home { inline-size: var(--mini-tosi-size); block-size: calc(var(--mini-tosi-size) * .875); display: block; }
 .mini-tosi-sprite { display: block; inline-size: var(--mini-tosi-size, 80px); aspect-ratio: 8 / 7; block-size: auto; image-rendering: pixelated; pointer-events: none; }
