@@ -1,5 +1,18 @@
 # Agenda de TosiLab
 
+## Publicación y recuperación (procedimiento pendiente de autorización)
+
+1. Fijar el SHA de la candidata, obtener un árbol limpio y registrar la versión activa anterior, la cuenta, el Worker `tosilab`, las rutas, `ASSETS` y el binding `CALENDAR` al mismo namespace SQLite de `BookingCalendar`. Conservar aparte el paquete anterior. No reutilizar un namespace productivo para ensayos.
+2. En un entorno autorizado y aislado, ensayar primero la recuperación del Durable Object mediante [PITR](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api). El proyecto no tiene una operación de respaldo o recuperación PITR implementada. Acordar y comprobar el método operativo autorizado antes de publicar; no habilitar un endpoint público para restaurar. No sustituir el respaldo productivo por la copia de una SQLite local.
+3. En la ventana aprobada, pausar escrituras, registrar en un lugar privado el bookmark y la hora UTC del mismo objeto antes de iniciar las migraciones y verificar que la versión anterior siga disponible. Conservar aparte cualquier respaldo autorizado, con acceso limitado. PITR no se puede ensayar en Wrangler local.
+4. En Cloudflare, verificar por nombre los secretos `TOSILAB_AGENDA_KEY` y `TOSILAB_RATE_LIMIT_HMAC_KEY`. Si faltan, el propietario debe cargarlos por un canal seguro, sin compartir valores ni incluirlos en Git; la clave HMAC debe ser independiente y aleatoria. No rotar por defecto. Tratar cualquier cambio de secretos como parte de una publicación autorizada.
+5. Con el SHA fijado, ejecutar `node --test agenda.test.cjs`, `node reorganizar.cjs` y verificar el paquete. Solo con autorización expresa para la ventana, desplegar con Wrangler 4.171.0 y el `wrangler.jsonc` verificado. No cambiar el tag de infraestructura `v1`: `catalog-v2`, `interval-v3` y `states-v4` son migraciones de aplicación, aplicadas al inicializar el objeto; ejecutar una consulta controlada y verificar el esquema, rutas, catálogo, disponibilidad y acceso al panel sin crear citas de prueba en producción. Guardar SHA, ID de versión y resultado.
+6. Si hay fallos, mantener las escrituras pausadas. Para fallas solo de código, usar la versión anterior si es elegible y compatible con el esquema resultante. [El rollback del Worker no revierte datos](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/). Si la recuperación exige PITR, conservar un punto previo a la restauración, evaluar qué cambios posteriores se perderían y obtener aprobación explícita; coordinar la versión anterior y el bookmark para evitar que el código nuevo vuelva a migrar la base restaurada. Verificar integridad, catálogo y disponibilidad antes de reabrir.
+
+### Lectura asistida pendiente (TOSI-008)
+
+Con Wrangler local y claves ficticias, abrir `/enlaces`, `/masajes` y `/agenda` en una sesión interactiva de Windows. Activar Narrador con `Win+Ctrl+Enter`, recorrer con Tab/Mayús+Tab y comprobar: apertura y estado anunciado de la turnera, etiquetas de servicio/fecha/hora y mensajes de disponibilidad; etiqueta de clave, nombres «Mostrar/Ocultar contraseña», cambios de estado y foco al acceder; encabezados y estados en el historial. Anotar navegador, versión, ruta, anuncio esperado/real y pasos de cualquier fallo. Desactivar Narrador con el mismo atajo. El árbol accesible automatizado no sustituye esta prueba.
+
 La agenda requiere Node.js 22.13 o posterior. Arranca el servidor desde esta carpeta en PowerShell:
 
 ```powershell

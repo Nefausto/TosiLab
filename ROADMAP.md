@@ -136,10 +136,12 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Reversión: volver a las rutas originales de imagen si hay pérdida o incompatibilidad.
 
 ### TOSI-008 (restante) — Cobertura de interfaz y fallos
+
+- Validación posterior sobre `ffe2f1b`: Firefox y WebKit aprobados en Wrangler local; Lighthouse Agenda válido e investigación del control `NO_FCP` registrados en AUDITORIA.md. Migración repetible y restauración de dos bases históricas ficticias verificadas en SQLite local. La tarea permanece parcial hasta completar el lector de pantalla real o acordar su aceptación; no confundir la restauración local con PITR de Cloudflare. El ensayo de recuperación aislado es requisito previo a publicar.
 - Prioridad: Media/alta.
 - Dependencias: TOSI-001 a TOSI-006 según flujo probado.
 - Esfuerzo: Medio.
-- Estado: Parcialmente verificado; no cerrar. Suite actual: 39/39. Wrangler 4.171.0 y Playwright verificaron pérdida/recuperación de catálogo, error 500/recuperación de disponibilidad, reserva duplicada (201/409), ocultación del turno retenido, login/teclado, modificación de duración y horario semanal desde el navegador, y límite admin (401×5, después 429), todo con datos ficticios y DO local aislado. Se repitieron 12 combinaciones de ruta/ancho (320, 390, 768, 1440): sin overflow, controles de formulario sin etiqueta ni errores JS; siete assets respondieron 200 con MIME esperado. Expiración, límites concurrentes y migraciones se cubren en SQLite en memoria con reloj controlado. Lighthouse desktop público: Enlaces 0.99, Masajes 0.95; accesibilidad 1.00. Agenda continúa `NO_FCP`; no hay lector de pantalla ni Firefox/WebKit disponible. No se declara cerrada hasta resolver/aceptar esos pendientes.
+- Estado: Parcialmente verificado; no cerrar. Suite actual: 39/39. Wrangler 4.171.0 y Playwright verificaron pérdida/recuperación de catálogo, error 500/recuperación de disponibilidad, reserva duplicada (201/409), ocultación del turno retenido, login/teclado, modificación de duración y horario semanal desde el navegador, y límite admin (401×5, después 429), todo con datos ficticios y DO local aislado. Se repitieron 12 combinaciones de ruta/ancho (320, 390, 768, 1440): sin overflow, controles de formulario sin etiqueta ni errores JS; siete assets respondieron 200 con MIME esperado. Expiración, límites concurrentes y migraciones se cubren en SQLite en memoria con reloj controlado. Lighthouse desktop público: Enlaces 0.99, Masajes 0.95; accesibilidad 1.00. Las verificaciones posteriores de Agenda, Firefox y WebKit están registradas arriba. No se declara cerrada mientras falte la prueba de lectura asistida sin aceptación expresa.
 - Pasos técnicos: agregar pruebas de CTA, estados de carga/error, offline, expiración, persistencia y reintentos; automatizar flujos del panel y turneras.
 - Criterios de aceptación: casos críticos repetibles en CI/local sin cuenta ni datos productivos.
 - Pruebas: suite API y navegador con mocks/DB efímera.
@@ -177,7 +179,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 ### TOSI-010 — Mini Tosi: mascota digital interactiva
 - Prioridad: Baja; iniciativa futura, posterior a las tareas prioritarias.
 - Módulos: Enlaces, agenda administrativa/pública y página de servicios.
-- Estado: Pendiente; se permite iniciar solo el diseño visual TOSI-010A en paralelo. No integrar la mascota.
+- Estado: Pendiente; TOSI-010A y TOSI-010B pueden avanzar visualmente en paralelo, fuera de la interfaz. Validar el diseño base antes de cerrar la biblioteca de sprites. No integrar la mascota.
 - Dependencias de inicio: TOSI-010A no depende de correcciones técnicas; requiere referencias aprobadas por Fausto para iniciar arte. TOSI-010B requiere aprobación de TOSI-010A. TOSI-010C, TOSI-010D y TOSI-010E siguen bloqueadas hasta completar TOSI-003, TOSI-006, TOSI-008, TOSI-001 y TOSI-002; también requieren TOSI-010B aprobado. TOSI-010F requiere las tres integraciones estables.
 - Esfuerzo: Alto, dividido en entregas incrementales.
 - Objetivo: crear una representación pixel art de 16 bits de Fausto, propietario de TOSI LAB, con ambo azul oscuro, anteojos y rasgos característicos definidos con referencias aprobadas por Fausto.
@@ -194,7 +196,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 #### TOSI-010B — Biblioteca de sprites y animaciones
 - Prioridad: Baja; esfuerzo: Alto.
-- Dependencias: TOSI-010A aprobado; recursos visuales proporcionados/aprobados por el propietario. No comenzar la integración web antes de resolver las dependencias técnicas de TOSI-010C/D/E.
+- Dependencias: se permite trabajo visual en paralelo con TOSI-010A. La entrega definitiva requiere diseño base y recursos aprobados por el propietario. No comenzar la integración web antes de resolver las dependencias técnicas de TOSI-010C/D/E.
 - Pasos: crear spritesheets transparentes y estados reutilizables para saludo, masaje, desplazamiento, asomarse, apoyar ambas manos y presionar visualmente; implementar animación con CSS/JS nativos.
 - Criterios: pixel art de 16 bits consistente; animaciones fluidas sin alterar layout; soporte de movimiento reducido y opción para desactivar; recursos cargados solo cuando se necesitan.
 - Pruebas: secuencias, límites de sprite, tamaños DPR, carga, memoria, teclado/táctil y `prefers-reduced-motion`.

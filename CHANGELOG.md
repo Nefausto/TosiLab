@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Validaciones pendientes de TOSI-008
+- Firefox y WebKit aprobaron la matriz local contra Wrangler 4.171.0 en 390 y 1440 px. Suite de regresión: 39/39. No se modificó código funcional.
+- Agenda obtuvo Lighthouse desktop válido (rendimiento 1.00, accesibilidad 1.00, FCP 0.2 s, LCP 0.6 s); el control con otra configuración reprodujo `NO_FCP`.
+- Migración repetida y restauración de copias SQLite verificadas con dos bases ficticias creadas por revisiones históricas. Se documentaron la prueba asistida pendiente y el procedimiento de publicación y recuperación, sin ejecutarlo en producción.
+
 ## 2026-12-07 — Estabilización local y recursos WebP
 - Imagen de catálogo `hero-masaje-terapeutico`: PNG 1,709,968 bytes; WebP de calidad alta 179,848 bytes (−89.5%). Logotipo usado en pie: PNG 475,749; WebP 192,768 (−59.5%). PNG originales preservados.
 - El favicon ahora usa monograma derivado transparente de 256×256: PNG 31,926 y WebP 13,716 bytes. Todos los recursos modernos y fallbacks PNG se incluyeron en el paquete local y respondieron 200 con tipo MIME esperado. Las referencias de portada ya existentes siguen con ahorros de 97.4% y 96.7%.
