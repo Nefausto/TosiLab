@@ -2,6 +2,21 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — TOSI-012: recuperación y resistencia operativa
+- `5501bee`: una respuesta perdida ya no deja al visitante sin código tras un reintento automático exitoso. La API devuelve la retención original con su vencimiento intacto. Sin migración nueva.
+- 49 pruebas Node aprobadas. En workerd local: 625 operaciones, 87 rechazos esperados, alarma real con datos temporales y restauración aislada. Firefox y Chrome aprobados para el flujo principal; WebKit quedó pendiente. Ver [resultados](docs/QA-RESULTS.md).
+
+## 2026-12-07 — Prueba integral reproducible de agenda (local)
+- TOSI-012: `qa-agenda.cjs` prepara una copia temporal con Wrangler 4.171.0, Playwright 1.58.2 y SQLite aislada. Verifica el flujo de reserva, catálogo, resumen, historial, turneras públicas e integridad de SQLite. Validado con el canal Chrome en Windows; 44 pruebas Node aprobadas. Sin producción ni envíos a WhatsApp.
+- La prueba integral se reejecutó con dos opciones ficticias publicadas mediante la API administrativa local. Ambas turneras y SQLite mostraron solo ese catálogo activo; el historial conservó el importe y la duración de la sesión de prueba.
+- Se verificó una restauración aislada: solicitudes, reservas y bloqueos creados por la API, historial representativo con fechas de prueba y copia de estado con Wrangler detenido. La restauración recuperó las filas, el resumen y el historial iniciales sin incorporar el turno nuevo de la ejecución.
+- Interceptación local en Chrome: se verificaron el destinatario de WhatsApp y el texto completo de una reserva y una consulta; el código se cotejó con la retención real del Worker de prueba. La consulta no modificó la agenda. No se enviaron comunicaciones.
+- Se verificó un conflicto reproducible entre dos turneras, con respuestas HTTP reales. La suite quedó en 45 pruebas e incluye 30 horarios sintéticos con semilla configurable, contrastados con disponibilidad, resumen, historial, catálogo e integridad SQLite. Validado con semillas `12012` y `314159`.
+
+## 2026-12-07 — Validación intensiva de TOSI-012 (local)
+- `node --test agenda.test.cjs`: 44/44. Dos casos nuevos cubren 200 solicitudes en cinco tandas, una sola retención por tanda, expiración exacta, integridad SQLite, acceso privado sin caché, límites semanales y totales por encima del límite de 200 filas del Historial.
+- Chromium: desconexión, HTTP 500, reintento, navegación rápida, respuesta compatible sin resumen y cierre de sesión. Wrangler 4.171.0 local: 24 solicitudes de retención, 12 transiciones concurrentes, persistencia tras reiniciar y liberación del bloqueo. Solo datos ficticios. No hubo cambios funcionales ni despliegue en esta etapa.
+
 ## 2026-12-07 — Publicación del resumen semanal
 - TOSI-012: Cloudflare al 100 % en `c939de8d-be13-43f0-a5ee-35f2d3ccd098`, desde `278c0f0` de GitHub. Versión anterior: `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1`.
 - 42 pruebas aprobadas y paquete comprobado con Wrangler 4.171.0. Se verificaron Enlaces, Masajes, Agenda, JavaScript actualizado y catálogo público. Sin migraciones nuevas, cambios de secretos ni turnos de prueba en producción.

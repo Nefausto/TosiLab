@@ -1,5 +1,7 @@
 # Auditoría técnica y de experiencia — TosiLab
 
+**TOSI-012, validación intensiva:** la evidencia nueva de resistencia, recuperación y compatibilidad se centraliza en [QA-RESULTS.md](docs/QA-RESULTS.md). Los pendientes y la decisión de publicación figuran en [KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). Las verificaciones antiguas de este documento conservan su alcance y su revisión original.
+
 **Alcance:** revisión estática del repositorio local y ejecución de pruebas existentes. No se modificó producción ni se accedió a datos de clientes. Hay archivos locales modificados/sin seguimiento; este informe describe el código inspeccionado y no afirma que todo esté desplegado.
 
 ## Certeza

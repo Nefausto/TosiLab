@@ -10,8 +10,15 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 - [CHANGELOG.md](CHANGELOG.md): registro de hechos y cambios comprobados.
 - [AGENDA.md](AGENDA.md): uso local y operación de la agenda.
 - [MINI-TOSI.md](MINI-TOSI.md): vista previa, animaciones y configuración de la mascota.
+- [Plan de QA](docs/QA-PLAN.md), [resultados](docs/QA-RESULTS.md) y [pendientes](docs/KNOWN-ISSUES.md): validación intensiva de TOSI-012.
 
 ## Bitácora
+
+- **Resistencia operativa (TOSI-012, local):** 49 pruebas Node; 625 operaciones locales con 100 perfiles y hasta 50 solicitudes concurrentes. Recuperación ante pérdida de respuesta corregida sin cambiar esquema. Lector de pantalla, WebKit y resistencia prolongada pendientes. Sin push ni despliegue.
+
+- **Entorno integral aislado (TOSI-012, local):** `qa-agenda.cjs` genera credenciales y catálogo ficticios, crea datos con la API real de Wrangler local y comprueba el recorrido en Chrome y SQLite. También restaura una copia inicial aparte y compara sus registros y conteos. Ver [procedimiento reproducible](AGENDA.md#entorno-aislado-para-la-prueba-integral-tosi-012). Sin despliegue.
+
+- **Validación intensiva del resumen semanal (TOSI-012, local):** 44 pruebas aprobadas. Se verificaron conteos históricos por encima de 200 registros, concurrencia, expiración, recuperación de conexión y persistencia tras reiniciar Wrangler local. Solo datos ficticios; no se modificó producción.
 
 - **Resumen semanal publicado (TOSI-012):** mini calendario con acceso al detalle de cada día, contadores y gráfico por estado. Los bloqueos se muestran por separado. Cloudflare al 100 % en `c939de8d-be13-43f0-a5ee-35f2d3ccd098`, desde `278c0f09fb39932845eda64b7b08d1b265a749d1` de `integration/consolidacion`, con Wrangler 4.171.0. Versión anterior: `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1`. Pasaron 42 pruebas, se verificó Chrome en local y se comprobaron las rutas y archivos publicados sin iniciar sesión en producción.
 

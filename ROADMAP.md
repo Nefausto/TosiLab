@@ -100,6 +100,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Prioridad media; esfuerzo corto; publicado en producción desde `278c0f0`. Flujo autenticado validado con datos ficticios en local; rutas y archivos comprobados en producción.
 - Dependencias: estados e historial TOSI-004 y consulta semanal de agenda. Suma por día desde la API administrativa, calendario con enlaces al detalle y gráfico de barras sin dependencias.
 - Aceptación: seguir la semana seleccionada; separar bloqueos de turnos; refrescar con las acciones de agenda; conservar la autorización y no modificar disponibilidad. 42 pruebas Node y verificación Chromium con base descartable.
+- Validación intensiva local: 44 pruebas Node. Se comprobaron 200 solicitudes concurrentes por tandas, expiración exacta, integridad SQLite y una semana con más de 200 registros, cruzando el año. En Chromium se comprobó recuperación ante desconexión y HTTP 500. En Wrangler 4.171.0 local se comprobó concurrencia y persistencia tras reinicio. No se midió carga de producción ni se amplió el alcance del despliegue.
+- Validación intensiva y resistencia operativa, vinculada a TOSI-008: 49 pruebas Node y un lote real de 625 operaciones locales; reintento tras pérdida de respuesta corregido en `5501bee`. La candidata no cumple todavía todos los criterios de publicación. Ver [plan](docs/QA-PLAN.md), [resultados](docs/QA-RESULTS.md) y [pendientes](docs/KNOWN-ISSUES.md).
 - Reversión: retirar el resumen y el campo aditivo `summary`; no se cambió el esquema ni el almacenamiento.
 
 ### TOSI-004 — Estados e historial de solicitudes

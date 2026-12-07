@@ -1,5 +1,56 @@
 # Agenda de TosiLab
 
+## Entorno aislado para la prueba integral (TOSI-012)
+
+Desde la raíz del worktree, con Node.js 22.13 o posterior:
+
+```powershell
+node --test agenda.test.cjs
+node qa-migrations.cjs
+npx --yes playwright@1.58.2 install chromium
+npm exec --yes --package=wrangler@4.171.0 --package=playwright@1.58.2 -- node qa-agenda.cjs
+```
+
+Para usar Google Chrome ya instalado, establecer `$env:TOSILAB_QA_CHANNEL = 'chrome'` antes de ejecutar el último comando. Esa variante fue la comprobada en Windows. No hay instalaciones globales.
+
+El ejecutor crea una carpeta temporal nueva, empaqueta los recursos, genera claves ficticias y usa Wrangler en `127.0.0.1` en un puerto dinámico. No copia `.dev.vars` ni bases existentes y no activa bindings remotos. El navegador bloquea tráfico externo y simula la salida a WhatsApp. Al finalizar se detiene el Worker, se abre la SQLite temporal en solo lectura y se ejecuta `PRAGMA integrity_check`. El comando falla con código no cero si una comprobación falla y conserva la carpeta temporal y el registro del runtime para diagnóstico.
+
+El catálogo de cada ejecución publica solo una sesión reservable y una consulta, ambas ficticias. Se crean por la API administrativa en la base temporal, donde las opciones precargadas quedan inactivas. Las dos turneras y la consulta directa a SQLite verifican ese catálogo.
+
+El estado inicial contiene una solicitud pendiente, una reserva confirmada, un bloqueo y tres registros históricos: completado, cancelado y ausente. Todos se crean con peticiones reales al Worker local. Como la turnera no permite reservar en el pasado, el ejecutor ajusta las fechas de los tres registros terminales directamente en la SQLite aislada, con Wrangler detenido.
+
+El ejecutor consolida el WAL de SQLite y guarda la copia inicial en `initial-state`. La prueba cambia solo `state`. Luego copia `initial-state` a `restored-state`, arranca Wrangler con esa copia y compara el catálogo, el resumen y el historial mediante HTTP, además de verificar las filas de SQLite y su integridad. Se conservan las tres carpetas en los artefactos temporales sin sobrescribir ninguna. Para repetir con retenciones vigentes, ejecutar la prueba de nuevo: las retenciones de una copia antigua pueden haber vencido. Esto verifica restauración local, no el mecanismo PITR productivo de Cloudflare.
+
+Caso inicial: solicitar una sesión de prueba desde Masajes, confirmarla y completarla desde el panel. Se contrastan los mensajes visibles, los estados del resumen, el precio y la duración históricos, la conservación del catálogo, la liberación del horario en Masajes y Enlaces y la fila final de SQLite. No es una matriz completa ni una medición de rendimiento.
+
+La salida a WhatsApp se intercepta antes de acceder a la red y recibe un HTTP 204 local. Se comprueban el destinatario exacto, el texto decodificado y el código del turno guardado. También se comprueba el mensaje de consulta desde Enlaces: no lleva código ni crea una retención.
+
+Para el escenario de competencia entre Masajes y Enlaces, se difiere la entrega de la segunda solicitud hasta que el Worker acepte la primera. Ambas respuestas son reales: se verifica un 201, un 409, el aviso visible, la actualización de horarios y una sola retención.
+
+La suite de Node usa por defecto la semilla `12012` para distribuir seis estados en 30 horarios sintéticos. La semilla aparece en el nombre de la prueba. Para repetir una combinación con otra semilla:
+
+```powershell
+$env:TOSILAB_QA_SEED = '314159'
+node --test --test-name-pattern='seeded weekly fixture' agenda.test.cjs
+Remove-Item Env:TOSILAB_QA_SEED
+```
+
+La semilla controla los escenarios, no las claves, los tokens ni los identificadores.
+
+### Matriz de navegador y resistencia
+
+```powershell
+npx --yes playwright@1.58.2 install chromium firefox webkit
+$env:TOSILAB_QA_BROWSER = 'firefox'  # chromium, firefox o webkit
+$env:TOSILAB_QA_DESKTOP = '1'       # 0: tamaño móvil; 1: escritorio
+$env:TOSILAB_QA_TIMEZONE = 'Europe/Madrid'
+npm exec --yes --package=wrangler@4.171.0 --package=playwright@1.58.2 -- node qa-agenda.cjs
+```
+
+No mantener `TOSILAB_QA_CHANNEL=chrome` cuando se selecciona otro motor. Para la alarma real del Durable Object, usar `TOSILAB_QA_ALARM=1`; vence una copia con plazo de prueba acortado sin alterar los 30 minutos de la aplicación.
+
+Para resistencia, agregar `TOSILAB_QA_LOAD_SECONDS` al mismo comando: `0` ejecuta un lote corto; `600`–`900` una prueba rápida, `3600`–`7200` una intensiva y `28800`–`86400` una prolongada. `TOSILAB_QA_CONCURRENCY` acepta de 2 a 50. El lote usa otra copia persistente local, conserva los límites de seguridad y escribe `resistance.json` con latencias, rechazos esperados, errores y tamaño de almacenamiento. Para detenerlo sin interrumpir una operación, crear un archivo vacío `STOP` en el directorio de artefactos impreso al iniciar; no detener el proceso a la fuerza. Las pruebas prolongadas no se ejecutaron en esta etapa.
+
 ## Publicación y recuperación
 
 El 2026-12-07 se publicó el commit `b1f5be9` en la versión de Cloudflare `b0053e8f-976a-4a73-8c68-e1b555471220`. Se obtuvo y verificó por integridad una copia privada del SQLite productivo previa al cambio; no tenía turnos ni retenciones. Se verificaron en el calendario las marcas `catalog-v2`, `interval-v3` y `states-v4` sin modificar datos desde la consulta. No se realizó una restauración productiva.

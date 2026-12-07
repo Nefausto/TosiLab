@@ -1,0 +1,464 @@
+const assert = require("node:assert/strict");
+const { spawn, spawnSync } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
+const fs = require("node:fs");
+const { createServer } = require("node:net");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
+const { setTimeout: wait } = require("node:timers/promises");
+
+const fixtureCatalog = [
+  { name: "Sesion ficticia QA", service_type: "massage", price_mode: "fixed", price: 12345, duration_minutes: 35, booking_mode: "appointment" },
+  { name: "Consulta ficticia QA", service_type: "consultation", price_mode: "quote", price: null, duration_minutes: null, booking_mode: "inquiry" }
+];
+const expectedWhatsApp = "https://wa.me/5492216324432";
+
+function assertWhatsApp(request, lines) {
+  assert.equal(request.method, "GET");
+  const url = new URL(request.url);
+  assert.equal(url.origin + url.pathname, expectedWhatsApp);
+  assert.equal(url.username + url.password + url.hash, "");
+  assert.deepEqual([...url.searchParams], [["text", lines.join("\n")]]);
+}
+
+function withCalendar(state, readOnly, task) {
+  for (const file of fs.readdirSync(state, { recursive: true }).filter(file => file.endsWith(".sqlite"))) {
+    const db = new DatabaseSync(path.join(state, file), { readOnly });
+    try {
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'appointment_history'").get()) return task(db);
+    } finally { db.close(); }
+  }
+  throw new Error("isolated Durable Object SQLite not found");
+}
+
+function calendarState(state) {
+  return withCalendar(state, true, db => {
+    assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    db.exec("BEGIN");
+    try {
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions"]
+        .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
+    } finally { db.exec("ROLLBACK"); }
+  });
+}
+
+function shiftDay(day, offset) {
+  return new Date(Date.parse(day + "T00:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
+}
+
+function tool(name, version) {
+  for (const bin of (process.env.PATH || "").split(path.delimiter)) {
+    if (path.basename(bin) !== ".bin") continue;
+    const dir = path.resolve(bin, "..", name);
+    const manifest = path.join(dir, "package.json");
+    if (fs.existsSync(manifest) && require(manifest).version === version) return dir;
+  }
+  throw new Error(`Run via npm exec with ${name}@${version} on PATH (see AGENDA.md).`);
+}
+
+async function freePort() {
+  const socket = createServer();
+  await new Promise((resolve, reject) => {
+    socket.once("error", reject);
+    socket.listen(0, "127.0.0.1", resolve);
+  });
+  const port = socket.address().port;
+  await new Promise(resolve => socket.close(resolve));
+  return port;
+}
+
+function run() {
+  const cli = path.join(tool("wrangler", "4.171.0"), "bin", "wrangler.js");
+  const engine = process.env.TOSILAB_QA_BROWSER || "chromium";
+  assert.ok(["chromium", "firefox", "webkit"].includes(engine), "unsupported QA browser");
+  const playwright = require(tool("playwright", "1.58.2"));
+  return verify(cli, playwright[engine]);
+}
+
+async function verify(cli, browserType) {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "tosilab-qa-"));
+  const state = path.join(dir, "state");
+  const snapshot = path.join(dir, "initial-state");
+  const restored = path.join(dir, "restored-state");
+  const log = path.join(dir, "wrangler.log");
+  const key = randomBytes(24).toString("hex");
+  const hmac = randomBytes(32).toString("hex");
+  console.log("QA artifacts:", dir);
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+    fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+  }
+  const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
+  assert.equal(config.durable_objects.bindings[0].remote, undefined);
+  for (const file of ["agenda.html", "agenda-admin.js", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+    fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
+  }
+  const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
+  assert.equal(build.status, 0, "asset packaging");
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const ip = "192.0.2.10";
+  const env = { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" };
+  for (const name of Object.keys(env)) {
+    if (/^(CLOUDFLARE_|CF_API_|TOSILAB_)/i.test(name)) delete env[name];
+  }
+  let server;
+  const running = () => server && server.exitCode === null && server.signalCode === null;
+  async function start(storage) {
+    assert.ok(!running(), "previous local Worker stopped");
+    server = spawn(process.execPath, [cli, "dev", "--local", "--ip", "127.0.0.1", "--port", String(port),
+      "--persist-to", storage, "--var", "TOSILAB_AGENDA_KEY:" + key, "--var", "TOSILAB_RATE_LIMIT_HMAC_KEY:" + hmac],
+    { cwd: dir, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    for (const stream of [server.stdout, server.stderr]) {
+      stream.setEncoding("utf8");
+      stream.on("data", chunk => fs.appendFileSync(log, chunk.replaceAll(key, "[fixture]").replaceAll(hmac, "[fixture]")));
+    }
+    for (let i = 0; i < 90 && running(); i++) {
+      if (await fetch(base + "/agenda", { signal: AbortSignal.timeout(750) }).then(res => res.ok).catch(() => false)) return;
+      await wait(250);
+    }
+    throw new Error("local Wrangler startup; see wrangler.log in QA artifacts");
+  }
+  async function stop() {
+    if (!running() || !server.pid) return;
+    if (process.platform === "win32") spawnSync("taskkill.exe", ["/PID", String(server.pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-server.pid, "SIGTERM");
+    for (let i = 0; i < 40 && running(); i++) await wait(100);
+    assert.ok(!running(), "Wrangler must be stopped before inspecting SQLite");
+  }
+  async function api(route, { admin, payload, status = 200, origin = ip } = {}) {
+    const response = await fetch(base + "/api/agenda/" + route, {
+      method: payload ? "POST" : "GET",
+      headers: { "CF-Connecting-IP": origin, ...(admin ? { Authorization: "Bearer " + key } : {}),
+        ...(payload ? { "Content-Type": "application/json" } : {}) },
+      body: payload && JSON.stringify(payload),
+      signal: AbortSignal.timeout(6000)
+    });
+    assert.equal(response.status, status, route);
+    return response.json();
+  }
+  let browser, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past;
+  try {
+    await start(state);
+    const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() + 7 - ((date.getUTCDay() + 6) % 7));
+    day = date.toISOString().slice(0, 10);
+    const week = "admin?week=" + day;
+    assert.equal("days" in await api(week, { status: 401 }), false);
+    const original = await api("admin/catalog", { admin: true });
+    for (const entry of original.services.filter(item => item.active && !item.archived)) {
+      await api("admin/catalog", { admin: true, payload: { action: "setActive", id: entry.id, active: false } });
+    }
+    const fixtureIds = [];
+    for (const [sort_order, fixture] of fixtureCatalog.entries()) {
+      const fields = { ...fixture, sort_order, category: "QA", description_short: "", description_long: "",
+        image_ref: null, archived: false };
+      const draft = await api("admin/catalog", { admin: true, payload: {
+        action: "create", ...fields, active: false, show_in_booking: false, show_on_services: false
+      } });
+      const item = draft.services.find(entry => entry.name === fixture.name);
+      assert.ok(item?.id, "test catalog draft created");
+      fixtureIds.push(item.id);
+      await api("admin/catalog", { admin: true, payload: {
+        action: "update", id: item.id, ...fields, active: true, show_in_booking: true, show_on_services: true
+      } });
+    }
+    [service] = fixtureIds;
+    const availability = "availability?day=" + day + "&service=" + service;
+    const counts = async () => (await api(week, { admin: true })).days[0].summary;
+    initialCatalog = (await api("catalog")).services;
+    assert.deepEqual(initialCatalog.map(item => item.id), fixtureIds);
+    const hold = async (date, time, host) => (await api("hold", { origin: `192.0.2.${host}`, status: 201,
+      payload: { day: date, time, service } })).id;
+    const change = (date, id, action) => api("admin", { admin: true, payload: { day: date, id, action } });
+    const live = shiftDay(day, 1);
+    await hold(live, "09:00", 21);
+    await change(live, await hold(live, "10:00", 22), "confirm");
+    await api("admin", { admin: true, status: 201, payload: { action: "block", day: live, start_time: "11:00", end_time: "12:00" } });
+    const archived = shiftDay(day, 2);
+    for (const [index, action] of ["complete", "cancel", "no_show"].entries()) {
+      const previous = await hold(archived, `${10 + index}:00`, 30 + index);
+      await change(archived, previous, "confirm");
+      await change(archived, previous, action);
+    }
+    await stop();
+    past = shiftDay(archived, -14);
+    withCalendar(state, false, db => {
+      // The API rejects past-day holds. Age only the terminal rows created above in the isolated database.
+      const offset = 14 * 86400000;
+      const changed = db.prepare(`UPDATE appointment_history SET day = ?, created_at = created_at - ?, updated_at = updated_at - ?,
+        start_at_ms = start_at_ms - ?, end_at_ms = end_at_ms - ? WHERE day = ? AND service_id = ?`)
+        .run(past, offset, offset, offset, offset, archived, service);
+      assert.equal(changed.changes, 3);
+      assert.equal(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get().busy, 0);
+    });
+    baseline = calendarState(state);
+    assert.deepEqual(baseline.appointments.map(row => row.status).sort(), ["blocked", "confirmed", "pending"]);
+    assert.deepEqual(baseline.appointment_history.map(row => row.status).sort(), ["cancelled", "completed", "no_show"]);
+    fs.cpSync(state, snapshot, { recursive: true, errorOnExist: true, force: false });
+    await start(state);
+    baselineWeek = (await api(week, { admin: true })).days.map(item => item.summary);
+    baselineHistory = (await api(`admin/history?from=${past}&to=${past}`, { admin: true })).rows;
+    assert.equal(baselineHistory.length, 3);
+    assert.ok((await api(availability)).available.includes("09:00"));
+    browser = await browserType.launch({ channel: process.env.TOSILAB_QA_CHANNEL || undefined });
+    console.log("QA browser:", browserType.name(), browser.version());
+    const desktop = process.env.TOSILAB_QA_DESKTOP === "1";
+    const context = await browser.newContext({ viewport: desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 },
+      hasTouch: !desktop, timezoneId: process.env.TOSILAB_QA_TIMEZONE || "America/Argentina/Buenos_Aires",
+      extraHTTPHeaders: { "CF-Connecting-IP": ip }, reducedMotion: "reduce", serviceWorkers: "block" });
+    const handoffs = [];
+    await context.route("**/*", route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === base) {
+        if (process.env.TOSILAB_QA_NO_MASCOT === "1" && /^(\/mascot\.(?:js|css)$|\/assets\/mascot\/)/.test(url.pathname)) {
+          return route.fulfill({ status: 404 });
+        }
+        return route.continue();
+      }
+      if (request.isNavigationRequest()) {
+        handoffs.push({ url: request.url(), method: request.method() });
+        return route.fulfill({ status: 204 });
+      }
+      return route.abort();
+    });
+    async function handoff(index) {
+      for (let i = 0; i < 60 && !handoffs[index]; i++) await wait(100);
+      assert.ok(handoffs[index], "expected outgoing navigation intercepted locally");
+      return handoffs[index];
+    }
+    const admin = await context.newPage();
+    const errors = [];
+    admin.on("pageerror", error => errors.push(error.message));
+    await admin.goto(base + "/agenda#horarios");
+    await admin.locator("#agenda-key").fill(key);
+    await admin.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await admin.locator("[data-week-overview]").waitFor();
+    async function openTurnera(route) {
+      const page = await context.newPage();
+      page.on("pageerror", error => errors.push(error.message));
+      await page.goto(base + route);
+      if (route === "/enlaces") await page.locator("[data-booking-disclosure] summary").click();
+      const form = page.locator("[data-booking-form]");
+      await form.locator(`select[name=service] option[value="${service}"]`).waitFor({ state: "attached" });
+      assert.deepEqual(await form.locator("select[name=service] option").evaluateAll(options =>
+        options.map(option => option.value).filter(Boolean)), fixtureIds);
+      await form.locator("[name=service]").selectOption(service);
+      await form.locator("[name=date]").fill(day);
+      return { page, form };
+    }
+    const customer = await openTurnera("/masajes#turnos");
+    const contender = await openTurnera("/enlaces");
+    await customer.form.locator("[name=time]").selectOption("09:00");
+    await contender.form.locator("[name=time]").selectOption("09:00");
+    await customer.form.locator("[name=name]").fill("Persona ficticia QA");
+    await customer.form.locator("[name=notes]").fill("Dato de prueba: se\u00f1al & espacio + 10%");
+    const holdUrl = base + "/api/agenda/hold";
+    let lostResponse;
+    let submittedAttempt;
+    await customer.page.route(holdUrl, async route => {
+      const attempt = route.request().postDataJSON().attempt_id;
+      if (submittedAttempt) {
+        assert.equal(attempt, submittedAttempt);
+        return route.continue();
+      }
+      submittedAttempt = attempt;
+      assert.match(attempt, /^[a-f0-9]{32}$/);
+      lostResponse = await route.fetch({ maxRetries: 0 });
+      await route.abort();
+    });
+    let allowSecond, reportSecond;
+    const firstCommitted = new Promise(resolve => { allowSecond = resolve; });
+    const secondIntercepted = new Promise(resolve => { reportSecond = resolve; });
+    await contender.page.route(holdUrl, async route => {
+      // Delay delivery without mocking the response, so the order is reproducible.
+      reportSecond();
+      await firstCommitted;
+      await route.continue();
+    });
+    let conflictResponse;
+    try {
+      assert.equal(await contender.form.evaluate(form => form.checkValidity()), true, "contender form validity");
+      await contender.form.locator('button[type="submit"]').press("Enter");
+      const waited = new AbortController();
+      try {
+        await Promise.race([secondIntercepted, wait(7000, null, { signal: waited.signal }).then(async () => {
+          const note = await contender.form.locator("[data-booking-note]").innerText();
+          throw new Error(`The second browser request did not reach the local route: ${note}; page errors: ${errors.join("; ")}`);
+        })]);
+      } finally { waited.abort(); }
+      conflictResponse = contender.page.waitForResponse(holdUrl);
+      const holdResponse = customer.page.waitForResponse(holdUrl);
+      await customer.form.locator('button[type="submit"]').click();
+      assert.equal((await holdResponse).status(), 200);
+      assert.equal(lostResponse.status(), 201);
+    } finally { allowSecond(); }
+    assert.equal((await conflictResponse).status(), 409);
+    await contender.form.getByText("Ese horario ya no est\u00e1 libre. Eleg\u00ed otro.", { exact: true }).waitFor();
+    assert.equal(await contender.form.locator('select[name=time] option[value="09:00"]').count(), 0);
+    await contender.page.close();
+    await customer.form.getByText(/Horario guardado por 30 minutos/).waitFor();
+    const bookingMessage = await handoff(0);
+    await customer.page.close();
+    const pending = (await api(week, { admin: true })).days[0];
+    assert.equal(pending.summary.pending, 1);
+    assert.equal(pending.rows.length, 1);
+    assert.equal(pending.rows[0].status, "pending");
+    assert.equal(pending.rows[0].service_id, service);
+    assert.equal(handoffs.length, 1);
+    assert.equal((await api(`admin/history?from=${day}&to=${day}&status=cancelled`, { admin: true })).rows.length, 0);
+    id = pending.rows[0].id;
+    assert.equal((await lostResponse.json()).id, id);
+    assertWhatsApp(bookingMessage, [
+      "Hola, soy Persona ficticia QA.",
+      "Quisiera consultar disponibilidad para: " + fixtureCatalog[0].name + ".",
+      "Plan: Turno individual",
+      "D\u00eda preferido: " + day.split("-").reverse().join("/"),
+      "Horario preferido: 09:00",
+      "Observaciones: Dato de prueba: se\u00f1al & espacio + 10%",
+      "C\u00f3digo de turno: " + id
+    ]);
+    assert.ok(!(await api(availability)).available.includes("09:00"));
+    await admin.getByRole("button", { name: "Semana siguiente" }).click();
+    const bookingDay = admin.locator(".day").filter({ has: admin.locator(`[data-day-heading="${day}"]`) });
+    await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).waitFor();
+    assert.equal(await admin.locator('.metric-key[data-summary="pending"] + dd').innerText(), "2");
+    await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).click();
+    const complete = bookingDay.getByRole("button", { name: "Marcar completado", exact: true });
+    await complete.waitFor();
+    assert.equal((await counts()).confirmed, 1);
+    assert.ok(!(await api(availability)).available.includes("09:00"));
+    await complete.click();
+    await admin.waitForFunction(() => document.querySelector('.metric-key[data-summary="completed"] + dd')?.textContent === "1");
+    assert.deepEqual(await counts(), { confirmed: 0, pending: 0, completed: 1, blocked: 0 });
+    assert.ok((await api(availability)).available.includes("09:00"));
+    await admin.getByRole("link", { name: "Historial de turnos", exact: true }).click();
+    const results = admin.locator("[data-history-results]");
+    await results.getByText("Ausente", { exact: true }).waitFor();
+    assert.deepEqual((await results.locator(".history-state").evaluateAll(items => items.map(item => item.dataset.state))).sort(),
+      ["blocked", "cancelled", "completed", "completed", "confirmed", "no_show", "pending"]);
+    const historyForm = admin.locator("[data-history-filters]");
+    await historyForm.locator("[name=from]").fill(day);
+    await historyForm.locator("[name=to]").fill(day);
+    await historyForm.getByRole("button", { name: "Filtrar" }).click();
+    await admin.waitForFunction(() => document.querySelectorAll("[data-history-results] tbody tr").length === 1);
+    await results.getByText("Completado", { exact: true }).waitFor();
+    const history = await api(`admin/history?from=${day}&to=${day}&status=completed`, { admin: true });
+    assert.equal(history.rows.length, 1);
+    assert.equal(history.rows[0].id, id);
+    const pricing = initialCatalog.find(item => item.id === service);
+    assert.equal(history.rows[0].service_price_snapshot, pricing.price);
+    assert.deepEqual((await api("catalog")).services, initialCatalog);
+
+    for (const route of ["/masajes#turnos", "/enlaces"]) {
+      const { page, form } = await openTurnera(route);
+      await form.locator('select[name=time] option[value="09:00"]').waitFor({ state: "attached" });
+      await page.close();
+    }
+    const inquiry = await openTurnera("/enlaces");
+    const beforeInquiry = await api(week, { admin: true });
+    await inquiry.form.locator("[name=service]").selectOption(fixtureIds[1]);
+    assert.ok(await inquiry.form.locator("[name=time]").isDisabled());
+    await inquiry.form.locator('button[type="submit"]').click();
+    assertWhatsApp(await handoff(1), [
+      "\u00a1Hola!",
+      "Quisiera coordinar un turno. \u00bfMe pueden orientar sobre qu\u00e9 masaje elegir?"
+    ]);
+    await inquiry.page.close();
+    assert.equal(handoffs.length, 2);
+    const afterInquiry = await api(week, { admin: true });
+    assert.deepEqual(afterInquiry.days.map(item => [item.summary, item.rows]), beforeInquiry.days.map(item => [item.summary, item.rows]));
+    assert.deepEqual((await api("catalog")).services, initialCatalog);
+    assert.deepEqual(errors, []);
+  } finally {
+    try { await browser?.close(); } finally { await stop(); }
+  }
+  const after = calendarState(state);
+  assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id) }, baseline);
+  const matching = after.appointment_history.filter(row => row.id === id);
+  assert.equal(matching.length, 1);
+  const completed = matching[0];
+  assert.deepEqual([completed.day, completed.status, completed.service_id, completed.service_price_snapshot, completed.service_duration_snapshot],
+    [day, "completed", service, fixtureCatalog[0].price, fixtureCatalog[0].duration_minutes]);
+  assert.deepEqual(after.booking_catalog.filter(row => row.active && !row.archived).sort((a, b) => a.sort_order - b.sort_order)
+    .map(row => Object.fromEntries(Object.keys(fixtureCatalog[0]).map(key => [key, row[key]]))), fixtureCatalog);
+  fs.cpSync(snapshot, restored, { recursive: true, errorOnExist: true, force: false });
+  assert.deepEqual(calendarState(restored), baseline);
+  try {
+    await start(restored);
+    assert.deepEqual((await api("admin?week=" + day, { admin: true })).days.map(item => item.summary), baselineWeek);
+    assert.deepEqual((await api(`admin/history?from=${past}&to=${past}`, { admin: true })).rows, baselineHistory);
+    assert.deepEqual((await api("catalog")).services, initialCatalog);
+  } finally { await stop(); }
+  assert.deepEqual(calendarState(restored), baseline);
+  console.log("PASS: browser, intercepted WhatsApp destination and text, calendar writes, SQLite integrity and isolated restore.");
+
+  if (process.env.TOSILAB_QA_ALARM === "1") {
+    const alarmState = path.join(dir, "alarm-state");
+    fs.cpSync(snapshot, alarmState, { recursive: true, force: false, errorOnExist: true });
+    const pendingId = baseline.appointments.find(row => row.status === "pending").id;
+    const expires = Date.now() + 35000;
+    withCalendar(alarmState, false, db => {
+      assert.equal(db.prepare("UPDATE appointments SET expires = ? WHERE id = ?").run(expires, pendingId).changes, 1);
+    });
+    try {
+      await start(alarmState);
+      await api("admin?week=" + day, { admin: true });
+      assert.ok(Date.now() < expires, "alarm was scheduled before the shortened fixture expiry");
+      assert.ok(calendarState(alarmState).appointments.some(row => row.id === pendingId));
+      while (!calendarState(alarmState).appointment_history.some(row => row.id === pendingId)) {
+        assert.ok(Date.now() < expires + 12000, "the real runtime alarm did not archive the hold");
+        await wait(1000);
+      }
+      const expired = calendarState(alarmState);
+      assert.ok(!expired.appointments.some(row => row.id === pendingId));
+      assert.equal(expired.appointment_history.find(row => row.id === pendingId).status, "expired");
+      console.log("PASS: real Durable Object alarm archived a locally shortened fixture, without an HTTP cleanup request.");
+    } finally { await stop(); }
+  }
+
+  if (process.env.TOSILAB_QA_LOAD_SECONDS !== undefined) {
+    const seconds = Number(process.env.TOSILAB_QA_LOAD_SECONDS);
+    const concurrency = Number(process.env.TOSILAB_QA_CONCURRENCY ?? "50");
+    assert.ok(Number.isInteger(seconds) && seconds >= 0 && seconds <= 86400);
+    assert.ok(Number.isInteger(concurrency) && concurrency >= 2 && concurrency <= 50);
+    const loadState = path.join(dir, "load-state");
+    fs.cpSync(snapshot, loadState, { recursive: true, force: false, errorOnExist: true });
+    try {
+      await start(loadState);
+      await require("./qa-resistance.cjs").runResistance({
+        base, key, day: shiftDay(day, 3), service, dir, seconds, concurrency,
+        inspect() {
+          const current = calendarState(loadState);
+          const { appointments, appointment_history, booking_catalog } = current;
+          const all = [...appointments, ...appointment_history];
+          assert.equal(new Set(all.map(row => row.id)).size, all.length, "no duplicate IDs across state and history");
+          for (const [rows, statuses] of [[appointments, ["pending", "confirmed", "blocked"]],
+            [appointment_history, ["completed", "cancelled", "no_show", "expired"]]]) {
+            for (const row of rows) {
+              assert.ok(statuses.includes(row.status));
+              assert.ok(row.start_at_ms < row.end_at_ms, "valid interval");
+              assert.ok(row.record_type === "block" || booking_catalog.some(item => item.id === row.service_id), "valid catalog reference");
+              if (row.status === "pending") assert.ok(row.expires > Date.now(), "no expired hold remains active");
+            }
+          }
+          const active = [...appointments].sort((a, b) => a.start_at_ms - b.start_at_ms);
+          for (let i = 1; i < active.length; i++) {
+            assert.ok(active[i - 1].end_at_ms + active[i - 1].prep_minutes_snapshot * 60000 <= active[i].start_at_ms, "no overlapping active intervals");
+          }
+          assert.deepEqual(booking_catalog, baseline.booking_catalog);
+          assert.deepEqual(appointment_history.filter(row => baseline.appointment_history.some(item => item.id === row.id)), baseline.appointment_history);
+          current.bytes = fs.readdirSync(loadState, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
+            .reduce((total, file) => total + fs.statSync(path.join(loadState, file)).size, 0);
+          return current;
+        }
+      });
+    } finally { await stop(); }
+  }
+}
+
+Promise.resolve().then(run).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
