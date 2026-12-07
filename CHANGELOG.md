@@ -2,6 +2,15 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — Implementación local TOSI-005
+- API de disponibilidad y retención ahora valida intervalos usando solo la duración activa del catálogo; nuevas retenciones guardan instantes UTC y snapshots de catálogo/preparación. Retenciones sin duración y consultas no crean ocupación.
+- Se agregó migración aditiva y repetible `interval-v3`, con horario semanal, intervalo público (15 min inicial), preparación (0 inicial), excepciones por fecha y columnas de intervalo. Registros históricos sin instantes mantienen una ocupación fija de 60 min y sus snapshots originales.
+- Panel: edición de duración en catálogo, horarios semanales, intervalos/preparación, cierres y bloqueos personalizados; agenda presenta horario inicio-fin, servicio, duración y precio snapshot. Turneras de Enlaces y Masajes comparten el mismo formulario/API.
+- Sin servicios ni precios comerciales nuevos; sin referencias a presoterapia en la búsqueda ya registrada. No se cambió autenticación, TOSI-003/006, contraseña productiva ni registros reales.
+- `node --test agenda.test.cjs`: 25 pruebas aprobadas, 0 fallidas, con SQLite en memoria. `node --check agenda.js`, `node --check agenda-admin.js`, `node --check script.js` y `node --check cloudflare-worker.mjs`: sin errores. `git -c core.whitespace=cr-at-eol diff --check`: sin errores de whitespace; Git avisó que normalizará LF a CRLF en archivos de texto bajo `core.autocrlf`.
+- Smoke HTTP intentado con claves ficticias, puerto 5314 y `TOSILAB_AGENDA_DB=:memory:`; `/masajes`, `/enlaces`, `/agenda` y `/api/agenda/catalog` agotaron su espera sin respuesta. El proceso fue detenido y no quedaron archivos/servidores. No se afirma validación visual ni del runtime Durable Object Cloudflare; la tarea permanece abierta en ROADMAP.
+- Sin migración productiva, push, merge o despliegue.
+
 ## 2026-12-06 — Implementación local TOSI-002
 - Se agregó un catálogo administrable con campos de tipo/categoría, precios fijos/desde/a consultar/gratis, duración informativa, descripciones, recursos gráficos permitidos, orden, estado, archivo y visibilidad.
 - La migración aditiva preserva IDs, precios existentes, servicios personalizados, bloqueos y reservas antiguas. Las nuevas reservas registran snapshots del servicio, sin almacenar datos de cliente en ese snapshot.

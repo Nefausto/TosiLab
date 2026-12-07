@@ -7,7 +7,7 @@ const { createOriginKey, withTrustedOrigin, trustedOriginHeader } = require("./o
 
 const key = "Bearer agenda-test";
 const hmacSecret = "test-only-hmac-secret";
-const date = new Date(Date.now() + 86400000);
+const date = new Date(Date.now() + 10 * 86400000);
 while (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() + 1);
 const day = date.toISOString().slice(0, 10);
 
@@ -17,6 +17,7 @@ function client(db = new DatabaseSync(":memory:"), options = {}) {
     ...options
   });
   return async (path, body, auth, source = "203.0.113.10") => {
+    if (path.startsWith("availability?") && !path.includes("service=")) path += "&service=cuerpo-completo";
     const url = new URL("/api/agenda/" + path, "http://localhost");
     let status;
     let result;
@@ -43,7 +44,7 @@ test("private week view, block and unblock, and stale holds", async () => {
   const call = client();
   assert.equal((await call("admin?week=" + day)).status, 401);
   const week = await call("admin?week=" + day, null, true);
-  assert.equal(week.days.length, 6);
+  assert.equal(week.days.length, 7);
   assert.equal(week.days[0].day, day);
   assert.equal(week.days[0].hours[0], "09:00");
   const [time] = week.days[0].available;
@@ -51,10 +52,10 @@ test("private week view, block and unblock, and stale holds", async () => {
   const block = await call("admin", { day, time, action: "block" }, true);
   assert.equal(block.status, 201);
   assert.equal((await call("availability?day=" + day)).available.includes(time), false);
-  assert.equal((await call("hold", { day, time, service: "Orientación" })).status, 409);
+  assert.equal((await call("hold", { day, time, service: "cuerpo-completo" })).status, 409);
   assert.equal((await call("admin", { day, id: block.id, action: "unblock" }, true)).status, 200);
   assert.equal((await call("availability?day=" + day)).available.includes(time), true);
-  const hold = await call("hold", { day, time, service: "Orientación" });
+  const hold = await call("hold", { day, time, service: "cuerpo-completo" });
   assert.equal(hold.status, 201);
   assert.equal((await call("admin", { day, id: hold.id, action: "unblock" }, true)).status, 409);
   assert.equal((await call("admin", { day, id: hold.id, action: "confirm" }, true)).status, 200);
@@ -83,8 +84,8 @@ test("catalog starts with existing options and persists added and hidden service
   assert.equal(services.some(option => option.id === id), false);
   assert.equal(services.some(option => option.id === added.id), true);
   const [time] = (await reopened("availability?day=" + day)).available;
-  assert.equal((await reopened("hold", { day, time, service: id })).error, "service_unavailable");
-  assert.equal((await reopened("hold", { day, time, service: added.id })).status, 201);
+  assert.equal((await reopened("hold", { day, time: time || "09:00", service: id })).error, "service_unavailable");
+  assert.equal((await reopened("hold", { day, time: "09:00", service: added.id })).error, "duration_missing");
   assert.equal((await reopened("admin/catalog", { action: "setActive", id, active: true }, true)).status, 200);
   assert.equal((await reopened("catalog")).services.some(option => option.id === id), true);
 });
@@ -92,7 +93,7 @@ test("catalog starts with existing options and persists added and hidden service
 test("past weekdays keep their schedule in admin but expose no public slots", async () => {
   const call = client();
   const { days } = await call("admin?week=2025-01-06", null, true);
-  assert.equal(days[0].hours[0], "09:00");
+  assert.equal(days[0].open_time, "09:00");
   assert.deepEqual(days[0].upcoming, []);
   assert.deepEqual((await call("availability?day=2025-01-06")).available, []);
 });
@@ -253,6 +254,98 @@ test("service booking links use catalog IDs and shared Enlaces turnera uses Masa
   assert.match(enlaces, /data-booking-disclosure/);
 });
 
+test("service duration controls start-to-end display and prevents overlapping reservations", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  await call("catalog");
+  db.prepare("UPDATE booking_catalog SET duration_minutes = 35 WHERE id = 'cuerpo-completo'").run();
+  const available = await call(`availability?day=${day}&service=cuerpo-completo`);
+  assert.equal(available.slots[0].time, "09:00");
+  assert.equal(available.slots[0].end_time, "09:35");
+  assert.equal((await call("hold", { day, time: "09:00", service: "cuerpo-completo" })).status, 201);
+  const remaining = await call(`availability?day=${day}&service=cuerpo-completo`);
+  assert.equal(remaining.available.includes("09:00"), false);
+  assert.equal(remaining.available.includes("09:15"), false);
+  assert.equal(remaining.available.includes("09:30"), false);
+  assert.equal(remaining.available.includes("09:45"), true);
+  assert.equal((await call("hold", { day, time: "09:15", service: "cuerpo-completo" })).status, 409);
+});
+
+test("test-only catalog durations 30, 35, 40, 60 and 90 minutes map to exact local end times", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  await call("catalog");
+  for (const duration of [30, 35, 40, 60, 90]) {
+    db.prepare("UPDATE booking_catalog SET duration_minutes = ? WHERE id = 'cuerpo-completo'").run(duration);
+    const { slots } = await call(`availability?day=${day}&service=cuerpo-completo`);
+    assert.equal(slots[0].time, "09:00");
+    assert.equal(slots[0].duration_minutes, duration);
+    const endMinute = 9 * 60 + duration;
+    assert.equal(slots[0].end_time, `${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}`);
+  }
+});
+
+test("appointment duration remains server-authoritative and missing durations cannot hold time", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  await call("catalog");
+  assert.equal((await call(`availability?day=${day}&service=localizado`)).reason, "duration_missing");
+  assert.equal((await call("hold", { day, time: "09:00", service: "localizado", duration_minutes: 35 })).error, "duration_missing");
+  assert.equal((await call(`availability?day=${day}&service=gift-card`)).reason, "inquiry");
+  assert.equal((await call("hold", { day, time: "09:00", service: "gift-card" })).error, "inquiry_only");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments").get().count, 0);
+});
+
+test("admin config controls the public interval, preparation, weekly hours and date exceptions", async () => {
+  const call = client();
+  const initial = await call("admin/settings", null, true);
+  assert.equal(initial.settings.granularity_minutes, 5);
+  assert.equal(initial.settings.public_interval_minutes, 15);
+  assert.equal(initial.settings.preparation_minutes, 0);
+  const settings = { public_interval_minutes: 5, preparation_minutes: 10 };
+  const weekly = initial.weekly_hours.map(item => item.weekday === new Date(day + "T00:00:00Z").getUTCDay()
+    ? { ...item, closed: false, open_time: "10:00", close_time: "12:00" } : item);
+  const saved = await call("admin/settings", { action: "save", settings, weekly_hours: weekly }, true);
+  assert.equal(saved.status, 200);
+  const publicSchedule = (await call("catalog")).weekly_hours.find(item => item.weekday === new Date(day + "T00:00:00Z").getUTCDay());
+  assert.equal(publicSchedule.open_time, "10:00");
+  assert.equal(publicSchedule.close_time, "12:00");
+  const availability = await call(`availability?day=${day}&service=cuerpo-completo`);
+  assert.equal(availability.slots[0].time, "10:00");
+  assert.equal(availability.slots[0].end_time, "11:00");
+  assert.equal(availability.available.includes("10:05"), true);
+  assert.equal(availability.available.includes("11:05"), false);
+  const closed = await call("admin/settings", { action: "exceptionSave", day, closed: true }, true);
+  assert.equal(closed.exceptions[0].closed, true);
+  assert.deepEqual((await call(`availability?day=${day}&service=cuerpo-completo`)).available, []);
+  const reopened = await call("admin/settings", { action: "exceptionDelete", id: closed.exceptions[0].id }, true);
+  assert.equal(reopened.exceptions.length, 0);
+  assert.equal((await call("admin/settings", { action: "save", settings: { ...settings, preparation_minutes: 3 }, weekly_hours: weekly }, true)).status, 400);
+});
+
+test("manual interval and full-day blocks conflict with availability and can be removed", async () => {
+  const call = client();
+  const created = await call("admin", { action: "block", day, start_time: "12:00", end_time: "12:35" }, true);
+  assert.equal(created.status, 201);
+  const available = await call(`availability?day=${day}&service=cuerpo-completo`);
+  assert.equal(available.available.includes("12:00"), false);
+  assert.equal(available.available.includes("12:15"), false);
+  assert.equal((await call("admin", { day, id: created.id, action: "unblock" }, true)).status, 200);
+  const fullDay = await call("admin", { action: "block", day, full_day: true }, true);
+  assert.equal(fullDay.status, 201);
+  assert.deepEqual((await call(`availability?day=${day}&service=cuerpo-completo`)).available, []);
+});
+
+test("concurrent origins cannot hold the same service interval twice", async () => {
+  const call = client(new DatabaseSync(":memory:"), { limits: { holdAttempts: 10, activeHolds: 10 } });
+  const results = await Promise.all([
+    call("hold", { day, time: "09:00", service: "cuerpo-completo" }, true, "203.0.113.21"),
+    call("hold", { day, time: "09:00", service: "cuerpo-completo" }, true, "203.0.113.22")
+  ]);
+  assert.equal(results.filter(result => result.status === 201).length, 1);
+  assert.equal(results.filter(result => result.status === 409).length, 1);
+});
+
 test("hold limits are per-origin, count valid attempts, and leave availability and catalog readable", async () => {
   let now = Date.UTC(2026, 11, 6, 0);
   const db = new DatabaseSync(":memory:");
@@ -264,13 +357,13 @@ test("hold limits are per-origin, count valid attempts, and leave availability a
     assert.equal((await call("availability?day=" + targetDay)).status, 200);
   }
   for (const time of ["09:00", "10:00", "11:00", "12:00"]) {
-    assert.equal((await call("hold", { day: targetDay, time, service: "Orientación" })).status, 201);
+    assert.equal((await call("hold", { day: targetDay, time, service: "cuerpo-completo" })).status, 201);
   }
-  const limited = await call("hold", { day: targetDay, time: "13:00", service: "Orientación" });
+  const limited = await call("hold", { day: targetDay, time: "13:00", service: "cuerpo-completo" });
   assert.equal(limited.status, 429);
   assert.equal(limited.headers["Retry-After"], "600");
   assert.equal(limited.message, "Realizaste varias solicitudes en poco tiempo. Esperá unos minutos antes de volver a intentar");
-  assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "Orientación" }, true, "203.0.113.11")).status, 201);
+  assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "cuerpo-completo" }, true, "203.0.113.11")).status, 201);
 });
 
 test("active hold cap counts only live pending holds and releases free capacity", async () => {
@@ -280,19 +373,19 @@ test("active hold cap counts only live pending holds and releases free capacity"
     limits: { holdAttempts: 10 }
   });
   const targetDay = controlledDay(now);
-  const first = await call("hold", { day: targetDay, time: "09:00", service: "Orientación" });
+  const first = await call("hold", { day: targetDay, time: "09:00", service: "cuerpo-completo" });
   assert.equal(first.status, 201);
-  assert.equal((await call("hold", { day: targetDay, time: "10:00", service: "Orientación" })).status, 201);
-  const activeLimited = await call("hold", { day: targetDay, time: "11:00", service: "Orientación" });
+  assert.equal((await call("hold", { day: targetDay, time: "10:00", service: "cuerpo-completo" })).status, 201);
+  const activeLimited = await call("hold", { day: targetDay, time: "11:00", service: "cuerpo-completo" });
   assert.equal(activeLimited.status, 429);
   assert.equal(activeLimited.headers["Retry-After"], "1800");
   assert.equal((await call("admin", { day: targetDay, id: first.id, action: "release" }, true)).status, 200);
-  assert.equal((await call("hold", { day: targetDay, time: "11:00", service: "Orientación" })).status, 201);
+  assert.equal((await call("hold", { day: targetDay, time: "11:00", service: "cuerpo-completo" })).status, 201);
 });
 
 test("duplicate hold retries return the same conflict and never create a second active hold", async () => {
   const call = client();
-  const booking = { day, time: "09:00", service: "Orientación" };
+  const booking = { day, time: "09:00", service: "cuerpo-completo" };
   assert.equal((await call("hold", booking)).status, 201);
   assert.equal((await call("hold", booking)).status, 409);
   assert.equal((await call("hold", booking, true, "203.0.113.11")).status, 409);
@@ -304,13 +397,13 @@ test("hold counters and pending holds expire and are cleaned up", async () => {
   const call = client(db, { now: () => now, limits: { activeHolds: 10 } });
   const targetDay = controlledDay(now);
   for (const time of ["09:00", "10:00", "11:00", "12:00"]) {
-    assert.equal((await call("hold", { day: targetDay, time, service: "Orientación" })).status, 201);
+    assert.equal((await call("hold", { day: targetDay, time, service: "cuerpo-completo" })).status, 201);
   }
-  assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "Orientación" })).status, 429);
+  assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "cuerpo-completo" })).status, 429);
   now += 10 * 60 * 1000 + 1;
-  assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "Orientación" })).status, 201);
+  assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "cuerpo-completo" })).status, 201);
   now += 20 * 60 * 1000 + 1;
-  assert.equal((await call("hold", { day: targetDay, time: "14:00", service: "Orientación" })).status, 201);
+  assert.equal((await call("hold", { day: targetDay, time: "14:00", service: "cuerpo-completo" })).status, 201);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM security_attempts").all()[0].count, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE status = 'pending'").all()[0].count, 2);
   const next = nextCleanupAt(db);
@@ -336,7 +429,7 @@ test("concurrent valid holds cannot exceed the per-origin attempt or active limi
   });
   const targetDay = controlledDay(now);
   const results = await Promise.all(["09:00", "10:00", "11:00", "12:00", "13:00", "14:00"].map(time =>
-    call("hold", { day: targetDay, time, service: "Orientación" })
+    call("hold", { day: targetDay, time, service: "cuerpo-completo" })
   ));
   assert.equal(results.filter(result => result.status === 201).length, 4);
   assert.equal(results.filter(result => result.status === 429).length, 2);
@@ -379,14 +472,14 @@ test("protected routes fail closed without an origin, and public reads remain av
     return status;
   }
   assert.equal(await request("catalog"), 200);
-  assert.equal(await request("availability?day=" + day), 200);
+  assert.equal(await request("availability?day=" + day + "&service=cuerpo-completo"), 200);
   assert.equal(await request("hold", "POST", { day, time: "09:00", service: "Orientación" }, ""), 503);
   assert.equal(await request("admin?week=" + day, "GET", undefined, ""), 503);
   assert.equal(await request("admin/catalog", "GET", undefined, ""), 503);
 
   handler = createAgenda(new DatabaseSync(":memory:"), key, { originHmacConfigured: false });
   assert.equal(await request("catalog"), 200);
-  assert.equal(await request("availability?day=" + day), 200);
+  assert.equal(await request("availability?day=" + day + "&service=cuerpo-completo"), 200);
   assert.equal(await request("hold", "POST", { day, time: "09:00", service: "Orientación" }), 503);
   assert.equal(await request("admin?week=" + day), 503);
 });
@@ -439,7 +532,7 @@ test("security storage and responses contain neither raw origins nor credentials
     phone: "+54 221 555 0199",
     observations: "dolor cervical de prueba; mensaje ficticio"
   };
-  assert.equal((await call("hold", { ...privateFields, day, time: "09:00", service: "Orientación" }, true, source)).status, 201);
+  assert.equal((await call("hold", { ...privateFields, day, time: "09:00", service: "cuerpo-completo" }, true, source)).status, 201);
   const rows = db.prepare("SELECT category, origin_key, occurred_at FROM security_attempts").all();
   const stored = JSON.stringify(rows);
   assert.equal(rows.length, 2);

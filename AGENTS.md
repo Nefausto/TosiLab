@@ -7,7 +7,7 @@ TosiLab brinda masajes en La Plata. El sitio informa sobre servicios y packs, co
 - Sitio de HTML, CSS y JavaScript nativos; no se identificó framework ni manifiesto de dependencias npm.
 - Cloudflare Worker en cloudflare-worker.mjs, Durable Object SQLite para agenda y recursos estáticos definidos en wrangler.jsonc.
 - Desarrollo local con Node.js 22.13 o posterior y node:sqlite en serve-tosilab.js.
-- Los horarios son bloques fijos de 60 minutos; las solicitudes pendientes vencen a los 30 minutos. La coordinación final se realiza por WhatsApp, no es confirmación automática.
+- La agenda usa duraciones configuradas en catálogo, una grilla de 5 minutos e intervalos públicos configurables. Las solicitudes pendientes vencen a los 30 minutos; la coordinación final se realiza por WhatsApp, no es confirmación automática.
 - Zona horaria: America/Argentina/Buenos_Aires.
 
 ## Responsabilidad de módulos

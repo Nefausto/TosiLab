@@ -9,6 +9,10 @@ const navigation = document.querySelector("nav");
 const signOutButton = document.querySelector("[data-sign-out]");
 const passwordInput = document.querySelector("#agenda-key");
 const passwordToggle = document.querySelector("[data-password-toggle]");
+const settingsForm = document.querySelector("[data-settings-form]");
+const exceptionForm = document.querySelector("[data-exception-form]");
+const exceptionsList = document.querySelector("[data-exceptions-list]");
+const blockForm = document.querySelector("[data-block-form]");
 passwordToggle.addEventListener("click", () => {
   const showPassword = passwordInput.type === "password";
   passwordInput.type = showPassword ? "text" : "password";
@@ -21,6 +25,7 @@ passwordToggle.addEventListener("click", () => {
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
 const weekdayFormat = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" });
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
+const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Ocupado", free: "Libre", elapsed: "Pasado" };
 let authorization = "";
 let busy = false;
@@ -65,11 +70,16 @@ function locked() {
   login.hidden = false;
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
-  document.querySelector("#horarios").hidden = document.querySelector("#servicios").hidden = true;
+  for (const section of ["#horarios", "#servicios", "#configuracion"]) document.querySelector(section).hidden = true;
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
   catalogList.replaceChildren();
   catalogCreateForm.reset();
+  settingsForm.reset();
+  exceptionForm.reset();
+  blockForm.reset();
+  exceptionForm.elements.closed.dispatchEvent(new Event("change"));
+  blockForm.elements.full_day.dispatchEvent(new Event("change"));
 }
 
 async function run(task, success) {
@@ -86,6 +96,8 @@ async function run(task, success) {
       : error.message === "duplicate" ? "Ya hay un servicio con ese nombre."
       : error.message === "catalog_full" ? "Llegaste al máximo de 100 opciones."
       : error.message === "price" ? "Ingresá un precio en pesos enteros o dejalo vacío."
+      : error.message === "hours" || error.message === "settings" ? "Revisá intervalos y horarios. Usá múltiplos de 5 minutos y un cierre posterior a la apertura."
+      : error.message === "exception" ? "Revisá la fecha y el rango de la excepción."
       : error.message === "not_archived" ? "El servicio no está archivado."
       : error.status === 409 ? "El turno cambió. La agenda muestra su estado actual."
       : error.status === 429 ? "Realizaste varios intentos de acceso. Esperá unos minutos antes de volver a intentar."
@@ -103,11 +115,16 @@ function renderSlot(day, slot) {
   const label = element("label");
   const checkbox = element("input");
   checkbox.type = "checkbox";
-  checkbox.checked = !["free", "elapsed"].includes(slot.status);
-  checkbox.disabled = ["pending", "confirmed", "elapsed"].includes(slot.status);
-  checkbox.setAttribute("aria-label", `Horario ocupado: ${weekdayFormat.format(asDate(day))} ${dateFormat.format(asDate(day))}, ${slot.time}`);
-  label.append(checkbox, element("strong", slot.time));
+  checkbox.checked = slot.status === "blocked";
+  checkbox.disabled = slot.status !== "blocked";
+  checkbox.setAttribute("aria-label", `Bloqueo: ${weekdayFormat.format(asDate(day))} ${dateFormat.format(asDate(day))}, ${slot.start_time || slot.time}`);
+  label.append(checkbox, element("strong", `${slot.start_time || slot.time}–${slot.end_time || ""}`));
   row.append(label, element("span", labels[slot.status]));
+  if (slot.service_name_snapshot) {
+    const detail = element("span", `${slot.service_name_snapshot} · ${slot.duration_minutes} min${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
+    detail.className = "slot-detail";
+    row.append(detail);
+  } else if (slot.status === "blocked") row.append(element("span", slot.legacy_duration ? "Bloqueo histórico · 60 min" : "Bloqueo manual"));
   async function modify(action) {
     await run(async () => {
       try {
@@ -119,7 +136,7 @@ function renderSlot(day, slot) {
       await loadWeek(day + slot.time);
     }, "Agenda actualizada.");
   }
-  checkbox.dataset.slot = day + slot.time;
+  checkbox.dataset.slot = day + (slot.start_time || slot.time);
   checkbox.addEventListener("change", () => {
     const checked = checkbox.checked;
     checkbox.checked = !checked;
@@ -158,21 +175,21 @@ function renderSlot(day, slot) {
 
 async function loadWeek(focusSlot, jumpToUpcoming = false) {
   let { days } = await request("?week=" + encodeURIComponent(week));
-  if (jumpToUpcoming && !days.some(day => (day.upcoming ?? day.available).length)) {
+  if (jumpToUpcoming && !days.some(day => day.rows.some(row => row.status === "pending" || row.status === "confirmed"))) {
     const next = shift(week, 7);
     ({ days } = await request("?week=" + encodeURIComponent(next)));
     week = next;
   }
   const range = dateFormat.format(asDate(week)) + " al " + dateFormat.format(asDate(shift(week, 6)));
   document.querySelector("[data-week-label]").textContent = "Semana del " + range;
-  list.replaceChildren(...days.map(({ day, rows, available, hours = available }) => {
+  list.replaceChildren(...days.map(({ day, rows, closed, open_time, close_time }) => {
     const column = element("section");
     column.className = "day";
     column.append(element("small", weekdayFormat.format(asDate(day))), element("h3", dateFormat.format(asDate(day))));
-    const slots = [...rows, ...hours.filter(time => !rows.some(row => row.time === time))
-      .map(time => ({ time, status: available.includes(time) ? "free" : "elapsed" }))];
+    column.append(element("p", closed ? "Cerrado" : `${open_time}–${close_time}`));
+    const slots = [...rows];
     slots.sort((a, b) => a.time.localeCompare(b.time));
-    column.append(...(slots.length ? slots.map(slot => renderSlot(day, slot)) : [element("p", "No hay horarios.")]));
+    column.append(...(slots.length ? slots.map(slot => renderSlot(day, slot)) : [element("p", "Sin turnos ni bloqueos." )]));
     return column;
   }));
   if (focusSlot) Array.from(list.querySelectorAll("[data-slot]")).find(input => input.dataset.slot === focusSlot)?.focus();
@@ -229,7 +246,7 @@ function renderCatalog(services, focusId) {
       const badge = element("small", service.archived ? "Archivado" : service.active ? "Activo" : "Inactivo");
       badge.className = "catalog-status";
       heading.append(badge);
-      const details = [service.category, displayPrice(service), service.duration_minutes ? `${service.duration_minutes} min · duración informativa` : "Sin duración informada"];
+      const details = [service.category, displayPrice(service), service.duration_minutes ? `${service.duration_minutes} min` : "Duración pendiente · solo consulta hasta configurarla"];
       card.append(heading, element("p", details.join(" · ")));
       if (service.description_short) card.append(element("p", service.description_short));
       const actions = element("div");
@@ -292,7 +309,7 @@ function makeCatalogEditor(service) {
   fields.service_type = catalogField(form, "Tipo", "service_type", "select", { choices: [["massage", "Masaje individual"], ["pack", "Pack"], ["gift_card", "Gift Card"], ["consultation", "Consulta u orientación"], ["other", "Otro"]] });
   fields.price_mode = catalogField(form, "Modalidad de precio", "price_mode", "select", { choices: [["quote", "A consultar"], ["fixed", "Precio fijo"], ["from", "Desde"], ["free", "Gratis"]] });
   fields.price = catalogField(form, "Importe (ARS)", "price", "number", { attributes: { min: "0", max: "999999999", step: "1", inputmode: "numeric" } });
-  fields.duration_minutes = catalogField(form, "Duración informativa (min)", "duration_minutes", "number", { attributes: { min: "5", max: "480", step: "5" } });
+  fields.duration_minutes = catalogField(form, "Duración de sesión (min)", "duration_minutes", "number", { attributes: { min: "5", max: "480", step: "5" } });
   fields.description_short = catalogField(form, "Descripción breve", "description_short", "textarea", { attributes: { maxlength: "220", rows: "2" } });
   fields.description_short.label.className = "wide";
   fields.description_long = catalogField(form, "Descripción ampliada", "description_long", "textarea", { attributes: { maxlength: "1200", rows: "3" } });
@@ -355,16 +372,122 @@ function makeCatalogEditor(service) {
 
 async function showSection(hash) {
   const catalog = hash === "#servicios";
+  const configuration = hash === "#configuracion";
   if (catalog) renderCatalog((await request("/catalog")).services);
+  else if (configuration) await loadSettings();
   else await loadWeek(undefined, !list.children.length);
-  document.querySelector("#horarios").hidden = catalog;
+  document.querySelector("#horarios").hidden = catalog || configuration;
   document.querySelector("#servicios").hidden = !catalog;
-  document.querySelector("[data-title]").textContent = catalog ? "Catálogo de servicios" : "Agenda de masajes";
+  document.querySelector("#configuracion").hidden = !configuration;
+  document.querySelector("[data-title]").textContent = catalog ? "Catálogo de servicios" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (catalog ? "#servicios" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (catalog ? "#servicios" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
+
+function inputField(labelText, name, type, value, attributes = {}) {
+  const label = element("label", labelText);
+  const input = element("input");
+  input.name = name;
+  input.type = type;
+  if (value != null) input.value = value;
+  for (const [key, val] of Object.entries(attributes)) input.setAttribute(key, val);
+  label.append(input);
+  return { label, input };
+}
+
+async function loadSettings() {
+  const data = await request("/settings");
+  const fields = [
+    inputField("Intervalo público (min)", "public_interval_minutes", "number", data.settings.public_interval_minutes, { min: "5", max: "120", step: "5", required: "" }),
+    inputField("Preparación entre sesiones (min)", "preparation_minutes", "number", data.settings.preparation_minutes, { min: "0", max: "120", step: "5", required: "" })
+  ];
+  settingsForm.replaceChildren(element("h2", "Grilla de turnos"), ...fields.map(field => field.label));
+  const heading = element("h2", "Horarios semanales");
+  heading.className = "wide";
+  settingsForm.append(heading);
+  const weekly = data.weekly_hours.map(item => {
+    const fieldset = element("fieldset");
+    fieldset.className = "hours-day";
+    const legend = element("legend", weekdayFormat.format(asDate(week)).replace(/^./, char => char.toUpperCase()));
+    const date = asDate(week);
+    date.setUTCDate(date.getUTCDate() + item.weekday - ((date.getUTCDay() + 6) % 7));
+    legend.textContent = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZone: "UTC" }).format(date);
+    const closed = inputField("Cerrado", `closed-${item.weekday}`, "checkbox", null);
+    closed.input.checked = item.closed;
+    const open = inputField("Abre", `open-${item.weekday}`, "time", item.open_time, { step: "300" });
+    const close = inputField("Cierra", `close-${item.weekday}`, "time", item.close_time, { step: "300" });
+    for (const input of [open.input, close.input]) input.disabled = item.closed;
+    closed.input.addEventListener("change", () => { open.input.disabled = close.input.disabled = closed.input.checked; });
+    fieldset.append(legend, closed.label, open.label, close.label);
+    return { fieldset, closed: closed.input, open: open.input, close: close.input };
+  });
+  settingsForm.append(...weekly.map(item => item.fieldset));
+  const save = element("button", "Guardar horarios");
+  save.className = "primary wide";
+  save.type = "submit";
+  settingsForm.append(save);
+  settingsForm.onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      const response = await request("/settings", { action: "save", settings: {
+        public_interval_minutes: Number(fields[0].input.value), preparation_minutes: Number(fields[1].input.value)
+      }, weekly_hours: weekly.map((item, weekday) => ({ weekday, closed: item.closed.checked,
+        open_time: item.open.value, close_time: item.close.value })) });
+      renderExceptions(response.exceptions);
+    }, "Configuración guardada. Los turnos existentes conservaron sus datos.");
+  };
+  renderExceptions(data.exceptions);
+}
+
+function renderExceptions(items) {
+  exceptionsList.replaceChildren();
+  for (const item of items) {
+    const row = element("div");
+    row.className = "slot";
+    row.append(element("strong", item.day), element("span", item.closed ? "Cerrado" : `${item.open_time}–${item.close_time}`));
+    const removeButton = element("button", "Quitar");
+    removeButton.type = "button";
+    removeButton.addEventListener("click", () => run(async () => {
+      const result = await request("/settings", { action: "exceptionDelete", id: item.id });
+      renderExceptions(result.exceptions);
+    }, "Excepción eliminada."));
+    row.append(removeButton);
+    exceptionsList.append(row);
+  }
+}
+
+exceptionForm.addEventListener("submit", event => {
+  event.preventDefault();
+  run(async () => {
+    const data = await request("/settings", { action: "exceptionSave", day: exceptionForm.elements.day.value,
+      closed: exceptionForm.elements.closed.checked, open_time: exceptionForm.elements.open_time.value,
+      close_time: exceptionForm.elements.close_time.value });
+    renderExceptions(data.exceptions);
+    exceptionForm.reset();
+    exceptionForm.elements.closed.dispatchEvent(new Event("change"));
+  }, "Excepción guardada.");
+});
+
+exceptionForm.elements.closed.addEventListener("change", () => {
+  for (const field of [exceptionForm.elements.open_time, exceptionForm.elements.close_time]) field.disabled = exceptionForm.elements.closed.checked;
+});
+
+blockForm.addEventListener("submit", event => {
+  event.preventDefault();
+  run(async () => {
+    const fullDay = blockForm.elements.full_day.checked;
+    await request("", { action: "block", day: blockForm.elements.day.value, start_time: fullDay ? "00:00" : blockForm.elements.start_time.value,
+      end_time: fullDay ? "24:00" : blockForm.elements.end_time.value, full_day: fullDay });
+    await loadWeek();
+    blockForm.reset();
+    blockForm.elements.full_day.dispatchEvent(new Event("change"));
+  }, "Bloqueo agregado.");
+});
+blockForm.elements.full_day.addEventListener("change", () => {
+  blockForm.elements.start_time.disabled = blockForm.elements.end_time.disabled = blockForm.elements.full_day.checked;
+});
 
 login.addEventListener("submit", event => {
   event.preventDefault();

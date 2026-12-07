@@ -23,9 +23,9 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
 | Agenda (/agenda) | Acceso por clave; vista semanal, bloqueo/desbloqueo, confirmación/liberación y gestor de catálogo con edición, visibilidad, duplicación, archivo y restauración. No hay estado «completado». |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos abiertos en [AUDITORIA.md](AUDITORIA.md). TOSI-001/002/003/006/011 tienen implementación local y pruebas automatizadas; TOSI-002 sigue pendiente de validación interactiva en un servidor correspondiente a esta rama y del runtime Cloudflare. TOSI-003/006 requieren el secreto HMAC de origen antes de publicar. TOSI-005 tiene diseño, no implementación. Sin despliegue. |
+| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y [AUDITORIA.md](AUDITORIA.md). TOSI-005 está implementada localmente y cuenta con pruebas automatizadas; la aceptación sigue pendiente de revisión interactiva en móvil/escritorio y validación del runtime Cloudflare. TOSI-003/006 requieren los secretos ya descritos antes de publicar. No desplegar sin autorización expresa. |
 
-El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turneras. Los valores actuales de $45.000 para cuerpo completo y $35.000 para localizado se conservan como datos existentes, no se proponen como nuevos precios. No se agregan servicios ni duraciones comerciales por defecto; el propietario configura las duraciones. Hasta TOSI-005, la agenda todavía ocupa bloques fijos de una hora.
+El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turneras. Los valores existentes de $45.000 para cuerpo completo y $35.000 para localizado se conservan; no se agregan precios ni duraciones comerciales por defecto. La agenda ofrece inicios cada 15 minutos por defecto, calcula el fin según la duración configurada por el propietario y aplica horarios, preparación, reservas y bloqueos compartidos.
 
 ## Arquitectura
 
@@ -83,7 +83,7 @@ Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobres
 
 ## Próximas etapas
 
-Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). TOSI-002 mantiene pendiente la revisión visual de esta rama y validación del Worker runtime. TOSI-005 debe usar solo servicios activos configurados por el propietario; una duración vacía queda sin definir hasta que el propietario la establezca. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. TOSI-003/006 no se publicaron: `wrangler.jsonc` exige `TOSILAB_AGENDA_KEY` y `TOSILAB_RATE_LIMIT_HMAC_KEY` como secretos requeridos; revisar sus nombres antes de cualquier publicación autorizada. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
+Ver tareas, dependencias y criterios en [ROADMAP.md](ROADMAP.md). TOSI-005 acepta únicamente duraciones explícitas del catálogo; los servicios sin duración y las opciones de consulta no retienen horarios. Los registros previos conservan sus snapshots y se tratan como ocupación histórica de una hora si no tienen instantes guardados. La migración aditiva `interval-v3` aún no se ha ejecutado sobre el Durable Object productivo. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
 
 ## Criterios de finalización
 
@@ -98,9 +98,9 @@ Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md).
 
 - HTML/CSS/JS nativos, sin cadena de compilación de frontend.
 - Un Durable Object llamado tosilab centraliza calendario y catálogo en Cloudflare.
-- Los bloques duran una hora y las solicitudes vencen a los 30 minutos.
+- Las nuevas sesiones ocupan su duración de catálogo más la preparación configurada; las solicitudes pendientes vencen a los 30 minutos.
 - La información de contacto y notas no se guarda en SQLite; se pasa al mensaje de WhatsApp.
-- La duración del catálogo es informativa hasta que TOSI-005 defina intervalos, solapamientos y grilla de inicio.
+- TOSI-005 está implementada en esta rama, pero aún requiere validación visual y del runtime Worker antes de considerarse cerrada.
 
 ## Problemas conocidos
 

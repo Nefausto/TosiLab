@@ -23,7 +23,7 @@ const defaultCatalog = [
   { id: "Pack Gym Recovery", name: "Pack Gym Recovery", kind: "pack", service_type: "pack", category: "Packs", description_short: "Descarga deportiva para piernas, espalda y zonas exigidas por gimnasio o deporte.", sort_order: 100, show_on_services: 1 },
   { id: "Pack Estrés Off", name: "Pack Estrés Off", kind: "pack", service_type: "pack", category: "Packs", description_short: "Relajante + cervical para bajar tensión laboral acumulada y recuperar descanso.", sort_order: 110, show_on_services: 1 },
   { id: "Pack Adultos Mayores", name: "Pack Adultos Mayores", kind: "pack", service_type: "pack", category: "Packs", description_short: "Sesiones adaptadas, suaves y con seguimiento personalizado.", sort_order: 120, show_on_services: 1 },
-  { id: "orientacion", name: "No sé qué masaje elegir", kind: "massage", service_type: "consultation", category: "Consultas", price_mode: "quote", booking_mode: "appointment", show_in_booking: 1, show_on_services: 0, sort_order: 130, description_short: "Coordinamos un turno y conversamos para elegir la opción que mejor se adapte a vos." },
+  { id: "orientacion", name: "No sé qué masaje elegir", kind: "massage", service_type: "consultation", category: "Consultas", price_mode: "quote", booking_mode: "inquiry", show_in_booking: 1, show_on_services: 0, sort_order: 130, description_short: "Escribime y te ayudo a elegir la opción que mejor se adapte a vos." },
   { id: "gift-card", name: "Gift Card", kind: "massage", service_type: "gift_card", category: "Gift Cards", price_mode: "quote", booking_mode: "inquiry", show_in_booking: 1, show_on_services: 1, sort_order: 140, description_short: "Tarjetas regalo digitales para compartir un momento de descanso." }
 ];
 const serviceTypes = ["massage", "pack", "gift_card", "consultation", "other"];
@@ -31,9 +31,17 @@ const priceModes = ["fixed", "from", "quote", "free"];
 const bookingModes = ["appointment", "inquiry"];
 const imageReferences = new Set(["", "tosilab-masaje-portada", "tosilab-foto-portada", "hero-masaje-terapeutico"]);
 const catalogFields = ["name", "service_type", "category", "price", "price_mode", "duration_minutes", "description_short", "description_long", "image_ref", "sort_order", "active", "archived", "booking_mode", "show_in_booking", "show_on_services"];
-const clock = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short", timeStyle: "short"
+const agendaTimezone = "America/Argentina/Buenos_Aires";
+const localPartsFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: agendaTimezone, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23"
 });
+const timeZoneFormatters = new Map([[agendaTimezone, localPartsFormatter]]);
+const defaultWeeklyHours = [
+  { weekday: 0, open_minute: null, close_minute: null },
+  ...[1, 2, 3, 4, 5].map(weekday => ({ weekday, open_minute: 9 * 60, close_minute: 15 * 60 })),
+  { weekday: 6, open_minute: 9 * 60, close_minute: 17 * 60 }
+];
 
 function validDay(day) {
   if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -41,17 +49,83 @@ function validDay(day) {
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === day;
 }
 
-function scheduledHours(day) {
-  const weekday = new Date(day + "T00:00:00Z").getUTCDay();
-  if (!weekday) return [];
-  const last = weekday === 6 ? 16 : 14;
-  return Array.from({ length: last - 8 }, (_, index) =>
-    String(index + 9).padStart(2, "0") + ":00");
+function timeToMinutes(value, allowEndOfDay = false) {
+  if (allowEndOfDay && value === "24:00") return 1440;
+  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+  const [hour, minute] = value.split(":").map(Number);
+  return hour * 60 + minute;
 }
 
-function schedule(day, now, hours = scheduledHours(day)) {
-  const [today, time] = clock.format(now).split(" ");
-  return hours.filter(slot => day > today || (day === today && slot > time));
+function minutesToTime(minutes) {
+  if (minutes === 1440) return "24:00";
+  return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
+}
+
+function formatterFor(timezone) {
+  if (!timeZoneFormatters.has(timezone)) timeZoneFormatters.set(timezone, new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }));
+  return timeZoneFormatters.get(timezone);
+}
+
+function partsAt(epoch, timezone = agendaTimezone) {
+  const parts = Object.fromEntries(formatterFor(timezone).formatToParts(epoch).map(part => [part.type, part.value]));
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
+
+function localTimeToEpoch(day, minutes, timezone = agendaTimezone) {
+  if (minutes === 1440) {
+    const next = new Date(Date.parse(day + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+    return localTimeToEpoch(next, 0, timezone);
+  }
+  const [year, month, date] = day.split("-").map(Number);
+  const target = Date.UTC(year, month - 1, date, Math.floor(minutes / 60), minutes % 60);
+  const offsets = new Set();
+  for (let hours = -36; hours <= 36; hours += 6) {
+    const sample = target + hours * 3600000;
+    const parts = Object.fromEntries(formatterFor(timezone).formatToParts(sample).map(part => [part.type, part.value]));
+    const localAsUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute));
+    offsets.add(localAsUtc - Math.floor(sample / 60000) * 60000);
+  }
+  const matches = [...offsets].map(offset => target - offset).filter(epoch => {
+    const local = partsAt(epoch, timezone);
+    return local.day === day && timeToMinutes(local.time) === minutes;
+  }).sort((a, b) => a - b);
+  if (!matches.length) return null;
+  return matches[0];
+}
+
+function validIntervalSetting(minutes, min, max) {
+  return Number.isInteger(minutes) && minutes >= min && minutes <= max && minutes % 5 === 0;
+}
+
+function validTimeRange(openTime, closeTime) {
+  const open = timeToMinutes(openTime);
+  const close = timeToMinutes(closeTime, true);
+  return open !== null && close !== null && open % 5 === 0 && close % 5 === 0 && close > open;
+}
+
+function addDays(day, count) {
+  return new Date(Date.parse(day + "T00:00:00Z") + count * 86400000).toISOString().slice(0, 10);
+}
+
+function intervalFromRow(row) {
+  if (row.start_at_ms != null && row.end_at_ms != null && Number.isFinite(Number(row.start_at_ms)) && Number.isFinite(Number(row.end_at_ms))) {
+    return { start: Number(row.start_at_ms), end: Number(row.end_at_ms), prep: Number(row.prep_minutes_snapshot) || 0 };
+  }
+  const startMinute = timeToMinutes(row.time);
+  const start = localTimeToEpoch(row.day, startMinute);
+  return { start, end: start + 60 * 60000, prep: 0 };
+}
+
+function intervalsConflict(candidate, existing) {
+  if (candidate.start >= existing.start) return candidate.start < existing.end + existing.prep * 60000;
+  return candidate.end + candidate.prep * 60000 > existing.start;
+}
+
+function overlapsAny(candidate, rows) {
+  return rows.some(row => intervalsConflict(candidate, intervalFromRow(row)));
 }
 
 function validPrice(price) {
@@ -63,7 +137,7 @@ function validCatalogRecord(item) {
     serviceTypes.includes(item.service_type) && typeof item.category === "string" && item.category.trim().length > 0 && item.category.trim().length <= 40 &&
     validPrice(item.price) && priceModes.includes(item.price_mode) &&
     ((["fixed", "from"].includes(item.price_mode) && item.price !== null) || (["quote", "free"].includes(item.price_mode) && item.price === null)) &&
-    (item.duration_minutes === null || (Number.isInteger(item.duration_minutes) && item.duration_minutes >= 5 && item.duration_minutes <= 480)) &&
+    (item.duration_minutes === null || (Number.isInteger(item.duration_minutes) && item.duration_minutes >= 5 && item.duration_minutes <= 480 && item.duration_minutes % 5 === 0)) &&
     typeof item.description_short === "string" && item.description_short.length <= 220 &&
     typeof item.description_long === "string" && item.description_long.length <= 1200 &&
     (item.image_ref === null || imageReferences.has(item.image_ref)) &&
@@ -162,6 +236,9 @@ function createAgenda(database, adminKey, options = {}) {
       status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'blocked')),
       expires INTEGER,
       origin_key TEXT,
+      start_at_ms INTEGER,
+      end_at_ms INTEGER,
+      prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0,
       UNIQUE (day, time)
     );
     CREATE TABLE IF NOT EXISTS booking_catalog (
@@ -182,6 +259,22 @@ function createAgenda(database, adminKey, options = {}) {
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version TEXT PRIMARY KEY,
       applied_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS agenda_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS agenda_weekly_hours (
+      weekday INTEGER PRIMARY KEY CHECK (weekday BETWEEN 0 AND 6),
+      open_minute INTEGER,
+      close_minute INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS agenda_exceptions (
+      id TEXT PRIMARY KEY,
+      day TEXT NOT NULL UNIQUE,
+      closed INTEGER NOT NULL CHECK (closed IN (0, 1)),
+      open_minute INTEGER,
+      close_minute INTEGER
     );
   `);
   if (!database.prepare("PRAGMA table_info(appointments)").all().some(column => column.name === "origin_key")) {
@@ -213,7 +306,10 @@ function createAgenda(database, adminKey, options = {}) {
     service_name_snapshot: "TEXT",
     service_price_snapshot: "INTEGER",
     service_price_mode_snapshot: "TEXT",
-    service_duration_snapshot: "INTEGER"
+    service_duration_snapshot: "INTEGER",
+    start_at_ms: "INTEGER",
+    end_at_ms: "INTEGER",
+    prep_minutes_snapshot: "INTEGER NOT NULL DEFAULT 0"
   };
   const appointmentColumns = new Set(database.prepare("PRAGMA table_info(appointments)").all().map(column => column.name));
   for (const [name, definition] of Object.entries(addAppointmentColumns)) {
@@ -246,6 +342,17 @@ function createAgenda(database, adminKey, options = {}) {
       database.exec("UPDATE booking_catalog SET sort_order = rowid * 10 WHERE sort_order = 0");
       database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES ('catalog-v2', ?)").run(now());
     }
+    const intervalMigration = database.prepare("SELECT 1 FROM schema_migrations WHERE version = 'interval-v3'").all().length > 0;
+    if (!intervalMigration) {
+      database.prepare("INSERT OR IGNORE INTO agenda_settings (key, value) VALUES (?, ?)").run("timezone", agendaTimezone);
+      database.prepare("INSERT OR IGNORE INTO agenda_settings (key, value) VALUES (?, ?)").run("granularity_minutes", "5");
+      database.prepare("INSERT OR IGNORE INTO agenda_settings (key, value) VALUES (?, ?)").run("public_interval_minutes", "15");
+      database.prepare("INSERT OR IGNORE INTO agenda_settings (key, value) VALUES (?, ?)").run("preparation_minutes", "0");
+      const insertHours = database.prepare("INSERT OR IGNORE INTO agenda_weekly_hours (weekday, open_minute, close_minute) VALUES (?, ?, ?)");
+      for (const item of defaultWeeklyHours) insertHours.run(item.weekday, item.open_minute, item.close_minute);
+      database.prepare("UPDATE booking_catalog SET booking_mode = 'inquiry' WHERE service_type = 'consultation'").run();
+      database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES ('interval-v3', ?)").run(now());
+    }
   });
   catalogColumns = new Set(database.prepare("PRAGMA table_info(booking_catalog)").all().map(column => column.name));
   const catalogSelect = `SELECT id, name, kind, active, price, service_type, category, price_mode,
@@ -255,13 +362,16 @@ function createAgenda(database, adminKey, options = {}) {
   const activeCatalog = database.prepare(`${catalogSelect} WHERE active = 1 AND archived = 0 AND (show_in_booking = 1 OR show_on_services = 1) ORDER BY sort_order, rowid`);
   const setActive = database.prepare("UPDATE booking_catalog SET active = ? WHERE id = ? AND archived = 0");
   const setPrice = database.prepare("UPDATE booking_catalog SET price = ?, price_mode = ? WHERE id = ?");
-  const activeService = database.prepare(`SELECT id, name, price, price_mode, duration_minutes FROM booking_catalog
-    WHERE id = ? AND active = 1 AND archived = 0 AND show_in_booking = 1 AND booking_mode = 'appointment'`);
-  const dayRows = database.prepare("SELECT id, time, status FROM appointments WHERE day = ? ORDER BY time");
+  const requestedService = database.prepare(`SELECT id, name, price, price_mode, duration_minutes, service_type, booking_mode FROM booking_catalog
+    WHERE id = ? AND active = 1 AND archived = 0 AND show_in_booking = 1`);
+  const dayRows = database.prepare(`SELECT id, day, time, status, expires, service_id, service_name_snapshot,
+    service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
+    start_at_ms, end_at_ms, prep_minutes_snapshot FROM appointments WHERE day = ? ORDER BY time`);
   const insert = database.prepare(`INSERT OR IGNORE INTO appointments
     (id, day, time, status, expires, origin_key, service_id, service_name_snapshot,
-     service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+     service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
+     start_at_ms, end_at_ms, prep_minutes_snapshot)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const confirm = database.prepare("UPDATE appointments SET status = 'confirmed', expires = NULL WHERE day = ? AND id = ? AND status = 'pending'");
   const remove = database.prepare("DELETE FROM appointments WHERE day = ? AND id = ?");
   const unblock = database.prepare("DELETE FROM appointments WHERE day = ? AND id = ? AND status = 'blocked'");
@@ -275,26 +385,85 @@ function createAgenda(database, adminKey, options = {}) {
     WHERE status = 'pending' AND expires > ? AND origin_key = ?`);
   const keyHash = digest(adminKey);
 
+  function readSetting(name, fallback) {
+    return database.prepare("SELECT value FROM agenda_settings WHERE key = ?").all(name)[0]?.value ?? fallback;
+  }
+  function agendaSettings() {
+    return {
+      timezone: readSetting("timezone", agendaTimezone),
+      granularity_minutes: Number(readSetting("granularity_minutes", "5")),
+      public_interval_minutes: Number(readSetting("public_interval_minutes", "15")),
+      preparation_minutes: Number(readSetting("preparation_minutes", "0"))
+    };
+  }
+  function weeklyHours() {
+    const saved = database.prepare("SELECT weekday, open_minute, close_minute FROM agenda_weekly_hours ORDER BY weekday").all();
+    return Array.from({ length: 7 }, (_, weekday) => {
+      const row = saved.find(item => item.weekday === weekday) || defaultWeeklyHours[weekday];
+      return { weekday, closed: row.open_minute == null || row.close_minute == null,
+        open_time: row.open_minute == null ? "" : minutesToTime(row.open_minute),
+        close_time: row.close_minute == null ? "" : minutesToTime(row.close_minute) };
+    });
+  }
+  function exceptions() {
+    return database.prepare("SELECT id, day, closed, open_minute, close_minute FROM agenda_exceptions ORDER BY day").all()
+      .map(row => ({ id: row.id, day: row.day, closed: Boolean(row.closed),
+        open_time: row.open_minute == null ? "" : minutesToTime(row.open_minute),
+        close_time: row.close_minute == null ? "" : minutesToTime(row.close_minute) }));
+  }
+  function hoursFor(day) {
+    const exception = database.prepare("SELECT closed, open_minute, close_minute FROM agenda_exceptions WHERE day = ?").all(day)[0];
+    const weekday = new Date(day + "T00:00:00Z").getUTCDay();
+    const fallback = defaultWeeklyHours[weekday];
+    const row = exception || database.prepare("SELECT open_minute, close_minute FROM agenda_weekly_hours WHERE weekday = ?").all(weekday)[0] || fallback;
+    const closed = Boolean(exception?.closed) || row.open_minute == null || row.close_minute == null;
+    return { closed, open_minute: row.open_minute, close_minute: row.close_minute };
+  }
+  function activeRows(day, at) {
+    return dayRows.all(day).filter(row => row.status !== "pending" || row.expires == null || Number(row.expires) > at);
+  }
+  function publicSlots(day, service, at, settings = agendaSettings()) {
+    if (!service || service.booking_mode !== "appointment" || !Number.isInteger(service.duration_minutes)) {
+      return { slots: [], reason: service?.booking_mode === "inquiry" ? "inquiry" : "duration_missing" };
+    }
+    const hours = hoursFor(day);
+    if (hours.closed) return { slots: [], reason: "closed" };
+    const close = Number(hours.close_minute);
+    const duration = Number(service.duration_minutes);
+    const prep = settings.preparation_minutes;
+    const rows = activeRows(day, at);
+    const slots = [];
+    for (let startMinute = Number(hours.open_minute); startMinute + duration + prep <= close; startMinute += settings.public_interval_minutes) {
+      const start = localTimeToEpoch(day, startMinute, settings.timezone);
+      const end = localTimeToEpoch(day, startMinute + duration, settings.timezone);
+      if (start == null || end == null || start <= at || partsAt(end - 1, settings.timezone).day !== day) continue;
+      const candidate = { start, end, prep };
+      if (!overlapsAny(candidate, rows)) slots.push({ time: minutesToTime(startMinute), end_time: minutesToTime(startMinute + duration), duration_minutes: duration });
+    }
+    return { slots, reason: slots.length ? null : "unavailable" };
+  }
+
   return async function handleAgenda(request, response, url, originKey) {
     const admin = url.pathname === "/api/agenda/admin";
     const availability = url.pathname === "/api/agenda/availability";
     const hold = url.pathname === "/api/agenda/hold";
     const publicCatalog = url.pathname === "/api/agenda/catalog";
     const adminCatalog = url.pathname === "/api/agenda/admin/catalog";
-    if (!admin && !availability && !hold && !publicCatalog && !adminCatalog) {
+    const adminSettings = url.pathname === "/api/agenda/admin/settings";
+    if (!admin && !availability && !hold && !publicCatalog && !adminCatalog && !adminSettings) {
       return json(response, 404, { error: "not_found" });
     }
     const get = request.method === "GET";
     if ((get && hold) || (!get && (request.method !== "POST" || availability || publicCatalog))) {
       return json(response, 405, { error: "method" });
     }
-    const protectedOrigin = hold || admin || adminCatalog;
+    const protectedOrigin = hold || admin || adminCatalog || adminSettings;
     if (protectedOrigin && (!options.originHmacConfigured || typeof originKey !== "string" || !/^[a-f0-9]{64}$/.test(originKey))) {
       return json(response, 503, { error: "rate_limit_unavailable" });
     }
     const requestNow = now();
     cleanExpiredState(database, requestNow, limits);
-    if (admin || adminCatalog) {
+    if (admin || adminCatalog || adminSettings) {
       const authState = transactionSync(database, () => {
         const recent = attemptRows.all("admin", originKey, requestNow - limits.adminWindowMs);
         if (timingSafeEqual(keyHash, digest(request.headers.authorization || ""))) {
@@ -316,7 +485,43 @@ function createAgenda(database, adminKey, options = {}) {
     } catch {
       return json(response, 400, { error: "input" });
     }
-    if (publicCatalog) return json(response, 200, { services: activeCatalog.all() });
+    if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });
+    if (adminSettings) {
+      if (get) return json(response, 200, { settings: agendaSettings(), weekly_hours: weeklyHours(), exceptions: exceptions() });
+      if (input?.action === "save") {
+        const settings = input.settings || {};
+        const hours = input.weekly_hours;
+        if (!validIntervalSetting(settings.public_interval_minutes, 5, 120) ||
+            !validIntervalSetting(settings.preparation_minutes, 0, 120) || !Array.isArray(hours) || hours.length !== 7) {
+          return json(response, 400, { error: "settings" });
+        }
+        const normalized = hours.map((item, weekday) => {
+          if (item.weekday !== weekday || typeof item.closed !== "boolean") return null;
+          if (item.closed) return { weekday, open: null, close: null };
+          if (!validTimeRange(item.open_time, item.close_time)) return null;
+          return { weekday, open: timeToMinutes(item.open_time), close: timeToMinutes(item.close_time, true) };
+        });
+        if (normalized.some(item => !item)) return json(response, 400, { error: "hours" });
+        transactionSync(database, () => {
+          database.prepare("INSERT INTO agenda_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .run("public_interval_minutes", String(settings.public_interval_minutes));
+          database.prepare("INSERT INTO agenda_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+            .run("preparation_minutes", String(settings.preparation_minutes));
+          const saveHour = database.prepare("INSERT INTO agenda_weekly_hours (weekday, open_minute, close_minute) VALUES (?, ?, ?) ON CONFLICT(weekday) DO UPDATE SET open_minute = excluded.open_minute, close_minute = excluded.close_minute");
+          for (const row of normalized) saveHour.run(row.weekday, row.open, row.close);
+        });
+      } else if (input?.action === "exceptionSave") {
+        if (!validDay(input.day) || typeof input.closed !== "boolean" || (!input.closed && !validTimeRange(input.open_time, input.close_time))) return json(response, 400, { error: "exception" });
+        const open = input.closed ? null : timeToMinutes(input.open_time);
+        const close = input.closed ? null : timeToMinutes(input.close_time, true);
+        database.prepare(`INSERT INTO agenda_exceptions (id, day, closed, open_minute, close_minute) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(day) DO UPDATE SET closed = excluded.closed, open_minute = excluded.open_minute, close_minute = excluded.close_minute`)
+          .run(randomUUID(), input.day, Number(input.closed), open, close);
+      } else if (input?.action === "exceptionDelete" && typeof input.id === "string") {
+        database.prepare("DELETE FROM agenda_exceptions WHERE id = ?").run(input.id);
+      } else return json(response, 400, { error: "input" });
+      return json(response, 200, { settings: agendaSettings(), weekly_hours: weeklyHours(), exceptions: exceptions() });
+    }
     if (adminCatalog) {
       if (get) return json(response, 200, { services: catalog.all() });
       const action = input?.action;
@@ -400,68 +605,111 @@ function createAgenda(database, adminKey, options = {}) {
       } else return json(response, 400, { error: "input" });
       return json(response, 200, { services: catalog.all() });
     }
-    if (!validDay(input?.day) && !(admin && get && validDay(input?.week))) {
-      return json(response, 400, { error: "day" });
-    }
-    const { day, time, action, id } = input;
-    const currentDate = new Date(requestNow);
-    function readDay(date) {
-      const rows = dayRows.all(date);
-      const hours = scheduledHours(date);
-      const upcoming = schedule(date, currentDate, hours);
-      return { day: date, rows, hours, upcoming, available: upcoming.filter(slot => !rows.some(row => row.time === slot)) };
+    if (!validDay(input?.day) && !(admin && get && validDay(input?.week))) return json(response, 400, { error: "day" });
+    const { day, time: requestedTime, action, id } = input;
+    const time = requestedTime || input.start_time;
+    const settings = agendaSettings();
+    const today = partsAt(requestNow, settings.timezone).day;
+    const maxDay = addDays(today, 30);
+    if (!admin && day > maxDay) return json(response, 400, { error: "day" });
+
+    function dayView(date) {
+      const hours = hoursFor(date);
+      const rows = activeRows(date, requestNow).map(row => {
+        const range = intervalFromRow(row);
+        const duration = row.service_duration_snapshot == null ? Math.round((range.end - range.start) / 60000) : Number(row.service_duration_snapshot);
+        return { ...row, start_time: partsAt(range.start, settings.timezone).time,
+          end_time: duration === 1440 ? "24:00" : partsAt(range.end, settings.timezone).time, duration_minutes: duration,
+          legacy_duration: row.start_at_ms == null || row.end_at_ms == null };
+      });
+      const dayStart = localTimeToEpoch(date, 0, settings.timezone);
+      const dayEnd = localTimeToEpoch(addDays(date, 1), 0, settings.timezone);
+      const upcoming = [];
+      if (!hours.closed) {
+        for (let minute = Number(hours.open_minute); minute < Number(hours.close_minute); minute += settings.public_interval_minutes) {
+          const start = localTimeToEpoch(date, minute, settings.timezone);
+          if (start != null && start > requestNow) upcoming.push(minutesToTime(minute));
+        }
+      }
+      const exception = database.prepare("SELECT id, closed, open_minute, close_minute FROM agenda_exceptions WHERE day = ?").all(date)[0];
+      return { day: date, closed: hours.closed, open_time: hours.closed ? "" : minutesToTime(hours.open_minute),
+        close_time: hours.closed ? "" : minutesToTime(hours.close_minute), rows, upcoming,
+        hours: upcoming, available: upcoming, exception_id: exception?.id || null, day_start_ms: dayStart, day_end_ms: dayEnd };
     }
     if (admin && get && validDay(input.week)) {
       const start = Date.parse(input.week + "T00:00:00Z");
-      const days = Array.from({ length: 7 }, (_, index) => new Date(start + index * 86400000).toISOString().slice(0, 10))
-        .filter(date => new Date(date + "T00:00:00Z").getUTCDay() !== 0).map(readDay);
+      const days = Array.from({ length: 7 }, (_, index) => new Date(start + index * 86400000).toISOString().slice(0, 10)).map(dayView);
       return json(response, 200, { days });
     }
-    const slots = schedule(day, currentDate);
-    const maxDay = clock.format(new Date(+currentDate + 30 * 86400000)).split(" ")[0];
-    if (!admin && day > maxDay) return json(response, 400, { error: "day" });
-
-    if (get) {
-      const { rows, available } = readDay(day);
-      return json(response, 200, admin ? { available, rows } : { available });
+    if (get && availability) {
+      const serviceId = url.searchParams.get("service");
+      if (!serviceId) return json(response, 400, { error: "service" });
+      const [service] = database.prepare(`SELECT id, name, booking_mode, duration_minutes FROM booking_catalog
+        WHERE id = ? AND active = 1 AND archived = 0 AND show_in_booking = 1`).all(serviceId);
+      const result = publicSlots(day, service, requestNow, settings);
+      return json(response, 200, { available: result.slots.map(slot => slot.time), slots: result.slots,
+        duration_minutes: service?.duration_minutes ?? null, reason: result.reason });
     }
+    if (get) return json(response, 200, dayView(day));
+
     if (admin && (action === "confirm" || action === "release" || action === "unblock")) {
       if (typeof id !== "string") return json(response, 400, { error: "input" });
       const statement = action === "confirm" ? confirm : action === "unblock" ? unblock : remove;
       const result = statement.run(day, id);
       return json(response, result.changes ? 200 : 409, { ok: Boolean(result.changes) });
     }
-    if ((admin && action !== "block") || !slots.includes(time)) {
-      return json(response, 400, { error: "slot" });
-    }
-    if (hold && typeof input.service !== "string") return json(response, 400, { error: "service" });
+
+    if (admin && action === "exceptionSave") return json(response, 400, { error: "route" });
+    if (!admin && (!hold || typeof input.service !== "string" || typeof time !== "string")) return json(response, 400, { error: "input" });
+    if (admin && action !== "block") return json(response, 400, { error: "input" });
+
     const bookingId = randomUUID();
-    const status = admin ? "blocked" : "pending";
-    const expires = admin ? null : requestNow + holdMinutes * 60000;
-    const outcome = hold ? transactionSync(database, () => {
-      const serviceId = input.service === "Orientación" ? "orientacion" : input.service;
-      const [service] = activeService.all(serviceId);
-      if (!service) return { serviceUnavailable: true };
-      const recent = attemptRows.all("hold", originKey, requestNow - limits.holdWindowMs);
-      if (recent.length >= limits.holdAttempts) {
-        return { retryAt: recent[0].occurred_at + limits.holdWindowMs };
+    const outcome = transactionSync(database, () => {
+      const service = hold ? requestedService.all(input.service)[0] : null;
+      if (hold && !service) return { serviceUnavailable: true };
+      if (hold && service.booking_mode === "inquiry") return { inquiryOnly: true };
+      if (hold && service.booking_mode !== "appointment") return { serviceUnavailable: true };
+      if (hold && !Number.isInteger(service.duration_minutes)) return { durationMissing: true };
+      const startMinute = admin && input.full_day ? 0 : timeToMinutes(time);
+      const endMinute = admin && input.full_day ? 1440 : input.end_time ? timeToMinutes(input.end_time, true)
+        : admin ? startMinute + 60 : hold && Number.isInteger(service.duration_minutes) ? startMinute + service.duration_minutes : null;
+      const duration = hold ? Number(service.duration_minutes) : endMinute - startMinute;
+      if (startMinute == null || endMinute == null || duration <= 0 || startMinute % 5 || endMinute % 5) return { invalidSlot: true };
+      const range = hoursFor(day);
+      if (hold && range.closed) return { unavailable: true };
+      if (hold && (startMinute < Number(range.open_minute) || startMinute + duration + settings.preparation_minutes > Number(range.close_minute))) return { unavailable: true };
+      if (hold) {
+        const offered = publicSlots(day, service, requestNow, settings).slots.some(slot => slot.time === time);
+        if (!offered) return { unavailable: true };
+      } else if (!input.full_day && (!validTimeRange(time, minutesToTime(endMinute)) || range.closed || startMinute < Number(range.open_minute) || endMinute > Number(range.close_minute))) return { invalidSlot: true };
+      const start = localTimeToEpoch(day, startMinute, settings.timezone);
+      const end = localTimeToEpoch(day, startMinute + duration, settings.timezone);
+      if (start == null || end == null || partsAt(end - 1, settings.timezone).day !== day) return { invalidSlot: true };
+      const candidate = { start, end, prep: hold ? settings.preparation_minutes : 0 };
+      const rows = activeRows(day, requestNow);
+      if (overlapsAny(candidate, rows)) return { conflict: true };
+      if (hold) {
+        const recent = attemptRows.all("hold", originKey, requestNow - limits.holdWindowMs);
+        if (recent.length >= limits.holdAttempts) return { retryAt: recent[0].occurred_at + limits.holdWindowMs };
+        const active = activeHoldCount.all(requestNow, originKey)[0].count;
+        if (active >= limits.activeHolds) return { retryAt: earliestActiveHold.all(requestNow, originKey)[0].expires };
+        recordAttempt.run("hold", originKey, requestNow);
       }
-      const active = activeHoldCount.all(requestNow, originKey)[0].count;
-      if (active >= limits.activeHolds) {
-        return { retryAt: earliestActiveHold.all(requestNow, originKey)[0].expires };
-      }
-      recordAttempt.run("hold", originKey, requestNow);
-      const result = insert.run(bookingId, day, time, status, expires, originKey, service.id,
-        service.name, service.price, service.price_mode, service.duration_minutes);
-      return result.changes ? { id: bookingId } : { conflict: true };
-    }) : transactionSync(database, () => {
-      const result = insert.run(bookingId, day, time, status, expires, null, null, null, null, null, null);
-      return result.changes ? { id: bookingId } : { conflict: true };
+      const rowTime = minutesToTime(startMinute);
+      const result = insert.run(bookingId, day, rowTime, hold ? "pending" : "blocked",
+        hold ? requestNow + holdMinutes * 60000 : null, hold ? originKey : null,
+        service?.id ?? null, service?.name ?? null, service?.price ?? null, service?.price_mode ?? null,
+        service?.duration_minutes ?? (admin && input.full_day ? 1440 : duration), start, end,
+        hold ? settings.preparation_minutes : 0);
+      return result.changes ? { id: bookingId, start_time: rowTime, end_time: minutesToTime(startMinute + duration), duration_minutes: duration } : { conflict: true };
     });
     if (outcome.serviceUnavailable) return json(response, 409, { error: "service_unavailable" });
+    if (outcome.inquiryOnly) return json(response, 409, { error: "inquiry_only" });
+    if (outcome.durationMissing) return json(response, 409, { error: "duration_missing" });
     if (outcome.retryAt) return rateLimited(response, outcome.retryAt, requestNow);
-    if (outcome.conflict) return json(response, 409, { error: "unavailable" });
-    return json(response, 201, { id: outcome.id, holdMinutes });
+    if (outcome.conflict || outcome.unavailable) return json(response, 409, { error: "unavailable" });
+    if (outcome.invalidSlot) return json(response, 400, { error: "slot" });
+    return json(response, admin ? 201 : 201, { ...outcome, holdMinutes: holdMinutes });
   };
 }
 

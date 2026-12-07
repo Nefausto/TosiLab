@@ -8,6 +8,49 @@ const blogExpandedTitle = document.querySelector("[data-blog-expanded-title]");
 const blogExpandedContent = document.querySelector("[data-blog-expanded-content]");
 const blogClose = document.querySelector("[data-blog-close]");
 const whatsappNumber = "5492216324432";
+
+function syncPublicHours(weeklyHours) {
+  if (!Array.isArray(weeklyHours)) return;
+  const days = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  const shortDays = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  const groups = [];
+  for (let weekday = 0; weekday < 7; weekday++) {
+    const item = weeklyHours.find(entry => entry.weekday === weekday);
+    if (!item || item.closed) continue;
+    const last = groups.at(-1);
+    if (last && last.end === weekday && last.open === item.open_time && last.close === item.close_time) last.end = weekday + 1;
+    else groups.push({ start: weekday, end: weekday + 1, open: item.open_time, close: item.close_time });
+  }
+  const text = groups.map(group => {
+    const daysText = group.end - group.start > 1
+      ? `${shortDays[group.start]} a ${shortDays[group.end - 1]}` : days[group.start];
+    const open = group.open.replace(/^0/, "").replace(":00", "");
+    const close = group.close.replace(/^0/, "").replace(":00", "");
+    return `${daysText}: ${open} a ${close} h`;
+  }).join(" · ") || "Sin horarios de atención configurados";
+  document.querySelectorAll("[data-public-hours]").forEach(node => { node.textContent = text; });
+
+  const structuredData = Array.from(document.querySelectorAll('script[type="application/ld+json"]'))
+    .find(node => node.textContent.includes('"HealthAndBeautyBusiness"'));
+  if (structuredData) {
+    try {
+      const schema = JSON.parse(structuredData.textContent);
+      schema.openingHoursSpecification = weeklyHours.filter(item => !item.closed).map(item => ({
+        "@type": "OpeningHoursSpecification", dayOfWeek: [
+          "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+        ][item.weekday], opens: item.open_time, closes: item.close_time
+      }));
+      structuredData.textContent = JSON.stringify(schema);
+    } catch {}
+  }
+}
+
+if (location.protocol !== "file:") {
+  fetch("/api/agenda/catalog", { cache: "no-store" })
+    .then(response => response.ok ? response.json() : null)
+    .then(data => { if (data) syncPublicHours(data.weekly_hours); })
+    .catch(() => {});
+}
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const catalogImages = Object.freeze({
   "tosilab-masaje-portada": "/assets/tosilab-masaje-portada.webp",
@@ -62,7 +105,7 @@ function renderServiceCard(service, pack = false) {
     article.append(more);
   }
   const meta = [];
-  if (service.duration_minutes && !serviceNameIncludesDuration(service)) meta.push(`${service.duration_minutes} min · duración informativa`);
+  if (service.duration_minutes && !serviceNameIncludesDuration(service)) meta.push(`${service.duration_minutes} min`);
   meta.push(catalogPriceLabel(service));
   const price = document.createElement("p");
   price.className = "catalog-card-meta";
@@ -176,11 +219,20 @@ function initBookingForm(bookingForm) {
 
   function syncBookingFields() {
     const service = servicesById.get(bookingService.value);
-    const isInquiry = service?.booking_mode === "inquiry";
+    const isInquiry = service?.booking_mode === "inquiry" || !Number.isInteger(service?.duration_minutes);
     const showPlan = service?.service_type === "massage";
+    const durationNote = bookingForm.querySelector("[data-booking-duration]");
 
     bookingPlan.disabled = !showPlan;
     bookingPlan.closest("[data-booking-plan]").hidden = !showPlan;
+    if (durationNote) {
+      durationNote.hidden = !service;
+      durationNote.textContent = service?.booking_mode === "inquiry"
+        ? "Esta opción se coordina por WhatsApp y no ocupa un horario."
+        : Number.isInteger(service?.duration_minutes)
+          ? `Duración de la sesión: ${service.duration_minutes} min`
+          : "Duración pendiente de configurar. Consultá por WhatsApp; no se retendrá un horario.";
+    }
     bookingDate.disabled = !service || isInquiry || localPreview;
     bookingDate.required = !bookingDate.disabled;
     bookingTime.disabled = bookingDate.disabled || bookingTime.options.length < 2;
@@ -206,7 +258,8 @@ function initBookingForm(bookingForm) {
       if (localPreview) throw new Error("Catalog unavailable in file preview");
       const response = await fetch("/api/agenda/catalog", { cache: "no-store" });
       if (!response.ok) throw new Error("Catalog unavailable");
-      const { services } = await response.json();
+      const { services, weekly_hours } = await response.json();
+      syncPublicHours(weekly_hours);
       const selected = requestedServiceId || bookingService.value;
       servicesById = new Map(services.filter(item => item.active && !item.archived && item.show_in_booking).map(item => [item.id, item]));
       const categories = [...new Set([...servicesById.values()].map(item => item.category))];
@@ -216,7 +269,7 @@ function initBookingForm(bookingForm) {
         const items = [...servicesById.values()].filter(item => item.category === category).sort((a, b) => a.sort_order - b.sort_order);
         for (const item of items) {
           const labels = [item.name];
-          if (item.duration_minutes && !serviceNameIncludesDuration(item)) labels.push(`${item.duration_minutes} min · duración informativa`);
+          if (item.duration_minutes && !serviceNameIncludesDuration(item)) labels.push(`${item.duration_minutes} min`);
           labels.push(catalogPriceLabel(item));
           group.append(new Option(labels.join(" · "), item.id));
         }
@@ -256,21 +309,24 @@ function initBookingForm(bookingForm) {
     }
     if (!day || bookingDate.disabled) return;
     try {
-      const response = await fetch("/api/agenda/availability?day=" + encodeURIComponent(day));
+      const serviceId = bookingService.value;
+      if (!serviceId) return;
+      const response = await fetch("/api/agenda/availability?day=" + encodeURIComponent(day) + "&service=" + encodeURIComponent(serviceId));
       if (!response.ok) throw new Error("Agenda unavailable");
-      const { available } = await response.json();
+      const { slots, available, reason } = await response.json();
       if (request !== loadingSlots || bookingDate.disabled) return;
       const selected = bookingTime.value;
       if (refresh && available.join(",") === Array.from(bookingTime.options).slice(1).map(option => option.value).join(",") &&
           bookingTime.options[0]?.text === (available.length ? "Elegí un horario" : "Sin horarios libres")) return;
       bookingTime.replaceChildren(new Option(available.length ? "Elegí un horario" : "Sin horarios libres", ""),
-        ...available.map(time => new Option(time, time)));
+        ...slots.map(slot => new Option(`${slot.time}–${slot.end_time}`, slot.time)));
       bookingTime.value = available.includes(selected) ? selected : "";
       bookingTime.disabled = !available.length;
       bookingNote.textContent = selected && !available.includes(selected)
         ? "Ese horario ya no está libre. Elegí otro."
         : available.length
         ? "El horario se guarda por 30 minutos mientras coordinás por WhatsApp."
+        : reason === "duration_missing" ? "Este servicio todavía no tiene duración configurada. Consultá por WhatsApp; no se retendrá un horario."
         : "No quedan horarios libres para ese día. Probá otra fecha.";
     } catch {
       if (request !== loadingSlots || bookingDate.disabled) return;
@@ -335,7 +391,7 @@ function initBookingForm(bookingForm) {
       return;
     }
     let message = buildWhatsAppMessage();
-    if (selectedService.booking_mode !== "inquiry" && !localPreview) {
+    if (selectedService.booking_mode !== "inquiry" && Number.isInteger(selectedService.duration_minutes) && !localPreview) {
       if (!bookingTime.value || bookingTime.disabled) {
         bookingNote.textContent = "Elegí un día y un horario disponible para solicitar el turno.";
         return;
@@ -356,6 +412,12 @@ function initBookingForm(bookingForm) {
           if (error.error === "service_unavailable") {
             await loadCatalog();
             bookingNote.textContent = "Esa opción ya no está disponible. Elegí otra.";
+            return;
+          }
+          if (error.error === "duration_missing" || error.error === "inquiry_only") {
+            bookingNote.textContent = error.error === "inquiry_only"
+              ? "Esta opción se consulta por WhatsApp y no retiene un horario."
+              : "Este servicio todavía no tiene duración configurada. Consultá por WhatsApp; no se retuvo un horario.";
             return;
           }
           await loadBookingSlots();

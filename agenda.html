@@ -141,6 +141,18 @@
     .catalog-editor[hidden] { display:none; }
     .catalog-editor .wide { grid-column:1 / -1; }
     .catalog-editor textarea { resize:vertical; }
+    .hours-day { min-width:0; display:grid; gap:8px; border:1px solid var(--line); border-radius:6px; padding:10px; background:var(--white); }
+    .hours-day legend { color:var(--navy-2); font-weight:700; }
+    .hours-day label { display:grid; gap:4px; font-size:13px; }
+    .hours-day input { min-height:38px; width:100%; border:1px solid #aabbbc; border-radius:6px; padding:6px; }
+    .block-form { align-items:end; margin:16px 0; }
+    .block-form label { display:grid; gap:5px; }
+    .block-form input { min-height:40px; padding:7px 9px; border:1px solid #aabbbc; border-radius:6px; }
+    .slot-detail { flex-basis:100%; color:var(--muted); font-size:13px; padding-left:26px; }
+    #configuracion > .catalog-editor { grid-template-columns:repeat(4,minmax(0,1fr)); margin:14px 0; }
+    #configuracion > .catalog-editor > h2:first-child { grid-column:1/-1; }
+    #configuracion fieldset { grid-column:span 1; }
+    #configuracion .wide { grid-column:1/-1; }
     .catalog-editor .checks { display:flex; align-items:center; flex-wrap:wrap; gap:14px; grid-column:1 / -1; }
     .catalog-editor .checks label { display:flex; align-items:center; gap:7px; }
     .catalog-editor .checks input { min-height:0; accent-color:var(--teal-dark); }
@@ -161,12 +173,12 @@
       nav { display:flex; flex-wrap:wrap; }
       .sidebar-note { display:none; }
       main { padding:20px 16px; }
-      .catalog-editor { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .catalog-editor, #configuracion > .catalog-editor { grid-template-columns:repeat(2,minmax(0,1fr)); }
     }
     @media (max-width:920px) { .catalog { grid-template-columns:1fr; } }
     @media (max-width:480px) {
       .days { grid-template-columns:1fr; }
-      .catalog-editor { grid-template-columns:1fr; }
+      .catalog-editor, #configuracion > .catalog-editor { grid-template-columns:1fr; }
       .catalog-item header { display:block; }
       .catalog-item .catalog-status { display:block; margin-top:5px; }
       h1 { font-size:28px; }
@@ -180,8 +192,9 @@
       <nav aria-label="Gestión" hidden>
         <a href="#horarios" aria-current="page">Agenda</a>
         <a href="#servicios">Catálogo de servicios</a>
+        <a href="#configuracion">Horarios y disponibilidad</a>
       </nav>
-      <p class="sidebar-note">Lun. a vie. · 9 a 15 h<br>Sáb. · 9 a 17 h<br>Hora de Argentina</p>
+      <p class="sidebar-note">La Plata · Argentina<br>Hora local</p>
     </aside>
     <main>
       <header>
@@ -221,10 +234,17 @@
             </button>
           </div>
         </div>
+        <form class="catalog-editor block-form" data-block-form>
+          <label>Día <input name="day" type="date" required></label>
+          <label>Desde <input name="start_time" type="time" step="300" required></label>
+          <label>Hasta <input name="end_time" type="time" step="300" required></label>
+          <label class="checks"><input name="full_day" type="checkbox"> Bloquear el día completo</label>
+          <button class="primary" type="submit">Guardar bloqueo</button>
+        </form>
         <div class="days" data-agenda-list></div>
       </section>
       <section id="servicios" aria-label="Catálogo de servicios" hidden>
-        <p class="catalog-warning">La duración es informativa y todavía no modifica los horarios disponibles, que siguen organizados en bloques de una hora.</p>
+        <p class="catalog-warning">Los servicios sin duración configurada se ofrecen solo como consulta y no retienen horarios.</p>
         <section class="catalog-create">
           <h2>Agregar al catálogo</h2>
           <form class="catalog-editor" data-catalog-create>
@@ -237,7 +257,7 @@
               <select name="price_mode"><option value="quote">A consultar</option><option value="fixed">Precio fijo</option><option value="from">Desde</option><option value="free">Gratis</option></select>
             </label>
             <label>Importe (ARS) <input name="price" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="No aplica"></label>
-            <label>Duración informativa (min) <input name="duration_minutes" type="number" min="5" max="480" step="5" placeholder="Opcional"></label>
+            <label>Duración de sesión (min) <input name="duration_minutes" type="number" min="5" max="480" step="5" placeholder="Sin duración"></label>
             <label class="wide">Descripción breve <textarea name="description_short" maxlength="220" rows="2"></textarea></label>
             <label class="wide">Descripción ampliada <textarea name="description_long" maxlength="1200" rows="3"></textarea></label>
             <label>Imagen permitida
@@ -255,6 +275,21 @@
           </div>
         </div>
         <div data-catalog-list aria-live="polite"></div>
+      </section>
+      <section id="configuracion" aria-label="Configuración de disponibilidad" hidden>
+        <p class="catalog-warning">La duración se configura en el catálogo. Estos ajustes controlan la grilla pública, la preparación entre sesiones y los horarios de atención.</p>
+        <form class="catalog-editor" data-settings-form></form>
+        <section class="catalog-create">
+          <h2>Excepciones por fecha</h2>
+          <form class="catalog-editor" data-exception-form>
+            <label>Fecha <input name="day" type="date" required></label>
+            <label class="checks"><input name="closed" type="checkbox"> Cerrado todo el día</label>
+            <label>Abre <input name="open_time" type="time" step="300"></label>
+            <label>Cierra <input name="close_time" type="time" step="300"></label>
+            <button class="primary" type="submit">Guardar excepción</button>
+          </form>
+          <div data-exceptions-list></div>
+        </section>
       </section>
     </main>
   </div>

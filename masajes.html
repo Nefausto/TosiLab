@@ -233,7 +233,7 @@
           <p>Elegí un masaje y un día para ver los horarios libres. La confirmación se coordina por WhatsApp.</p>
           <div class="booking-note">
             <strong>Horarios de atención</strong>
-            <span>Lunes a viernes de 9 a 15 h · Sábados de 9 a 17 h</span>
+            <span data-public-hours>Consultá los horarios disponibles al elegir una fecha.</span>
           </div>
         </div>
         <form class="booking-form" data-booking-form>
@@ -243,6 +243,7 @@
               <option value="" selected disabled>Elegí una opción</option>
             </select>
           </label>
+          <p class="form-note" data-booking-duration hidden></p>
           <label data-booking-plan>
             Plan de atención
             <select name="plan" required>
@@ -391,8 +392,7 @@
       </div>
       <div class="footer-hours">
         <h3>Horarios</h3>
-        <span>Lunes a viernes: 9 a 15 h</span>
-        <span>Sábados: 9 a 17 h</span>
+        <span data-public-hours>Consultá los horarios disponibles al elegir una fecha.</span>
         <a class="footer-cta" href="#turnos">Reserva rápida</a>
       </div>
     </footer>
