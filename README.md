@@ -13,6 +13,13 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+### 2026-12-07 — Actualización de la agenda publicada
+
+- **Cloudflare:** [Agenda](https://tosilab.cheddar-droplet.workers.dev/agenda) publicada al 100 % en la versión `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1`, compilada desde `c03d146b07b0e9ef731a646304e44128ba0f1c1d` de `integration/consolidacion` con `node reorganizar.cjs` y Wrangler 4.171.0. Versión activa anterior: `9a85c298-56c6-4fc9-ae7a-b9ca7dcc677a`.
+- **Incluye:** bloqueo rápido, catálogo compacto y horarios semanales con las etiquetas de día corregidas. Pasaron las 41 pruebas y el empaquetado de prueba. En producción respondieron `200` Inicio, Enlaces, Masajes, agenda, su JavaScript actualizado y el catálogo público. No se ejecutaron migraciones ni se modificaron secretos; no se inició sesión ni se crearon turnos de prueba.
+
+### Ajustes locales incluidos en la publicación
+
 - **Horarios semanales (local, TOSI-005):** filas de lunes a domingo con estado y horarios alineados. Se corrigió el desfase entre la etiqueta visible y el día editado, sin migrar datos. 41 pruebas aprobadas; Chrome verificado en escritorio y móvil, con guardado y relectura en una base ficticia. Sin despliegue.
 
 - **Servicios y packs (local, TOSI-002):** catálogo separado en Masajes y Packs, con alta de borradores, edición rápida de precio y control de visibilidad por fila. Se conserva el editor completo. 41 pruebas de agenda aprobadas; Chrome probado en escritorio y móvil con datos ficticios, incluyendo sincronización con Enlaces y Masajes. Sin despliegue.

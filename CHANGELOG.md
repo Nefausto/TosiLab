@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Publicación de la actualización de la agenda
+- Cloudflare publicó `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1` al 100 %, con código de `c03d146b` en GitHub. Incluye los tres ajustes de agenda detallados debajo. La versión activa anterior era `9a85c298-56c6-4fc9-ae7a-b9ca7dcc677a`.
+- 41 pruebas aprobadas, paquete verificado con Wrangler 4.171.0 y comprobación en producción de páginas públicas, agenda, JavaScript actualizado y catálogo. Sin migraciones nuevas, cambios de secretos ni turnos de prueba.
+
 ## 2026-12-07 — Horarios semanales más claros (local)
 - TOSI-005: ajustes generales separados de la semana y una fila adaptable por día, con estado textual y casilla de cierre. La etiqueta ahora corresponde al día real de la API; el guardado conserva el orden que la API requiere. No cambian las reglas, el esquema ni los horarios guardados.
 - `node --test agenda.test.cjs`: 41/41. Chrome en escritorio y móvil: cierre por teclado, apertura táctil, guardado, relectura y correspondencia con el catálogo público en SQLite en memoria.
