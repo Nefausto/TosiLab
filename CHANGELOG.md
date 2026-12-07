@@ -2,9 +2,16 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-07 — Punto de pausa del desarrollo
+- Último código del punto de guardado: `49f4045` en `integration/consolidacion`. Se conservó la evidencia de QA existente y quedaron pendientes TOSI-012C, comprobaciones manuales y de Cloudflare, staging, TOSI-010 y publicación. Sin pruebas nuevas ni despliegue.
+
 ## 2026-12-07 — WebKit y simulador operativo TOSI-012
 - El evento redundante de la fecha ya consultada no borra el horario elegido. Una fecha distinta sigue invalidando la selección. Diagnóstico y regresión en [QA-RESULTS.md](docs/QA-RESULTS.md).
 - Auditoría de recuperación con HTTP real, perfiles operativos y procedimiento de staging sin provisionar. QUICK y expiración de 30 minutos iniciados, aún sin resultado de cierre al registrar esta entrada.
+
+## 2026-12-07 — Animaciones independientes de la turnera (local)
+- TOSI-010C/D: la guía de Mini Tosi y las reacciones laterales usan reproductores independientes. La apertura, los cambios y el cierre del formulario no cortan las reacciones en curso.
+- Chrome en escritorio y móvil: reacción lateral de WhatsApp, escena de masaje, reseñas táctiles, celebración de la guía, Masajes y movimiento reducido. 49 pruebas Node aprobadas. Sin cambios a reservas ni despliegue.
 
 ## 2026-12-07 — TOSI-012: recuperación y resistencia operativa
 - `5501bee`: una respuesta perdida ya no deja al visitante sin código tras un reintento automático exitoso. La API devuelve la retención original con su vencimiento intacto. Sin migración nueva.
@@ -20,6 +27,10 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 ## 2026-12-07 — Validación intensiva de TOSI-012 (local)
 - `node --test agenda.test.cjs`: 44/44. Dos casos nuevos cubren 200 solicitudes en cinco tandas, una sola retención por tanda, expiración exacta, integridad SQLite, acceso privado sin caché, límites semanales y totales por encima del límite de 200 filas del Historial.
 - Chromium: desconexión, HTTP 500, reintento, navegación rápida, respuesta compatible sin resumen y cierre de sesión. Wrangler 4.171.0 local: 24 solicitudes de retención, 12 transiciones concurrentes, persistencia tras reiniciar y liberación del bloqueo. Solo datos ficticios. No hubo cambios funcionales ni despliegue en esta etapa.
+
+## 2026-12-07 — Animaciones táctiles de Mini Tosi (local)
+- TOSI-010C: Inicio y Enlaces activan las reacciones al entrar las tarjetas en pantalla, sin interceptar enlaces. WhatsApp y «Visitar TosiLab» muestran una versión compacta de sus sprites. Se conserva el hover de escritorio y el fotograma estático con movimiento reducido.
+- Chrome: emulación táctil a 320 y 390 px, navegación al primer toque con destino externo simulado, animaciones de escritorio y guía de turnos. `node --test agenda.test.cjs`: 42/42. Sin despliegue.
 
 ## 2026-12-07 — Publicación del resumen semanal
 - TOSI-012: Cloudflare al 100 % en `c939de8d-be13-43f0-a5ee-35f2d3ccd098`, desde `278c0f0` de GitHub. Versión anterior: `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1`.

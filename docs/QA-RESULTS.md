@@ -26,3 +26,9 @@ Evidencia local de carga: `tosilab-qa-1Z1OBw/resistance.json` dentro de la carpe
 - **Simulador operativo:** muestra de 7 s configurados, 63 operaciones, 51 aceptadas, 12 rechazos esperados, 0 inesperados, un reinicio y cuatro recuperaciones; p50 19 ms, p95/p99 76 ms. Ver `tosilab-qa-IoX1Xf/operations.ndjson`. QUICK quedó iniciado con informe por lote en `tosilab-qa-4GbYfT`; no confundir el avance con una aprobación de los 15 min.
 - **Vencimiento sin acortar:** causa inicial y fin observables en la base del job `tosilab-qa-DOSeOP`. El ejecutor confirmó que la duración almacenada es de 30 min y quedó esperando la alarma, sin HTTP durante la espera. Resultado final pendiente: solo la aparición de `real-expiry.json` con estado `passed` demuestra la aprobación. Se cerró ordenadamente una corrida duplicada.
 - **Diseño remoto:** [QA-STAGING.md](QA-STAGING.md). Nada fue provisionado. No se ejecutaron los perfiles INTENSIVE, SOAK ni DAILY.
+
+## Punto de pausa — 2026-12-07
+
+- Se conservan los resultados ya verificados: 49 pruebas Node; recorrido de ambas turneras en Chromium, Firefox y WebKit en Windows; auditoría de recuperación por HTTP real, restauración local y muestra operativa de 63 operaciones. No se reejecutó ninguna prueba para este punto de guardado.
+- Al control de las 13:19 (Argentina), QUICK continuaba en estado `running`: 7.161 operaciones, 0 errores inesperados, 10 reinicios e integridad SQLite correcta en el último lote. No se considera aprobado hasta recuperar su resultado final.
+- La retención de 30 minutos seguía en espera, con vencimiento previsto a las 13:35:48 (Argentina) y sin `real-expiry.json` final. Se mantienen ambas corridas fuera del repositorio.

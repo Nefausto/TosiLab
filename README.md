@@ -14,13 +14,22 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+### Punto de pausa — 2026-12-07
+
+- Retomar desde el commit que registra este punto, en `integration/consolidacion`. El último commit de código del punto de guardado es `49f4045`; la corrección WebKit y el simulador están en `2981b6e` y `5d35407`. Los ajustes de Mini Tosi quedan como trabajo respaldado, sin dar por cerrada su integración.
+- Evidencia y pendientes: [resultados de QA](docs/QA-RESULTS.md) y [TOSI-012C](ROADMAP.md#tosi-012c--resistencia-prolongada-y-cierre-operativo). No se publicó desde este punto de pausa.
+
 - **Seguimiento TOSI-012 (local):** WebKit conservó el horario tras corregir el evento tardío de fecha; Chromium y Firefox también pasaron. Se agregó el [simulador y protocolo](AGENDA.md#simulador-operativo-y-vencimiento-real) y se diseñó [staging](docs/QA-STAGING.md) sin crear recursos remotos.
+
+- **Mini Tosi y turnera (local, TOSI-010C/D):** la guía y las reacciones laterales se reproducen por separado. Se verificaron Enlaces y Masajes en Chrome, incluida la escena de masaje, la celebración sin reiniciar una animación táctil y el movimiento reducido. 49 pruebas Node aprobadas. Sin despliegue.
 
 - **Resistencia operativa (TOSI-012, local):** 49 pruebas Node; 625 operaciones locales con 100 perfiles y hasta 50 solicitudes concurrentes. Recuperación ante pérdida de respuesta corregida sin cambiar esquema. Lector de pantalla, WebKit y resistencia prolongada pendientes. Sin push ni despliegue.
 
 - **Entorno integral aislado (TOSI-012, local):** `qa-agenda.cjs` genera credenciales y catálogo ficticios, crea datos con la API real de Wrangler local y comprueba el recorrido en Chrome y SQLite. También restaura una copia inicial aparte y compara sus registros y conteos. Ver [procedimiento reproducible](AGENDA.md#entorno-aislado-para-la-prueba-integral-tosi-012). Sin despliegue.
 
 - **Validación intensiva del resumen semanal (TOSI-012, local):** 44 pruebas aprobadas. Se verificaron conteos históricos por encima de 200 registros, concurrencia, expiración, recuperación de conexión y persistencia tras reiniciar Wrangler local. Solo datos ficticios; no se modificó producción.
+
+- **Mini Tosi en celular (local, TOSI-010C):** las reacciones de las tarjetas de Inicio y Enlaces se activan al entrar en pantalla táctil y se retiran solas, sin bloquear el primer toque. Probado en Chrome con emulación móvil a 320 y 390 px y en escritorio; 42 pruebas de agenda aprobadas. Sin despliegue.
 
 - **Resumen semanal publicado (TOSI-012):** mini calendario con acceso al detalle de cada día, contadores y gráfico por estado. Los bloqueos se muestran por separado. Cloudflare al 100 % en `c939de8d-be13-43f0-a5ee-35f2d3ccd098`, desde `278c0f09fb39932845eda64b7b08d1b265a749d1` de `integration/consolidacion`, con Wrangler 4.171.0. Versión anterior: `cf7a5020-33a7-4f8b-bfbe-2ce934f1c0b1`. Pasaron 42 pruebas, se verificó Chrome en local y se comprobaron las rutas y archivos publicados sin iniciar sesión en producción.
 

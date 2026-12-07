@@ -135,6 +135,12 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ## Fase 5 — Calidad y rendimiento
 
+### TOSI-012C — Resistencia prolongada y cierre operativo
+
+- Estado: pendiente; pausa de desarrollo del 2026-12-07. Retomar en `integration/consolidacion` desde el commit que registra el punto de pausa, sobre el código `49f4045`.
+- Recuperar los informes finales de QUICK y del vencimiento real de 30 minutos, y completar los perfiles prolongados pendientes. Ver [resultados de QA](docs/QA-RESULTS.md).
+- Se mantienen pendientes el lector de pantalla, Safari en dispositivo real, staging, verificación de secretos, migraciones y recuperación en Cloudflare, la integración de Mini Tosi (TOSI-010) y la publicación definitiva.
+
 ### TOSI-007 — Optimizar imágenes y recursos
 - Prioridad: Media.
 - Dependencias: TOSI-009; preservar logo, encuadre y calidad aprobados.
