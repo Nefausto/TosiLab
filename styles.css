@@ -537,6 +537,40 @@ p {
     var(--white);
 }
 
+.catalog-card-image {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: -4px 0 16px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.catalog-card-meta {
+  margin-top: auto;
+  color: var(--navy-2);
+  font-weight: 800;
+}
+
+.catalog-card-category {
+  margin-bottom: 8px;
+  color: var(--teal-dark);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.service-card details { margin: 0 0 12px; }
+.service-card details summary { cursor: pointer; color: var(--teal-dark); font-weight: 700; }
+.service-card details p { margin-top: 8px; }
+
+.service-card > a {
+  align-self: flex-start;
+  margin-top: auto;
+  color: var(--teal-dark);
+  font-weight: 800;
+}
+
+.service-card .catalog-card-meta + a { margin-top: 10px; }
+
 .service-link {
   display: inline-flex;
   align-items: center;

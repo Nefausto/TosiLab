@@ -173,37 +173,8 @@
           <span class="section-kicker">Servicios</span>
           <h2>Encontrá el masaje para vos</h2>
         </div>
-        <div class="service-grid">
-          <article class="service-card feature reveal">
-            <h3>Masaje descontracturante</h3>
-            <p>Para la tensión que se acumula en cuello, hombros y espalda durante el día. La presión se adapta a lo que te resulte cómodo.</p>
-            <a class="service-link" href="#turnos" data-booking-service-id="Masaje descontracturante" aria-label="Consultar turno para masaje descontracturante">Consultar turno</a>
-          </article>
-          <article class="service-card feature reveal">
-            <h3>Masaje deportivo</h3>
-            <p>Una descarga enfocada en los músculos que más usás al correr, entrenar o practicar tu deporte.</p>
-            <a class="service-link" href="#turnos" data-booking-service-id="Masaje deportivo" aria-label="Consultar turno para masaje deportivo">Consultar turno</a>
-          </article>
-          <article class="service-card reveal">
-            <h3>Masaje relajante</h3>
-            <p>Una sesión de presión suave y ritmo pausado para bajar un cambio y darte un momento de descanso.</p>
-            <a class="service-link" href="#turnos" data-booking-service-id="Masaje relajante" aria-label="Consultar turno para masaje relajante">Consultar turno</a>
-          </article>
-          <article class="service-card reveal">
-            <h3>Cervical y lumbar</h3>
-            <p>Si preferís dedicar la sesión a una zona puntual, podés elegir un masaje enfocado en el cuello o la parte baja de la espalda.</p>
-            <a class="service-link" href="#turnos" data-booking-service-id="Postural / cervical y lumbar" aria-label="Consultar turno para masaje cervical y lumbar">Consultar turno</a>
-          </article>
-          <article class="service-card reveal">
-            <h3>Descarga muscular</h3>
-            <p>Para cuando sentís las piernas, los brazos o la espalda cargados después de un día de esfuerzo físico o de muchas horas de pie.</p>
-            <a class="service-link" href="#turnos" data-booking-service-id="Descarga muscular" aria-label="Consultar turno para descarga muscular">Consultar turno</a>
-          </article>
-          <article class="service-card reveal">
-            <h3>Masaje para personas mayores</h3>
-            <p>Una sesión a tu ritmo, con presión suave y ajustes de posición para que estés cómodo durante el masaje.</p>
-            <a class="service-link" href="#turnos" data-booking-service-id="Masaje para personas mayores" aria-label="Consultar turno para masaje para personas mayores">Consultar turno</a>
-          </article>
+        <div class="service-grid" data-service-cards="services" aria-live="polite">
+          <p class="catalog-loading">Cargando servicios…</p>
         </div>
       </section>
 
@@ -242,31 +213,8 @@
           <span class="section-kicker">Packs</span>
           <h2>Planes para no empezar de cero cada vez.</h2>
         </div>
-        <div class="pricing-grid">
-          <article class="price-card reveal">
-            <span class="badge">Alivio sostenido</span>
-            <h3>Pack Recuperación</h3>
-            <p>4 sesiones para sostener evolución cuando hay molestias repetidas o mucha carga semanal.</p>
-            <a href="#turnos" data-booking-service-id="Pack Recuperación">Consultar pack</a>
-          </article>
-          <article class="price-card reveal">
-            <span class="badge">Entrenamiento</span>
-            <h3>Pack Gym Recovery</h3>
-            <p>Descarga deportiva para piernas, espalda y zonas exigidas por gimnasio o deporte.</p>
-            <a href="#turnos" data-booking-service-id="Pack Gym Recovery">Consultar pack</a>
-          </article>
-          <article class="price-card featured reveal">
-            <span class="badge">Relajación</span>
-            <h3>Pack Estrés Off</h3>
-            <p>Relajante + cervical para bajar tensión laboral acumulada y recuperar descanso.</p>
-            <a href="#turnos" data-booking-service-id="Pack Estrés Off">Consultar pack</a>
-          </article>
-          <article class="price-card reveal">
-            <span class="badge">Cuidado</span>
-            <h3>Pack Adultos Mayores</h3>
-            <p>Sesiones adaptadas, suaves y con seguimiento personalizado.</p>
-            <a href="#turnos" data-booking-service-id="Pack Adultos Mayores">Consultar pack</a>
-          </article>
+        <div class="pricing-grid" data-service-cards="packs" aria-live="polite">
+          <p class="catalog-loading">Cargando packs…</p>
         </div>
       </section>
 
@@ -274,9 +222,8 @@
         <div class="reveal">
           <span class="section-kicker">Gift Cards</span>
           <h2>Regalá bienestar sin caer en lo de siempre.</h2>
-          <p>Tarjetas regalo digitales para cumpleaños, aniversarios, padres, equipos de trabajo o alguien que necesita bajar un cambio.</p>
+          <div data-catalog-gift aria-live="polite"><p class="catalog-loading">Cargando opciones de regalo…</p></div>
         </div>
-        <a class="btn btn-secondary dark reveal" href="https://wa.me/5492216324432?text=Hola%2C%20quiero%20pedir%20una%20Gift%20Card." target="_blank" rel="noopener">Pedir mi Gift Card por WhatsApp</a>
       </section>
 
       <section class="section booking" id="turnos">
@@ -294,24 +241,6 @@
             ¿Qué te interesa?
             <select name="service" required>
               <option value="" selected disabled>Elegí una opción</option>
-              <option value="Orientación">No sé qué masaje elegir</option>
-              <optgroup label="Masajes">
-              <option value="Masaje descontracturante">Masaje descontracturante</option>
-              <option value="Masaje deportivo">Masaje deportivo</option>
-              <option value="Masaje relajante">Masaje relajante</option>
-              <option value="Postural / cervical y lumbar">Cervical y lumbar</option>
-              <option>Descarga muscular</option>
-              <option>Masaje para personas mayores</option>
-              </optgroup>
-              <optgroup label="Packs">
-                <option>Pack Recuperación</option>
-                <option>Pack Gym Recovery</option>
-                <option>Pack Estrés Off</option>
-                <option>Pack Adultos Mayores</option>
-              </optgroup>
-              <optgroup label="Gift Card">
-                <option value="Gift Card">Gift Card</option>
-              </optgroup>
             </select>
           </label>
           <label data-booking-plan>

@@ -65,9 +65,11 @@ test("catalog starts with existing options and persists added and hidden service
   const db = new DatabaseSync(":memory:");
   const call = client(db);
   const initial = await call("catalog");
-  assert.equal(initial.services.length, 12);
+  assert.equal(initial.services.length, 14);
   assert.equal(initial.services.find(service => service.id === "cuerpo-completo").price, 45000);
   assert.equal(initial.services.find(service => service.id === "localizado").price, 35000);
+  assert.equal(initial.services.find(service => service.id === "gift-card").price_mode, "quote");
+  assert.equal(initial.services.find(service => service.id === "gift-card").booking_mode, "inquiry");
   assert.equal((await call("admin/catalog", { action: "add", name: "Pack nuevo", kind: "pack" })).status, 401);
   const created = await call("admin/catalog", { action: "add", name: "Pack nuevo", kind: "pack", price: 90000 }, true);
   const added = created.services.find(service => service.name === "Pack nuevo");
@@ -101,9 +103,12 @@ test("price migration keeps existing options and prices remain editable", async 
     INSERT INTO booking_catalog VALUES ('custom', 'Masaje especial', 'massage', 0);`);
   const call = client(db);
   const catalog = await call("admin/catalog", null, true);
-  assert.deepEqual(catalog.services.find(service => service.id === "custom"), {
-    id: "custom", name: "Masaje especial", kind: "massage", active: 0, price: null
-  });
+  const custom = catalog.services.find(service => service.id === "custom");
+  assert.equal(custom.name, "Masaje especial");
+  assert.equal(custom.active, 0);
+  assert.equal(custom.price, null);
+  assert.equal(custom.service_type, "massage");
+  assert.equal(custom.price_mode, "quote");
   assert.ok(db.prepare("PRAGMA table_info(appointments)").all().some(column => column.name === "origin_key"));
   const edit = { action: "setPrice", id: "cuerpo-completo", price: 47000 };
   assert.equal((await call("admin/catalog", edit)).status, 401);
@@ -113,6 +118,91 @@ test("price migration keeps existing options and prices remain editable", async 
   assert.equal((await reopened("catalog")).services.find(service => service.id === edit.id).price, 47000);
   await reopened("admin/catalog", { ...edit, price: null }, true);
   assert.equal((await reopened("catalog")).services.find(service => service.id === edit.id).price, null);
+});
+
+test("catalog CRUD validates fields, synchronizes visibility, archives safely, and preserves booking snapshots", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const draft = {
+    action: "create", name: "Masaje de prueba", service_type: "massage", category: "Masajes",
+    price: 53000, price_mode: "fixed", duration_minutes: 40, description_short: "Texto ficticio corto",
+    description_long: "Texto ficticio ampliado", image_ref: "tosilab-masaje-portada", sort_order: 250,
+    active: false, archived: false, booking_mode: "appointment", show_in_booking: false, show_on_services: false
+  };
+  assert.equal((await call("admin/catalog", draft)).status, 401);
+  assert.equal((await call("admin/catalog", { ...draft, price: -1 }, true)).status, 400);
+  assert.equal((await call("admin/catalog", { ...draft, image_ref: "https://bad.example/xss" }, true)).status, 400);
+  assert.equal((await call("admin/catalog", { ...draft, description_short: "x".repeat(221) }, true)).status, 400);
+  const created = await call("admin/catalog", draft, true);
+  assert.equal(created.status, 200);
+  const item = created.services.find(service => service.name === draft.name);
+  assert.ok(item.id);
+  assert.equal(item.active, 0);
+  assert.equal((await call("catalog")).services.some(service => service.id === item.id), false);
+  assert.equal((await call("hold", { day, time: "09:00", service: item.id })).error, "service_unavailable");
+
+  const published = { ...draft, action: "update", id: item.id, active: true, show_in_booking: true, show_on_services: true };
+  const update = await call("admin/catalog", published, true);
+  assert.equal(update.status, 200);
+  const publicService = (await call("catalog")).services.find(service => service.id === item.id);
+  assert.equal(publicService.description_short, draft.description_short);
+  assert.equal(publicService.sort_order, 250);
+  assert.equal(publicService.duration_minutes, 40);
+  const publicOrder = (await call("catalog")).services.map(service => service.id);
+  assert.ok(publicOrder.indexOf(item.id) > publicOrder.indexOf("gift-card"));
+
+  const [time] = (await call("availability?day=" + day)).available;
+  const held = await call("hold", { day, time, service: item.id });
+  assert.equal(held.status, 201);
+  const snapshotBefore = db.prepare(`SELECT service_id, service_name_snapshot, service_price_snapshot,
+    service_price_mode_snapshot, service_duration_snapshot FROM appointments WHERE id = ?`).get(held.id);
+  assert.deepEqual({ ...snapshotBefore }, {
+    service_id: item.id, service_name_snapshot: "Masaje de prueba", service_price_snapshot: 53000,
+    service_price_mode_snapshot: "fixed", service_duration_snapshot: 40
+  });
+
+  const edited = { ...published, name: "Masaje cambiado", price: 61000, duration_minutes: 55, description_short: "Cambio posterior" };
+  assert.equal((await call("admin/catalog", edited, true)).status, 200);
+  const snapshotAfter = db.prepare("SELECT service_name_snapshot, service_price_snapshot, service_duration_snapshot FROM appointments WHERE id = ?").get(held.id);
+  assert.deepEqual({ ...snapshotAfter }, { service_name_snapshot: "Masaje de prueba", service_price_snapshot: 53000, service_duration_snapshot: 40 });
+
+  const duplicate = await call("admin/catalog", { action: "duplicate", id: item.id }, true);
+  const copy = duplicate.services.find(service => service.name === "Masaje cambiado (copia)");
+  assert.ok(copy && copy.id !== item.id);
+  assert.equal(copy.active, 0);
+  assert.equal(copy.show_in_booking, 0);
+  assert.equal((await call("admin/catalog", { action: "archive", id: item.id }, true)).status, 200);
+  assert.equal((await call("catalog")).services.some(service => service.id === item.id), false);
+  const archived = (await call("admin/catalog", null, true)).services.find(service => service.id === item.id);
+  assert.equal(archived.archived, 1);
+  assert.equal((await call("hold", { day, time: "10:00", service: item.id })).error, "service_unavailable");
+  assert.equal((await call("admin/catalog", { action: "restore", id: item.id }, true)).status, 200);
+  const restored = (await call("admin/catalog", null, true)).services.find(service => service.id === item.id);
+  assert.equal(restored.archived, 0);
+  assert.equal(restored.active, 0);
+  assert.equal(restored.show_in_booking, 0);
+  assert.ok(db.prepare("SELECT 1 FROM appointments WHERE id = ?").get(held.id));
+});
+
+test("legacy catalog migration is repeatable and preserves custom prices and reservation history", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE booking_catalog (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1, price INTEGER);
+    INSERT INTO booking_catalog VALUES ('cuerpo-completo', 'Nombre personalizado', 'massage', 1, 47000);
+    CREATE TABLE appointments (id TEXT PRIMARY KEY, day TEXT NOT NULL, time TEXT NOT NULL,
+    status TEXT NOT NULL, expires INTEGER, UNIQUE (day, time));
+    INSERT INTO appointments VALUES ('legacy', '2030-01-07', '09:00', 'confirmed', NULL);`);
+  const call = client(db);
+  const first = (await call("admin/catalog", null, true)).services.find(service => service.id === "cuerpo-completo");
+  assert.equal(first.name, "Nombre personalizado");
+  assert.equal(first.price, 47000);
+  assert.equal(first.price_mode, "fixed");
+  assert.equal(db.prepare("SELECT service_id FROM appointments WHERE id = 'legacy'").get().service_id, null);
+  db.prepare("UPDATE booking_catalog SET description_short = 'Descripción propia' WHERE id = 'cuerpo-completo'").run();
+  const reopened = client(db);
+  const second = (await reopened("admin/catalog", null, true)).services.find(service => service.id === "cuerpo-completo");
+  assert.equal(second.description_short, "Descripción propia");
+  assert.ok(db.prepare("SELECT 1 FROM appointments WHERE id = 'legacy'").get());
 });
 
 test("agenda schema migration preserves existing pending reservations", async () => {
@@ -146,13 +236,18 @@ test("service booking links use catalog IDs and shared Enlaces turnera uses Masa
   const links = [...page.matchAll(/data-booking-service-id="([^"]+)"/g)].map(match => match[1]);
   const script = readFileSync("script.js", "utf8");
   const enlaces = readFileSync("index.html", "utf8");
-  assert.equal(links.length, 10);
-  assert.equal(new Set(links).size, links.length);
+  assert.equal(links.length, 0);
 
   const { services } = await client()("catalog");
   const catalogIds = new Set(services.map(service => service.id));
-  for (const id of links) assert.ok(catalogIds.has(id), `unknown catalog service ID: ${id}`);
-  assert.match(script, /querySelectorAll\("\[data-booking-service-id\]"\)/);
+  for (const id of ["cuerpo-completo", "localizado", "Masaje descontracturante", "Pack Recuperación", "orientacion", "gift-card"]) {
+    assert.ok(catalogIds.has(id), `missing stable catalog ID: ${id}`);
+  }
+  assert.match(script, /link\.dataset\.bookingServiceId = service\.id/);
+  assert.match(script, /document\.addEventListener\("click"/);
+  assert.match(page, /data-service-cards="services"/);
+  assert.match(page, /data-service-cards="packs"/);
+  assert.doesNotMatch(page, /<option(?:\s|>)\s*(?:Masaje|Pack|Gift Card|No sé qué)/);
   assert.match(script, /item\.id/);
   assert.match(enlaces, /data-booking-source/);
   assert.match(enlaces, /data-booking-disclosure/);

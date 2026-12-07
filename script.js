@@ -9,6 +9,104 @@ const blogExpandedContent = document.querySelector("[data-blog-expanded-content]
 const blogClose = document.querySelector("[data-blog-close]");
 const whatsappNumber = "5492216324432";
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
+const catalogImages = Object.freeze({
+  "tosilab-masaje-portada": "/assets/tosilab-masaje-portada.webp",
+  "tosilab-foto-portada": "/assets/tosilab-foto-portada.webp",
+  "hero-masaje-terapeutico": "/assets/hero-masaje-terapeutico.png"
+});
+
+function catalogPriceLabel(service) {
+  if (service.price_mode === "free") return "Gratis";
+  if (service.price_mode === "quote" || service.price == null) return "Consultar precio";
+  const amount = bookingPrice.format(service.price);
+  return service.price_mode === "from" ? `Desde ${amount}` : amount;
+}
+
+function serviceNameIncludesDuration(service) {
+  return service.duration_minutes && new RegExp(`\\(?${service.duration_minutes}\\s*min\\)?`, "i").test(service.name);
+}
+
+function renderServiceCard(service, pack = false) {
+  const article = document.createElement("article");
+  article.className = pack ? "price-card reveal is-visible" : "service-card reveal is-visible";
+  if (pack && service.id === "Pack Estrés Off") article.classList.add("featured");
+  if (!pack && ["Masaje descontracturante", "Masaje deportivo"].includes(service.id)) article.classList.add("feature");
+  if (service.image_ref && Object.hasOwn(catalogImages, service.image_ref)) {
+    const image = document.createElement("img");
+    image.className = "catalog-card-image";
+    image.src = catalogImages[service.image_ref];
+    image.alt = "";
+    image.loading = "lazy";
+    image.width = 560;
+    image.height = 320;
+    article.append(image);
+  }
+  const heading = document.createElement("h3");
+  heading.textContent = service.name;
+  if (service.category) {
+    const category = document.createElement("span");
+    category.className = "catalog-card-category";
+    category.textContent = service.category;
+    article.append(category);
+  }
+  const description = document.createElement("p");
+  description.textContent = service.description_short || "Escribime para conocer los detalles de esta opción.";
+  article.append(heading, description);
+  if (service.description_long) {
+    const more = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Más información";
+    const longDescription = document.createElement("p");
+    longDescription.textContent = service.description_long;
+    more.append(summary, longDescription);
+    article.append(more);
+  }
+  const meta = [];
+  if (service.duration_minutes && !serviceNameIncludesDuration(service)) meta.push(`${service.duration_minutes} min · duración informativa`);
+  meta.push(catalogPriceLabel(service));
+  const price = document.createElement("p");
+  price.className = "catalog-card-meta";
+  price.textContent = meta.join(" · ");
+  article.append(price);
+  const link = document.createElement("a");
+  link.href = "#turnos";
+  link.dataset.bookingServiceId = service.id;
+  link.textContent = service.booking_mode === "inquiry" ? "Consultar por WhatsApp" : pack ? "Consultar pack" : "Consultar turno";
+  article.append(link);
+  return article;
+}
+
+function renderPublicCatalog(services) {
+  const serviceContainer = document.querySelector('[data-service-cards="services"]');
+  const packContainer = document.querySelector('[data-service-cards="packs"]');
+  const giftContainer = document.querySelector("[data-catalog-gift]");
+  const visible = services.filter(service => service.active && !service.archived && service.show_on_services);
+  if (serviceContainer) {
+    const entries = visible.filter(service => !["pack", "gift_card"].includes(service.service_type));
+    serviceContainer.replaceChildren(...(entries.length ? entries.map(item => renderServiceCard(item)) : [document.createTextNode("No hay servicios publicados en este momento.")]));
+  }
+  if (packContainer) {
+    const entries = visible.filter(service => service.service_type === "pack");
+    packContainer.replaceChildren(...(entries.length ? entries.map(item => renderServiceCard(item, true)) : [document.createTextNode("No hay packs publicados en este momento.")]));
+  }
+  if (giftContainer) {
+    const entries = visible.filter(service => service.service_type === "gift_card");
+    giftContainer.replaceChildren(...entries.map(item => {
+      const wrapper = document.createElement("div");
+      const heading = document.createElement("h3");
+      heading.textContent = item.name;
+      const description = document.createElement("p");
+      description.textContent = item.description_short || "Consultá por WhatsApp.";
+      const link = document.createElement("a");
+      link.href = "#turnos";
+      link.dataset.bookingServiceId = item.id;
+      link.className = "btn btn-secondary dark reveal is-visible";
+      link.textContent = "Consultar Gift Card";
+      wrapper.append(heading, description, link);
+      return wrapper;
+    }));
+  }
+}
 
 const blogArticles = {
   cuello: {
@@ -72,27 +170,27 @@ function initBookingForm(bookingForm) {
   let submitting = false;
   let loadingCatalog = false;
   let catalogLoaded = false;
+  let servicesById = new Map();
   let requestedServiceId = "";
   let applyingRequestedService = false;
 
   function syncBookingFields() {
-    const isGift = bookingService.value === "Gift Card";
-    const showPlan = Boolean(bookingService.value) && !isGift &&
-      bookingService.value !== "Orientación" &&
-      bookingService.selectedOptions[0]?.parentElement.label !== "Packs";
+    const service = servicesById.get(bookingService.value);
+    const isInquiry = service?.booking_mode === "inquiry";
+    const showPlan = service?.service_type === "massage";
 
     bookingPlan.disabled = !showPlan;
     bookingPlan.closest("[data-booking-plan]").hidden = !showPlan;
-    bookingDate.disabled = isGift || localPreview;
+    bookingDate.disabled = !service || isInquiry || localPreview;
     bookingDate.required = !bookingDate.disabled;
     bookingTime.disabled = bookingDate.disabled || bookingTime.options.length < 2;
-    bookingTime.required = !isGift && !localPreview;
+    bookingTime.required = !bookingDate.disabled;
     bookingDate.closest("[data-booking-schedule]").hidden = bookingDate.disabled;
-    bookingSubmit.textContent = isGift || localPreview ? "Consultar por WhatsApp" : "Solicitar turno por WhatsApp";
-    bookingNote.textContent = isGift
-      ? "Consultá valores y opciones de entrega por WhatsApp."
+    bookingSubmit.textContent = !service || isInquiry || localPreview ? "Consultar por WhatsApp" : "Solicitar turno por WhatsApp";
+    bookingNote.textContent = isInquiry
+      ? (service.description_short || "Consultá por WhatsApp.")
       : localPreview
-        ? "La agenda en vivo está disponible en el sitio servido en línea."
+        ? "El catálogo y los horarios actuales se consultan desde el sitio en línea."
         : "El horario se guarda por 30 minutos mientras coordinás por WhatsApp.";
   }
 
@@ -102,31 +200,48 @@ function initBookingForm(bookingForm) {
   bookingDate.max = agendaDate.format(new Date(+today + 30 * 86400000));
 
   async function loadCatalog() {
-    if (localPreview || loadingCatalog) return;
+    if (loadingCatalog) return;
     loadingCatalog = true;
     try {
+      if (localPreview) throw new Error("Catalog unavailable in file preview");
       const response = await fetch("/api/agenda/catalog", { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error("Catalog unavailable");
       const { services } = await response.json();
       const selected = requestedServiceId || bookingService.value;
-      for (const [kind, label] of [["massage", "Masajes"], ["pack", "Packs"]]) {
-        const group = Array.from(bookingService.querySelectorAll("optgroup")).find(item => item.label === label);
-        const entries = services.filter(item => item.kind === kind);
-        group.replaceChildren(...entries.map(item => new Option(
-          item.price == null ? item.name : `${item.name} · ${bookingPrice.format(item.price)}`, item.id
-        )));
-        group.hidden = !entries.length;
-      }
+      servicesById = new Map(services.filter(item => item.active && !item.archived && item.show_in_booking).map(item => [item.id, item]));
+      const categories = [...new Set([...servicesById.values()].map(item => item.category))];
+      const groups = categories.map(category => {
+        const group = document.createElement("optgroup");
+        group.label = category;
+        const items = [...servicesById.values()].filter(item => item.category === category).sort((a, b) => a.sort_order - b.sort_order);
+        for (const item of items) {
+          const labels = [item.name];
+          if (item.duration_minutes && !serviceNameIncludesDuration(item)) labels.push(`${item.duration_minutes} min · duración informativa`);
+          labels.push(catalogPriceLabel(item));
+          group.append(new Option(labels.join(" · "), item.id));
+        }
+        return group;
+      });
+      bookingService.replaceChildren(new Option("Elegí una opción", "", true, true), ...groups);
+      bookingService.options[0].disabled = true;
+      bookingService.disabled = servicesById.size === 0;
+      renderPublicCatalog(services);
+      catalogLoaded = true;
       const hasSelection = Array.from(bookingService.options).some(option => option.value === selected);
       bookingService.value = hasSelection ? selected : "";
-      if (selected !== bookingService.value) syncBookingFields();
+      syncBookingFields();
       if (requestedServiceId && !hasSelection) {
         bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
       }
       requestedServiceId = "";
-      catalogLoaded = true;
     } catch {
-      // Keep the last known catalog if the network is temporarily unavailable.
+      servicesById.clear();
+      bookingService.replaceChildren(new Option("Catálogo no disponible", "", true, true));
+      bookingService.disabled = true;
+      bookingDate.disabled = true;
+      bookingTime.disabled = true;
+      bookingNote.textContent = "No pudimos cargar el catálogo actualizado. Podés consultar directamente por WhatsApp.";
+      renderPublicCatalog([]);
     } finally {
       loadingCatalog = false;
     }
@@ -194,13 +309,14 @@ function initBookingForm(bookingForm) {
     const name = formData.get("name").trim();
     const notes = formData.get("notes").trim();
     const lines = [name ? `Hola, soy ${name}.` : "¡Hola!"];
+    const selectedService = servicesById.get(service);
 
-    if (service === "Gift Card") {
+    if (selectedService?.service_type === "gift_card") {
       lines.push("Quisiera consultar las opciones y valores de las Gift Cards.");
+    } else if (selectedService?.service_type === "consultation") {
+      lines.push("Quisiera coordinar un turno. ¿Me pueden orientar sobre qué masaje elegir?");
     } else {
-      lines.push(service === "Orientación"
-        ? "Quisiera coordinar un turno. ¿Me pueden orientar sobre qué masaje elegir?"
-        : `Quisiera consultar disponibilidad para: ${bookingService.selectedOptions[0]?.text || service}.`);
+      lines.push(`Quisiera consultar disponibilidad para: ${selectedService?.name || service}.`);
       if (plan) lines.push(`Plan: ${plan}`);
       if (date) lines.push(`Día preferido: ${formatDate(date)}`);
       if (time) lines.push(`Horario preferido: ${time}`);
@@ -213,8 +329,13 @@ function initBookingForm(bookingForm) {
   bookingForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submitting) return;
+    const selectedService = servicesById.get(bookingService.value);
+    if (!selectedService) {
+      bookingNote.textContent = "Elegí una opción del catálogo para continuar.";
+      return;
+    }
     let message = buildWhatsAppMessage();
-    if (bookingService.value !== "Gift Card" && !localPreview) {
+    if (selectedService.booking_mode !== "inquiry" && !localPreview) {
       if (!bookingTime.value || bookingTime.disabled) {
         bookingNote.textContent = "Elegí un día y un horario disponible para solicitar el turno.";
         return;
@@ -257,22 +378,21 @@ function initBookingForm(bookingForm) {
     window.location.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
   });
 
-  document.querySelectorAll("[data-booking-service-id]").forEach((link) => {
-    link.addEventListener("click", (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const serviceId = link.dataset.bookingServiceId;
-      const isAvailable = Array.from(bookingService.options).some(option => option.value === serviceId);
-      requestedServiceId = serviceId;
-      applyingRequestedService = true;
-      bookingService.value = isAvailable ? serviceId : "";
-      bookingService.dispatchEvent(new Event("change"));
-      applyingRequestedService = false;
-      if (!isAvailable && catalogLoaded) {
-        requestedServiceId = "";
-        bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
-      }
-      bookingService.focus({ preventScroll: true });
-    });
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest?.("[data-booking-service-id]");
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const serviceId = link.dataset.bookingServiceId;
+    const isAvailable = Array.from(bookingService.options).some(option => option.value === serviceId);
+    requestedServiceId = serviceId;
+    applyingRequestedService = true;
+    bookingService.value = isAvailable ? serviceId : "";
+    bookingService.dispatchEvent(new Event("change"));
+    applyingRequestedService = false;
+    if (!isAvailable && catalogLoaded) {
+      requestedServiceId = "";
+      bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
+    }
+    bookingService.focus({ preventScroll: true });
   });
 }
 

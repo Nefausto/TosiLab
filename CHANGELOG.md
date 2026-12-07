@@ -2,6 +2,15 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-06 — Implementación local TOSI-002
+- Se agregó un catálogo administrable con campos de tipo/categoría, precios fijos/desde/a consultar/gratis, duración informativa, descripciones, recursos gráficos permitidos, orden, estado, archivo y visibilidad.
+- La migración aditiva preserva IDs, precios existentes, servicios personalizados, bloqueos y reservas antiguas. Las nuevas reservas registran snapshots del servicio, sin almacenar datos de cliente en ese snapshot.
+- Los selectores de Enlaces/Masajes y las tarjetas públicas consultan la misma API; se retiraron las listas estáticas duplicadas de servicios, packs y Gift Card.
+- El panel permite crear borradores, editar, filtrar, activar, duplicar, archivar y restaurar. La duración no modifica los bloques de agenda.
+- `node --test agenda.test.cjs`: 19 pruebas aprobadas, 0 fallidas. `node --check agenda.js`, `node --check agenda-admin.js` y `node --check script.js` terminaron sin errores. `git -c core.whitespace=cr-at-eol diff --check` no encontró errores; se indicó `cr-at-eol` porque el entorno usa `core.autocrlf=true`.
+- El intento de servidor HTTP local no pudo sostener un listener en el entorno y no hubo revisión visual en navegador. Wrangler/workerd tampoco está disponible; la migración del Durable Object y la paridad con producción no se verificaron. No se accedió ni modificó producción.
+- Sin push, merge, migración productiva ni despliegue. TOSI-010A continúa sin cambios.
+
 ## 2026-12-06 — TOSI-003/006 y propuesta TOSI-002
 - Reservas: límite transaccional por origen HMAC de 4 intentos válidos/10 minutos y 2 retenciones pendientes simultáneas; lecturas de disponibilidad/catálogo quedan fuera de esos contadores. Excesos devuelven 429/Retry-After, duplicados 409; liberaciones/vencimientos dejan de contar.
 - Acceso administrativo: 5 fallos/15 minutos por origen, expiración automática, reinicio al autenticarse correctamente y comparación constante del hash; todas las rutas administrativas comparten protección. No hay bloqueo global y una sesión válida no suma fallos.
