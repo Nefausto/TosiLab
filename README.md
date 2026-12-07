@@ -23,9 +23,9 @@ El visitante llega a Enlaces o Masajes, consulta información y selecciona opci�
 | Turnera | Disponibilidad por bloques, solicitud pendiente por 30 minutos y coordinación por WhatsApp; no confirma automáticamente. |
 | Agenda (/agenda) | Acceso por clave; vista semanal, bloqueo/desbloqueo, confirmación/liberación y gestor de catálogo con edición, visibilidad, duplicación, archivo y restauración. No hay estado «completado». |
 | Persistencia | Durable Object SQLite en Cloudflare; SQLite local con el servidor Node. |
-| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos abiertos en [AUDITORIA.md](AUDITORIA.md). TOSI-001/002/003/006/011 implementados y probados localmente; TOSI-002 aún requiere revisión visual interactiva y validación del runtime Cloudflare. TOSI-003/006 requieren el secreto HMAC de origen antes de publicar. Sin despliegue. |
+| Pendientes | Ver [ROADMAP.md](ROADMAP.md) y los hallazgos abiertos en [AUDITORIA.md](AUDITORIA.md). TOSI-001/002/003/006/011 tienen implementación local y pruebas automatizadas; TOSI-002 sigue pendiente de validación interactiva en un servidor correspondiente a esta rama y del runtime Cloudflare. TOSI-003/006 requieren el secreto HMAC de origen antes de publicar. TOSI-005 tiene diseño, no implementación. Sin despliegue. |
 
-El catálogo es la fuente única de servicios, packs, Gift Cards y turneras. Precios iniciales conservados: $45.000 cuerpo completo y $35.000 localizado; los demás siguen como «A consultar» hasta que el administrador defina otro valor. La duración es informativa: la agenda todavía ofrece bloques fijos de una hora.
+El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turneras. Los valores actuales de $45.000 para cuerpo completo y $35.000 para localizado se conservan como datos existentes, no se proponen como nuevos precios. No se agregan servicios ni duraciones comerciales por defecto; el propietario configura las duraciones. Hasta TOSI-005, la agenda todavía ocupa bloques fijos de una hora.
 
 ## Arquitectura
 
@@ -83,7 +83,7 @@ Para recuperarlo, extraé el ZIP en una carpeta nueva fuera del repo, sin sobres
 
 ## Próximas etapas
 
-Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). TOSI-001/002/003/006/011 están implementados y probados localmente; TOSI-002 conserva pendiente la revisión visual en navegador y validación del Worker runtime. TOSI-003/006 no se publicaron: `wrangler.jsonc` exige `TOSILAB_AGENDA_KEY` y `TOSILAB_RATE_LIMIT_HMAC_KEY` como secretos requeridos; revisar sus nombres antes de cualquier publicación autorizada. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
+Ver tareas, dependencias y criterios de aceptación en [ROADMAP.md](ROADMAP.md). TOSI-002 mantiene pendiente la revisión visual de esta rama y validación del Worker runtime. TOSI-005 debe usar solo servicios activos configurados por el propietario; una duración vacía queda sin definir hasta que el propietario la establezca. No se encontraron referencias a presoterapia en el repositorio al 2026-12-06. TOSI-003/006 no se publicaron: `wrangler.jsonc` exige `TOSILAB_AGENDA_KEY` y `TOSILAB_RATE_LIMIT_HMAC_KEY` como secretos requeridos; revisar sus nombres antes de cualquier publicación autorizada. La clave administrativa productiva no se cambió. No desplegar sin autorización expresa.
 
 ## Criterios de finalización
 

@@ -11,6 +11,13 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - El intento de servidor HTTP local no pudo sostener un listener en el entorno y no hubo revisión visual en navegador. Wrangler/workerd tampoco está disponible; la migración del Durable Object y la paridad con producción no se verificaron. No se accedió ni modificó producción.
 - Sin push, merge, migración productiva ni despliegue. TOSI-010A continúa sin cambios.
 
+## 2026-12-06 — Validación de TOSI-002 y diseño de TOSI-005
+- Se reejecutó `node --test agenda.test.cjs`: 19 pruebas aprobadas, 0 fallidas; `node --version` informó v22.13.0.
+- No hay ejecutables ni paquetes locales de Wrangler/workerd; no se instalaron dependencias. El proceso Node de prueba, incluso en intento elevado, no expuso listener en 127.0.0.1:5311 y el navegador no conectó. La pestaña preexistente 127.0.0.1:5306 mostró contenido que no corresponde a la rama; no se usó como validación de TOSI-002. AGENDA.md documenta la repetición desde PowerShell normal con SQLite en memoria.
+- La búsqueda de «presoterapia» en el repositorio no encontró resultados. No se eliminó contenido ni se incorporó servicio alguno.
+- Se amplió el diseño de TOSI-005: fuente exclusiva en catálogo activo, duraciones solo configuradas por el propietario, grilla interna de 5 minutos, frecuencia pública independiente, buffers, intervalos y estrategia de migración/reversión. No se implementó la lógica variable.
+- Sin push, merge, cambios de secretos, migración productiva o despliegue.
+
 ## 2026-12-06 — TOSI-003/006 y propuesta TOSI-002
 - Reservas: límite transaccional por origen HMAC de 4 intentos válidos/10 minutos y 2 retenciones pendientes simultáneas; lecturas de disponibilidad/catálogo quedan fuera de esos contadores. Excesos devuelven 429/Retry-After, duplicados 409; liberaciones/vencimientos dejan de contar.
 - Acceso administrativo: 5 fallos/15 minutos por origen, expiración automática, reinicio al autenticarse correctamente y comparación constante del hash; todas las rutas administrativas comparten protección. No hay bloqueo global y una sesión válida no suma fallos.
