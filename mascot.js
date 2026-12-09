@@ -5,7 +5,6 @@
     reviewVersion: "?v=5",
     storageKey: "tosilab-mini-tosi",
     desktop: "(min-width: 880px)",
-    rest: [11000, 19000],
     roamingSize: 96,
     curiousSize: 122,
     curiousHandRows: [108, 108, 108, 108, 104, 104, 104, 104, 99, 99, 99, 101],
@@ -13,7 +12,6 @@
     contact: { peek: [94, 82], push: [91, 62], point: [93, 46] },
     pushTravel: [0, 0, 0, 0, 0, 0, 2, 5, 2, 0, 0, 0],
     copy: {
-      greeting: "¡Hola! Bienvenido a TOSI LAB.",
       welcome: "¡Hola! Soy Faus. Te ayudo a coordinar tu sesión. ¿Qué tipo de masaje te interesa?",
       service: "¿Qué tipo de masaje te interesa?",
       date: "¿Qué día te gustaría venir?",
@@ -46,10 +44,9 @@
   const touch = matchMedia("(hover: none)");
   const dock = document.createElement("div");
   dock.className = "mini-tosi-dock";
-  dock.hidden = Boolean(disclosure);
+  dock.hidden = true;
   dock.innerHTML = '<span class="mini-tosi-home" aria-hidden="true"></span><p class="mini-tosi-dialog" aria-hidden="true" hidden></p>';
   if (disclosure) mount.before(dock);
-  else mount.append(dock);
   const home = dock.querySelector(".mini-tosi-home");
   const bubble = dock.querySelector(".mini-tosi-dialog");
   const toggle = document.createElement("button");
@@ -67,13 +64,13 @@
   guide.append(guideHome, guideBubble);
   const ambient = createPlayer(home, dock);
   const assistant = createPlayer(guideHome, guide);
-  const { canvas, play, clock, stop } = ambient;
+  const { canvas, play, stop } = ambient;
 
   let enabled = true;
   try { enabled = localStorage.getItem(settings.storageKey) !== "off"; } catch {}
   document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
   let manifest, form, observer, field, roaming;
-  let greeted = false, openGreet = false, bookingStage = "", guideActive = false, guideKey = "", guideOwnsSpace = false;
+  let openGreet = false, bookingStage = "", guideActive = false, guideKey = "", guideOwnsSpace = false;
   const touchVisible = new Set();
   const touchPlayed = new WeakSet();
   const images = new Map();
@@ -213,6 +210,8 @@
     delete document.documentElement.dataset.miniTosiRoaming;
     canvas.hidden = false;
     canvas.classList.remove("mini-tosi-roaming");
+    canvas.style.removeProperty("left");
+    canvas.style.removeProperty("top");
     canvas.style.clipPath = "";
     canvas.style.removeProperty("--mini-tosi-size");
     parent.append(canvas);
@@ -221,19 +220,8 @@
   function rest() {
     bubble.hidden = true;
     park();
-    if (disclosure) {
-      stop();
-      nextTouchCard();
-      return;
-    }
-    play("idle", { done: () => clock(() => {
-      const review = document.querySelector(".links a[href*='writereview']");
-      if (review && desktop.matches && Math.random() < .25) {
-        const box = review.getBoundingClientRect();
-        if (box.top >= 90 && box.bottom <= innerHeight) { react(review, "peek"); return; }
-      }
-      play(Math.random() < .7 ? "blink" : "thinking", { done: rest });
-    }, settings.rest[0] + Math.random() * (settings.rest[1] - settings.rest[0])) });
+    stop();
+    nextTouchCard();
   }
 
   function clearTarget() {
@@ -297,7 +285,6 @@
     guideKey = "";
     toggle.textContent = enabled ? "Ocultar personaje" : "Mostrar personaje";
     document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
-    dock.hidden = !enabled || Boolean(disclosure);
     syncGuide();
     bubble.hidden = true;
     if (!enabled || document.hidden) {
@@ -306,14 +293,7 @@
       dock.dataset.state = "hidden";
       return;
     }
-    canvas.hidden = false;
-    if (!disclosure && !greeted && !reduced.matches) {
-      greeted = true;
-      park();
-      bubble.textContent = settings.copy.greeting;
-      bubble.hidden = false;
-      play("greeting", { done: () => clock(rest, 1300) });
-    } else rest();
+    rest();
   }
 
   function bind(candidate) {
@@ -411,6 +391,10 @@
   function reposition() {
     syncActor();
     if (!roaming) { nextTouchCard(); return; }
+    if (roaming.name === "massage") {
+      if (!roaming.target.isConnected) rest();
+      return;
+    }
     const position = placement(roaming.target, roaming.name);
     if (position) positionSprite(position);
     else {
@@ -422,6 +406,15 @@
   function react(target, name) {
     if (!enabled || document.hidden || guideOwnsSpace || reduced.matches || !name) return false;
     if (roaming?.target === target) return false;
+    if (name === "massage") {
+      const bookingLink = target.querySelector(":scope > [data-booking-service-id]");
+      if (!bookingLink) return false;
+      bubble.hidden = true;
+      park(bookingLink);
+      roaming = { target, name };
+      play("massage", { done: rest });
+      return true;
+    }
     const position = placement(target, name);
     if (!position) return false;
     const { action, pressTarget, flip, inside } = position;
