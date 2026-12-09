@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-09 — Nombre obligatorio en la turnera
+- Cloudflare activó al 100 % la versión `ad1dca58-bb30-47ef-891a-364847f61d81` desde `6a224f3364bd8a236a2bf64ef405f85cdeadb956`. Cambió solo `masajes.html`, que también provee el formulario de Inicio y Enlaces. Nombre obligatorio y solo espacios inválidos; no se agrega a SQLite. Se verificó el HTML público y el catálogo sin crear turnos. Versión anterior: `c6e6b0da-78d9-4697-bb08-660220c6ca4c`.
+
 ## 2026-12-09 — Pulido del recorte de reseñas (TOSI-010)
 - Se retiraron los restos del fondo en los bordes y la línea debajo del personaje. Se conserva la animación y no cambia el enlace.
 
