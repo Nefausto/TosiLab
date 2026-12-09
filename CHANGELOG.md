@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-08 — Seguimiento de resistencia y trazas
+- INTENSIVE y SOAK seguían en curso con más de 5.100 operaciones cada uno, cero errores inesperados, SQLite íntegra y limpieza observable de contadores. Se documentó la barrera de almacenamiento para DAILY; no se inició.
+
 ## 2026-12-08 — Control parcial de INTENSIVE y SOAK
 - Ambos perfiles seguían activos tras 9 min 05 s observados: 3.924 operaciones por perfil, cero errores inesperados, siete reinicios inducidos y SQLite íntegra. Sin resultado final; DAILY no iniciado. Métricas y crecimiento de trazas documentados en QA-RESULTS.md.
 
