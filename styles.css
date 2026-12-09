@@ -819,6 +819,12 @@ textarea:hover {
   font-size: 13px;
 }
 
+[data-booking-form] a.form-note {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+}
+
 .testimonials {
   background: var(--navy);
 }
