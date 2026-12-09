@@ -302,6 +302,130 @@ test("finance preserves unknown prices, manual charges and existing data across 
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-v9'").get().count, 1);
 });
 
+function voucherFixture() {
+  const f = financeFixture();
+  const payload = (action, values) => ({ action, id: f.next("unused", {}).id, day: "2026-12-09", ...values });
+  const write = (action, fields, auth = true) => f.call("admin/vouchers", payload(action, fields), auth);
+  return { ...f, payload, write };
+}
+
+test("voucher sales move cash exactly once and concurrent partial redemptions cannot exceed the paid voucher", async () => {
+  const { call, add, db, write, payload } = voucherFixture();
+  const path = "admin/vouchers";
+  const base = { kind: "amount", buyer_name: "Compra ficticia", beneficiary_name: "Regalo ficticio", face_minor: 100000 };
+  const request = payload("issue", base);
+  assert.equal((await call(path, request)).status, 401);
+  const issued = await call(path, request, true);
+  assert.equal(issued.status, 201);
+  const { voucher } = issued;
+  const v = voucher.id;
+  assert.match(voucher.code, /^TL(?:-[A-F0-9]{5}){4}$/);
+  assert.equal((await call(path, request, true)).voucher.code, voucher.code);
+  assert.notEqual((await write("issue", base)).voucher.code, voucher.code);
+  assert.equal((await call(path + "?code=" + voucher.code)).status, 401);
+  add({ id: "gift-a" });
+  add({ id: "gift-b" });
+  assert.equal((await write("payment", { voucher_id: v, amount_minor: 40000, method: "cash" })).voucher.payment_status, "partial");
+  const redeem = booking_id => payload("redeem", { voucher_id: v, booking_id, amount_minor: 65000 });
+  assert.equal((await call(path, redeem("gift-a"), true)).status, 409);
+  const balance = payload("payment", { voucher_id: v, amount_minor: 60000, method: "transfer" });
+  assert.deepEqual((await Promise.all([call(path, balance, true), call(path, balance, true)])).map(r => r.status).sort(), [200, 201]);
+  const [a, b] = [redeem("gift-a"), redeem("gift-b")];
+  const race = await Promise.all([call(path, a, true), call(path, b, true)]);
+  assert.deepEqual(race.map(r => r.status).sort(), [201, 409]);
+  const winner = race[0].status === 201 ? a : b;
+  const loser = winner.booking_id === a.booking_id ? b.booking_id : a.booking_id;
+  assert.equal((await call(path, winner, true)).voucher.remaining_minor, 35000);
+  assert.equal((await write("redeem", { voucher_id: v, booking_id: winner.booking_id, amount_minor: 100 })).status, 409);
+  assert.equal((await write("redeem", { voucher_id: v, booking_id: loser, amount_minor: 35000 })).voucher.commercial_status, "used");
+  assert.equal((await write("cancel", { voucher_id: v, reason: "administrative_correction" })).status, 409);
+  const finance = await call("admin/finance", null, true);
+  assert.equal(finance.totals.cash_minor, 100000);
+  assert.equal(finance.report.totals.cash_minor, 100000);
+  assert.equal(finance.movements.filter(r => r.kind === "voucher_redeem").length, 2);
+  assert.equal((await call("admin/finance?booking=" + winner.booking_id, null, true)).account.paid_minor, 0);
+  assert.equal((await call("admin/finance?booking=" + winner.booking_id, null, true)).account.voucher_minor, 65000);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.doesNotMatch(JSON.stringify(await call("catalog")), /Regalo ficticio|TL-/);
+});
+
+test("service vouchers honor the issue snapshot after price changes and reverse a canje without moving cash", async () => {
+  const { call, add, db, write } = voucherFixture();
+  const { voucher } = await write("issue", { kind: "service", buyer_name: "Compra QA", beneficiary_name: "Regalo QA",
+    face_minor: 500000, service_id: "cuerpo-completo" });
+  const v = voucher.id;
+  db.prepare("UPDATE booking_catalog SET name = ?, price = ? WHERE id = ?").run("Nuevo nombre", 9000, "cuerpo-completo");
+  const { voucher: paid } = await write("payment", { voucher_id: v, amount_minor: 500000, method: "cash" });
+  assert.equal(paid.payment_status, "paid");
+  add({ id: "gift-wrong" });
+  add({ id: "gift-service", service_id: "cuerpo-completo", service_price_snapshot: 9000 });
+  assert.equal((await write("redeem", { voucher_id: v, booking_id: "gift-wrong" })).status, 409);
+  const used = await write("redeem", { voucher_id: v, booking_id: "gift-service" });
+  assert.equal(used.voucher.commercial_status, "used");
+  assert.equal(used.voucher.service_name, voucher.service_name);
+  const { account } = await call("admin/finance?booking=gift-service", null, true);
+  assert.equal(account.historical_minor, 900000);
+  assert.equal(account.voucher_minor, 500000);
+  assert.equal(account.discount_minor, 400000);
+  assert.equal(account.remaining_minor, 0);
+  const event = used.voucher.history.find(row => row.kind === "redeem");
+  const reverse = { voucher_id: v, parent_id: event.id, reason: "administrative_correction" };
+  assert.equal((await write("reverse", reverse)).voucher.remaining_minor, 500000);
+  assert.equal((await write("reverse", reverse)).status, 409);
+  assert.equal((await call("admin/finance?booking=gift-service", null, true)).account.remaining_minor, 900000);
+  assert.equal((await call("admin/finance", null, true)).totals.cash_minor, 500000);
+});
+
+test("voucher expiry requires an explicit administrator exception and cancellation does not refund automatically", async () => {
+  const { db, write, payload, add, now } = voucherFixture();
+  const early = client(db, { now: () => now - 86400000 });
+  const fields = { kind: "amount", buyer_name: "Compra QA", beneficiary_name: "Regalo QA", face_minor: 120000,
+    day: "2026-12-08", expires_on: "2026-12-08" };
+  const gift = await early("admin/vouchers", payload("issue", fields), true);
+  const v = gift.voucher.id;
+  const sale = await early("admin/vouchers", payload("payment", { voucher_id: v, day: "2026-12-08", method: "cash", amount_minor: 120000 }), true);
+  const paymentId = sale.voucher.history.find(row => row.kind === "payment").id;
+  add({ id: "gift-expired" });
+  assert.equal((await write("redeem", { voucher_id: v, booking_id: "gift-expired", amount_minor: 120000 })).error, "voucher_expired");
+  const permitted = await write("redeem", { voucher_id: v, booking_id: "gift-expired", amount_minor: 120000, expired_reason: "honor_issued_terms" });
+  assert.equal(permitted.voucher.history.find(row => row.kind === "redeem").reason, "honor_issued_terms");
+  const cancelled = await early("admin/vouchers", payload("issue", fields), true);
+  const second = cancelled.voucher.id;
+  const payment = await early("admin/vouchers", payload("payment", { voucher_id: second, day: "2026-12-08", method: "cash", amount_minor: 40000 }), true);
+  assert.equal((await write("cancel", { voucher_id: second, reason: "administrative_correction" })).voucher.paid_minor, 40000);
+  assert.equal((await write("refund", { voucher_id: second, parent_id: paymentId, amount_minor: 40000, method: "cash" })).status, 409);
+  const refund = await write("refund", { voucher_id: second, parent_id: payment.voucher.history.find(row => row.kind === "payment").id,
+    amount_minor: 40000, method: "cash" });
+  assert.equal(refund.voucher.commercial_status, "cancelled");
+  assert.equal(refund.voucher.payment_status, "refunded");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='vouchers-v11'").get().count, 1);
+});
+
+test("voucher migration preserves ledger history and honors an explicitly merged beneficiary identity", async () => {
+  const { call, db, now, add, write, submit, next } = voucherFixture();
+  const preserved = next("other_income", { amount_minor: 1000, method: "cash" });
+  await submit(preserved);
+  db.exec(`DROP INDEX finance_movements_by_voucher; DROP TABLE agenda_voucher_events; DROP TABLE agenda_vouchers;
+    DELETE FROM schema_migrations WHERE version='vouchers-v11'`);
+  client(db, { now: () => now });
+  assert.equal((await call("admin/finance", null, true)).totals.cash_minor, 1000);
+  const make = async first_name => (await call("admin/clients", { action: "create", first_name, last_name: "QA",
+    communication_consent: false }, true)).client;
+  const original = await make("Beneficiaria");
+  const target = await make("Ficha principal");
+  const other = await make("Beneficiaria");
+  const { voucher } = await write("issue", { kind: "amount", buyer_name: "Compra QA", beneficiary_name: "Beneficiaria QA",
+    beneficiary_client_id: original.id, face_minor: 50000 });
+  await write("payment", { voucher_id: voucher.id, amount_minor: 50000, method: "transfer" });
+  add({ id: "gift-same-name", client_id: other.id });
+  add({ id: "gift-canonical", client_id: target.id });
+  assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: "gift-same-name", amount_minor: 50000 })).status, 409);
+  await call("admin/clients", { action: "merge", id: original.id, revision: 1, target_id: target.id, target_revision: 1 }, true);
+  assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: "gift-canonical", amount_minor: 50000 })).status, 201);
+  assert.equal((await client(db)("admin/vouchers?id=" + voucher.id, null, true)).voucher.beneficiary_client_id, original.id);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
 test("finance report reconciles cash, earned estimates, direct costs and campaign receipts without guessing", async () => {
   const { call, add, next, submit } = financeFixture();
   const finance = "admin/finance";

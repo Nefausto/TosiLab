@@ -1,6 +1,7 @@
 const { createHash } = require("node:crypto");
 const { createFinanceAgreements, migrateFinanceAgreements } = require("./agenda-finance-agreements.js");
 const { readFinanceReport } = require("./agenda-finance-report.js");
+const { createVouchers, migrateVouchers } = require("./agenda-vouchers.js");
 
 const version = "finance-v9";
 const maxMinor = 99999999900;
@@ -55,6 +56,7 @@ function migrateFinance(database, transact, now) {
     database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(version, now);
   });
   migrateFinanceAgreements(database, transact, now);
+  migrateVouchers(database, transact, now);
 }
 
 function createFinance(database, transact) {
@@ -67,7 +69,8 @@ function createFinance(database, transact) {
   const balanceRows = database.prepare(`SELECT
     COALESCE(SUM(CASE WHEN kind IN ('payment','partial_payment','deposit','balance_payment') THEN amount_minor ELSE 0 END), 0) AS paid_minor,
     COALESCE(SUM(CASE WHEN kind = 'refund' THEN amount_minor ELSE 0 END), 0) AS refunded_minor,
-    COALESCE(SUM(CASE WHEN kind = 'discount' THEN amount_minor ELSE 0 END), 0) AS discount_minor
+    COALESCE(SUM(CASE WHEN kind IN ('discount','voucher_adjustment') THEN amount_minor WHEN kind = 'voucher_adjustment_reverse' THEN -amount_minor ELSE 0 END), 0) AS discount_minor,
+    COALESCE(SUM(CASE WHEN kind = 'voucher_redeem' THEN amount_minor WHEN kind = 'voucher_reverse' THEN -amount_minor ELSE 0 END), 0) AS voucher_minor
     FROM agenda_finance_movements WHERE booking_id = ?`);
   const bookingFields = "day AS session_day, client_id, service_id, service_name_snapshot AS service_name, service_duration_snapshot AS duration_minutes, service_price_snapshot, service_price_mode_snapshot, status";
   const bookingRow = database.prepare(`SELECT ${bookingFields} FROM appointment_history WHERE id = ? AND record_type = 'booking'
@@ -96,7 +99,7 @@ function createFinance(database, transact) {
     const account = accountRow.all(id)[0];
     if (!account) return null;
     const totals = balanceRows.all(id)[0];
-    return { ...account, ...totals, remaining_minor: account.amount_minor - totals.paid_minor + totals.refunded_minor - totals.discount_minor };
+    return { ...account, ...totals, remaining_minor: account.amount_minor - totals.paid_minor + totals.refunded_minor - totals.discount_minor - totals.voucher_minor };
   }
   function insertAccount(id, row, agreed, now) {
     putAccount.run(id, row.client_id, row.session_day, row.service_id, row.service_name, row.duration_minutes,
@@ -112,6 +115,9 @@ function createFinance(database, transact) {
   }
   const agreements = createFinanceAgreements(database, transact, {
     operationId, opaqueId, amount, day, bookingRow, historical, bookingState, original, insert, get
+  });
+  const vouchers = createVouchers(database, transact, {
+    operationId, opaqueId, amount, day, bookingRow, historical, bookingState, original, insert, insertAccount, get, subTotal, methods
   });
   function write(input, now, today) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
@@ -210,8 +216,8 @@ function createFinance(database, transact) {
     const sums = { received_minor: 0, refunded_minor: 0, registered_expenses_minor: 0, paid_expenses_minor: 0, expense_refunds_minor: 0,
       voided_expenses_minor: 0, discounts_minor: 0 };
     for (const row of rows) {
-      const group = [...incoming, "other_income"].includes(row.kind) ? "received_minor"
-        : ({ refund: "refunded_minor", expense: "registered_expenses_minor", expense_payment: "paid_expenses_minor",
+      const group = [...incoming, "other_income", "voucher_sale"].includes(row.kind) ? "received_minor"
+        : ({ refund: "refunded_minor", voucher_refund: "refunded_minor", expense: "registered_expenses_minor", expense_payment: "paid_expenses_minor",
           expense_refund: "expense_refunds_minor", expense_void: "voided_expenses_minor", discount: "discounts_minor" })[row.kind];
       if (group) sums[group] += row.amount_minor;
     }
@@ -220,7 +226,7 @@ function createFinance(database, transact) {
       options: { methods, categories, expense_classes: expenseClasses } });
   }
 
-  return { read, write, report: (from, to, clock, retentionMs) => readFinanceReport(database, from, to, clock, retentionMs) };
+  return { read, write, vouchers, report: (from, to, clock, retentionMs) => readFinanceReport(database, from, to, clock, retentionMs) };
 }
 
 module.exports = { createFinance, migrateFinance };

@@ -544,7 +544,8 @@ function createAgenda(database, adminKey, options = {}) {
     const adminClients = url.pathname === "/api/agenda/admin/clients";
     const adminAttribution = url.pathname === "/api/agenda/admin/attribution";
     const adminFinance = url.pathname === "/api/agenda/admin/finance";
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance;
+    const adminVouchers = url.pathname === "/api/agenda/admin/vouchers";
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -601,6 +602,11 @@ function createAgenda(database, adminKey, options = {}) {
       const clock = { ...partsAt(requestNow), now: requestNow, dayStart: day => localTimeToEpoch(day, 0),
         dayStartAfter: day => localTimeToEpoch(day, 1440) };
       const result = get ? finance.read(url.searchParams, clock, historyRetentionMs) : finance.write(input, requestNow, clock.day);
+      return json(response, result.status, result.body);
+    }
+    if (adminVouchers) {
+      const today = partsAt(requestNow).day;
+      const result = get ? finance.vouchers.read(url.searchParams, today) : finance.vouchers.write(input, requestNow, today);
       return json(response, result.status, result.body);
     }
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });

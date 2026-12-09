@@ -1,0 +1,23 @@
+# Vouchers y señas (TOSI-022)
+
+Estado: en implementación local. El programa registra operaciones hechas por un administrador. No cobra, envía mensajes ni devuelve dinero a través de un proveedor.
+
+## Modelo
+
+- `vouchers-v11` agrega vouchers con código aleatorio único y un historial de operaciones. Guarda nombres de comprador y beneficiario, asociaciones opcionales a fichas, importe en centavos, fecha de emisión, vencimiento opcional e instantánea del servicio. No modifica catálogo, fichas ni vouchers acordados anteriormente.
+- Estado comercial: emitido, parcialmente utilizado, utilizado, vencido o cancelado. Estado del pago: pendiente, parcial, pagado o reembolsado. Un pago parcial no habilita el canje. Cancelar es explícito y no devuelve dinero. No se puede cancelar mientras haya un canje activo.
+- Los vouchers de importe permiten usos parciales en distintos turnos. Cada aplicación debe caber tanto en el saldo del voucher como en el saldo del turno. Un mismo voucher no puede aplicarse dos veces al mismo turno sin una reversión previa. Si el beneficiario se vinculó a una ficha, se valida contra la identidad tras fusiones autorizadas, no contra coincidencias de nombres.
+- Los vouchers de servicio se usan una sola vez para el servicio pactado. Cuando el precio sube, el saldo se cubre con el crédito previamente pagado y, si hace falta, un ajuste de precio no monetario asociado al canje. No se reescribe el precio histórico del turno ni se inventa un cobro. La reversión administrativa restaura el crédito y revierte el ajuste de forma trazable.
+- Un vencimiento se evalúa en la zona horaria de Agenda. Una excepción de canje exige la decisión explícita del administrador y registra el motivo permitido. Un reembolso requiere un cobro del voucher y no supera su saldo reembolsable. No se aplica automáticamente ninguna política de pérdida o devolución de señas.
+
+## API y caja
+
+`GET /api/agenda/admin/vouchers` lista y pagina vouchers o consulta por `id`, `code` o ficha `client`. `POST` admite `issue`, `payment`, `refund`, `redeem`, `reverse` y `cancel`. Usa autenticación del panel, un UUID de operación y fecha civil obligatorios. El mismo UUID y datos se pueden reenviar; una reutilización distinta se rechaza. La asociación con una reserva se valida y se registra al canjear.
+
+La venta aparece en caja cuando se registra un cobro. El canje no es otro ingreso: imputa crédito a la cuenta del turno. Revertir canje no reembolsa al comprador. Finanzas conserva los cobros, reembolsos y ajustes aunque el turno se depure. La seña de una reserva sigue siendo un movimiento de la misma cuenta: al registrar el saldo, solo se ingresa la diferencia.
+
+## Recuperación y pendientes
+
+Respaldar vouchers, eventos y libro financiero en el mismo corte de SQLite. Revertir solo código impediría consultar o seguir operando los créditos; no volver a una versión anterior con escrituras habilitadas. No usar el código impreso como credencial pública ni publicar un voucher real.
+
+Faltan la sección privada de gestión, su vista imprimible y estadísticas de vouchers y señas. No se fijaron políticas comerciales de vencimiento ni condiciones de reembolso.

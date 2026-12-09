@@ -120,3 +120,11 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - Cobros de turnos nuevos en el libro capturan la campaña vigente al guardarlos. Reembolsos conservan la campaña del cobro original; no se recalifica dinero anterior. Se calcula costo de adquisición y retorno de caja únicamente cuando existen movimientos publicitarios y evidencia vinculada. No se afirma rentabilidad completa ni causalidad. La guía está en [FINANZAS.md](FINANZAS.md).
 - Node: 81/81. Comprueba seña frente a ingreso devengado, reembolso, saldo, costo directo, gastos impagos, redondeo y atribución preservada tras correcciones. Chrome/Wrangler pasó lectura y conciliación del informe, serie gráfica, cinco anchos de pantalla, restauración de SQLite y Calendar simulado. Sin nueva migración o comunicación con proveedores. La validación externa y la retención financiera siguen pendientes.
 - Siguiente módulo: TOSI-022, vouchers con saldo y redención transaccional, emisión separada del cobro y continuidad de señas y saldos sin doble registro de caja.
+
+## TOSI-022 — Operaciones y saldo
+
+**En implementación.** `vouchers-v11` añade vouchers y operaciones privadas. Emisión, cobro y utilización son estados independientes. El voucher de importe admite consumos parciales en reservas distintas; el de servicio conserva el beneficio pactado aunque cambie el precio. El canje, reversión, reembolso y cancelación son decisiones explícitas, con historial. Solo ventas y devoluciones del voucher afectan caja; el canje reduce saldo del turno. La API comparte SQLite y transacciones con Finanzas. Ver [VOUCHERS.md](VOUCHERS.md).
+
+- Verificación: 85/85 pruebas Node, incluida venta y reintento, pagos parciales, canjes concurrentes, corrección de precio del voucher de servicio, reversión, vencimiento con excepción, cancelación sin devolución automática, fusión explícita de beneficiario e integridad referencial. Wrangler/Chrome verificó emisión, cobro y canje ficticios, reintento y restauración de SQLite; Calendar simulado pasó.
+- Archivos: `agenda-vouchers.js`, `agenda-finance.js`, `agenda-finance-report.js`, `agenda.js`, `agenda.test.cjs`, `qa-agenda.cjs` y documentación.
+- Siguiente paso: panel de emisión y canje, vista de impresión y estadísticas que distingan valor disponible, cobros y señas. Sin pagos, enlaces ni datos reales.

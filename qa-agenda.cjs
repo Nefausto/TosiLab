@@ -37,7 +37,7 @@ function calendarState(state) {
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     db.exec("BEGIN");
     try {
-      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions", "agenda_finance_accounts", "agenda_finance_movements", "agenda_finance_agreements", "agenda_finance_agreement_versions", "agenda_finance_agreement_applications"]
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions", "agenda_finance_accounts", "agenda_finance_movements", "agenda_finance_agreements", "agenda_finance_agreement_versions", "agenda_finance_agreement_applications", "agenda_vouchers", "agenda_voucher_events"]
         .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY ${{
           agenda_attributions: "subject_type, subject_id, dimension, revision", agenda_finance_agreement_versions: "agreement_id, revision"
         }[table] || "rowid"}`).all()]));
@@ -92,7 +92,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -144,7 +144,7 @@ async function verify(cli, browserType) {
     assert.equal(response.status, status, route);
     return response.json();
   }
-  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId, financeFixture, agreementExpense;
+  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId, financeFixture, agreementExpense, voucherFixture;
   const uiFinanceIds = new Set();
   let uiAgreementId;
   try {
@@ -206,7 +206,7 @@ async function verify(cli, browserType) {
     await change(live, await hold(live, "10:00", 22), "confirm");
     await api("admin", { admin: true, status: 201, payload: { action: "block", day: live, start_time: "11:00", end_time: "12:00" } });
     const archived = shiftDay(day, 2);
-    let linkedId;
+    let linkedId, completedId;
     for (const [index, action] of ["complete", "cancel", "no_show"].entries()) {
       const previous = await hold(archived, `${10 + index}:00`, 30 + index);
       if (action === "cancel") {
@@ -216,6 +216,7 @@ async function verify(cli, browserType) {
         } });
       } else await change(archived, previous, "confirm");
       await change(archived, previous, action);
+      if (action === "complete") completedId = previous;
     }
     const merged = await api("admin/clients", { admin: true, payload: {
       action: "merge", id: source.client.id, revision: source.client.revision,
@@ -245,9 +246,26 @@ async function verify(cli, browserType) {
     await api("admin/finance", { admin: true, payload: applyRent, status: 200 });
     await api("admin/finance", { admin: true, payload: { ...applyRent, id: "00000000-0000-4000-8000-0000000000a3" }, status: 409 });
     await api("admin/finance", { admin: true, payload: { ...terms, action: "agreement_update", revision: 1, amount_minor: 99999 } });
+    const vouchersPath = "admin/vouchers";
+    assert.equal("vouchers" in await api(vouchersPath, { status: 401 }), false);
+    const voucherId = "00000000-0000-4000-8000-0000000000b1";
+    const issue = await api(vouchersPath, { admin: true, status: 201, payload: {
+      action: "issue", id: voucherId, day: financeDay, kind: "amount", face_minor: 9000,
+      buyer_name: "Comprador ficticio", beneficiary_name: "Beneficiario ficticio"
+    } });
+    assert.match(issue.voucher.code, /^TL-/);
+    await api(vouchersPath, { admin: true, status: 201, payload: {
+      action: "payment", id: "00000000-0000-4000-8000-0000000000b2", day: financeDay, voucher_id: voucherId,
+      amount_minor: 9000, method: "cash"
+    } });
+    const useVoucher = { action: "redeem", id: "00000000-0000-4000-8000-0000000000b3", day: financeDay,
+      voucher_id: voucherId, booking_id: completedId, amount_minor: 9000 };
+    voucherFixture = await api(vouchersPath, { admin: true, status: 201, payload: useVoucher });
+    assert.equal(voucherFixture.voucher.commercial_status, "used");
+    await api(vouchersPath, { admin: true, status: 200, payload: useVoucher });
     financeFixture = await api("admin/finance?from=" + financeDay + "&to=" + financeDay, { admin: true });
-    assert.equal(financeFixture.movements.length, 3);
-    assert.equal(financeFixture.totals.cash_minor, -12345);
+    assert.equal(financeFixture.movements.length, 5);
+    assert.equal(financeFixture.totals.cash_minor, -3345);
     assert.equal(financeFixture.totals.registered_expenses_minor, 36912);
     await stop();
     past = shiftDay(archived, -14);
@@ -801,6 +819,7 @@ async function verify(cli, browserType) {
     const restoredExpense = await api("admin/finance?expense=" + agreementExpense.movement.id, { admin: true });
     assert.deepEqual(restoredExpense.agreement, agreementExpense.application);
     assert.equal(restoredExpense.remaining_minor, 24567);
+    assert.deepEqual(await api("admin/vouchers?id=" + voucherFixture.voucher.id, { admin: true }), voucherFixture);
   } finally { await stop(); }
   assert.deepEqual(calendarState(restored), baseline);
   console.log("PASS: browser, intercepted WhatsApp destination and text, calendar writes, SQLite integrity and isolated restore.");

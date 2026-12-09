@@ -1,5 +1,5 @@
 const limit = 20000;
-const cashIn = new Set(["payment", "partial_payment", "deposit", "balance_payment", "other_income"]);
+const cashIn = new Set(["payment", "partial_payment", "deposit", "balance_payment", "other_income", "voucher_sale"]);
 const rentAndCommissions = new Set(["rental", "session_commission", "referral_commission"]);
 const ratio = (n, d) => d > 0 ? n / d : null;
 const rounded = (n, d) => d > 0 ? Number((BigInt(n) + BigInt(d) / 2n) / BigInt(d)) : null;
@@ -24,9 +24,10 @@ function readFinanceReport(database, from, to, clock, retentionMs) {
     LIMIT ?
   )
   SELECT s.*, COALESCE(a.duration_minutes, s.service_duration_snapshot) AS duration_minutes, a.amount_minor AS agreed_minor,
-    COALESCE(SUM(CASE WHEN m.kind = 'discount' THEN m.amount_minor END), 0) AS discount_minor,
+    COALESCE(SUM(CASE WHEN m.kind IN ('discount','voucher_adjustment') THEN m.amount_minor WHEN m.kind = 'voucher_adjustment_reverse' THEN -m.amount_minor END), 0) AS discount_minor,
     COALESCE(SUM(CASE WHEN m.kind IN ('payment','partial_payment','deposit','balance_payment') THEN m.amount_minor
       WHEN m.kind = 'refund' THEN -m.amount_minor END), 0) AS paid_minor,
+    COALESCE(SUM(CASE WHEN m.kind = 'voucher_redeem' THEN m.amount_minor WHEN m.kind = 'voucher_reverse' THEN -m.amount_minor END), 0) AS voucher_minor,
     COALESCE(SUM(CASE WHEN m.kind = 'expense' THEN m.amount_minor WHEN m.kind = 'expense_void' THEN -m.amount_minor END), 0) AS cost_minor,
     COUNT(CASE WHEN m.kind = 'expense' THEN 1 END) AS cost_count,
     (SELECT campaign_id FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id = s.id AND dimension = 'campaign'
@@ -64,8 +65,8 @@ function readFinanceReport(database, from, to, clock, retentionMs) {
     byMonth.movements++;
     const amount = row.amount_minor;
     let netCash = 0;
-    if (cashIn.has(row.kind) || row.kind === "refund") {
-      if (row.kind === "refund") { totals.refunds_minor += amount; netCash = -amount; }
+    if (cashIn.has(row.kind) || row.kind === "refund" || row.kind === "voucher_refund") {
+      if (row.kind === "refund" || row.kind === "voucher_refund") { totals.refunds_minor += amount; netCash = -amount; }
       else { totals.received_minor += amount; netCash = amount; }
       const group = campaign(row.campaign_id);
       group.net_income_minor += netCash;
@@ -106,7 +107,7 @@ function readFinanceReport(database, from, to, clock, retentionMs) {
     if (row.agreed_minor != null) {
       totals.account_sessions++;
       totals.agreed_sessions++;
-      totals.outstanding_minor += Math.max(0, recognized - row.paid_minor);
+      totals.outstanding_minor += Math.max(0, recognized - row.paid_minor - row.voucher_minor);
     } else if (historical != null) totals.unregistered_minor += historical;
     if (row.first_linked && row.campaign_id) campaign(row.campaign_id).first_attended++;
     const byMonth = month(row.day);
