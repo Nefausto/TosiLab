@@ -97,7 +97,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -417,11 +417,12 @@ async function verify(cli, browserType) {
         }
       });
     }
-    const handoffs = [];
+    const handoffs = [], observations = [];
     await context.route("**/*", route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === base) {
+        if (url.pathname === "/api/agenda/funnel" && request.method() === "POST") observations.push(request.postDataJSON());
         if (process.env.TOSILAB_QA_NO_MASCOT === "1" && /^(\/mascot\.(?:js|css)$|\/assets\/mascot\/)/.test(url.pathname)) {
           return route.fulfill({ status: 404 });
         }
@@ -458,6 +459,19 @@ async function verify(cli, browserType) {
       await form.locator("[name=date]").fill(day);
       return { page, form };
     }
+    if (localFunnel) {
+      const sample = await context.newPage();
+      const visited = () => sample.waitForResponse(response =>
+        response.url() === base + "/api/agenda/funnel" && response.request().method() === "POST" && response.ok());
+      await Promise.all([visited(), sample.goto(base + "/enlaces")]);
+      const beforeRefresh = (await api("admin/funnel?period=all", { admin: true })).sessions;
+      await Promise.all([visited(), sample.reload()]);
+      assert.equal((await api("admin/funnel?period=all", { admin: true })).sessions, beforeRefresh);
+      await Promise.all([visited(), sample.goto(base + "/masajes#servicios")]);
+      await sample.locator("[data-service-cards] .service-card").first().scrollIntoViewIfNeeded();
+      await sample.close();
+      assert.equal((await api("admin/funnel?period=all", { admin: true })).sessions, beforeRefresh);
+    }
     const customer = await openTurnera("/masajes?utm_source=instagram&utm_medium=social&utm_campaign=tosi-qa&other=omit#turnos");
     const contender = await openTurnera("/enlaces");
     await customer.form.locator("[name=time]").selectOption("09:00");
@@ -477,11 +491,20 @@ async function verify(cli, browserType) {
     await contender.form.locator("[name=time]").selectOption("09:00");
     await customer.form.locator("[name=name]").fill("Persona ficticia QA");
     await customer.form.locator("[name=notes]").fill("Dato de prueba: se\u00f1al & espacio + 10%");
+    if (localFunnel) {
+      await customer.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("tosilab-local-funnel-v1"))?.id);
+      await contender.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("tosilab-local-funnel-v1"))?.id);
+    } else {
+      assert.equal(await customer.page.evaluate(() => sessionStorage.getItem("tosilab-local-funnel-v1")), null);
+    }
     const holdUrl = base + "/api/agenda/hold";
     let lostResponse;
     let submittedAttempt;
     await customer.page.route(holdUrl, async route => {
-      const attempt = route.request().postDataJSON().attempt_id;
+      const submitted = route.request().postDataJSON();
+      const attempt = submitted.attempt_id;
+      if (localFunnel) assert.match(submitted.funnel_session, /^[0-9a-f-]{36}$/);
+      else assert.equal(submitted.funnel_session, undefined);
       if (submittedAttempt) {
         assert.equal(attempt, submittedAttempt);
         return route.continue();
@@ -876,6 +899,24 @@ async function verify(cli, browserType) {
     await admin.locator("#estadisticas").getByText("Clientes únicos atendidos", { exact: false }).first().waitFor();
     await admin.locator("#estadisticas").getByLabel("Cómo se calcula: Primera vuelta observada", { exact: true }).waitFor();
     await admin.locator("#estadisticas").getByRole("region", { name: /^Sin nueva visita registrada al/ }).waitFor();
+    if (localFunnel) {
+      await admin.getByRole("heading", { name: "Embudo de reservas (local)" }).waitFor();
+      const report = await api("admin/funnel?period=all", { admin: true });
+      assert.deepEqual(report.steps.map(step => step.reached).slice(-3), [1, 1, 1]);
+      assert.equal(report.campaigns.find(row => row.campaign === qaCampaign.name).completed, 1);
+      assert.ok(report.totals.whatsapp_click >= 1);
+      assert.ok(report.totals.service_select >= 2);
+      assert.ok(report.entry.some(row => row.entry === "links"));
+      assert.ok(report.entry.some(row => row.entry === "massage"));
+      assert.ok(observations.length > 5 && observations.length <= 40, "browser batches the local telemetry");
+      for (const item of observations) {
+        assert.ok(Object.keys(item).every(key => ["page", "session", "events", "campaign"].includes(key)));
+        assert.doesNotMatch(JSON.stringify(item), /ficticia|Dato de prueba|other=omit|attempt_id/);
+      }
+    } else {
+      assert.equal(await admin.getByRole("heading", { name: "Embudo de reservas (local)" }).count(), 0);
+      assert.equal(observations.length, 0);
+    }
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
 
     for (const route of ["/masajes#turnos", "/enlaces"]) {
@@ -884,6 +925,7 @@ async function verify(cli, browserType) {
       await page.close();
     }
     const inquiry = await openTurnera("/enlaces");
+    if (localFunnel) await inquiry.page.route("**/api/agenda/funnel", route => route.abort());
     const beforeInquiry = await api(week, { admin: true });
     await inquiry.form.locator("[name=service]").selectOption(fixtureIds[1]);
     assert.ok(await inquiry.form.locator("[name=time]").isDisabled());
@@ -963,6 +1005,7 @@ async function verify(cli, browserType) {
     assert.deepEqual(restoredExpense.agreement, agreementExpense.application);
     assert.equal(restoredExpense.remaining_minor, 24567);
     assert.deepEqual(await api("admin/vouchers?id=" + voucherFixture.voucher.id, { admin: true }), voucherFixture);
+    if (localFunnel) assert.equal((await api("admin/funnel?period=all", { admin: true })).sessions, 1);
   } finally { await stop(); }
   assert.deepEqual(calendarState(restored), baseline);
   console.log("PASS: browser, intercepted WhatsApp destination and text, calendar writes, SQLite integrity and isolated restore.");

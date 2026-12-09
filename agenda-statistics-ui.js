@@ -163,6 +163,38 @@ function acquisitionGroup(data) {
   return view;
 }
 
+function funnelGroup(report) {
+  const view = group("Embudo de reservas (local)");
+  if (report == null) {
+    view.append(node("p", "No se pudo cargar el embudo. Las demás estadísticas siguen disponibles."));
+    return view;
+  }
+  if (!report.sessions) {
+    view.append(node("p", "No hay sesiones observadas en el período."));
+    return view;
+  }
+  const stageLabels = { visit: "Visita", service_view: "Servicio a la vista", book_click: "Clic para reservar",
+    booking_open: "Turnera abierta", service_select: "Servicio elegido", date_select: "Fecha elegida",
+    slot_select: "Horario elegido", request_start: "Solicitud iniciada", hold_created: "Solicitud creada",
+    whatsapp_click: "Clic para continuar a WhatsApp", confirmed: "Reserva confirmada", completed: "Sesión completada" };
+  const sourceLabels = { links: "Enlaces", massage: "Masajes" };
+  view.append(node("p", report.sessions + " sesiones de navegación observadas. No equivale a personas únicas. El clic de WhatsApp no demuestra una conversación ni una venta."),
+    table(["Paso", "Sesiones", "Desde el paso anterior", "No llegaron a este paso"],
+      report.steps.map(row => [stageLabels[row.kind], present(row.reached),
+        row.conversion === null ? "—" : percent(row.conversion * 100), row.notObserved === null ? "—" : present(row.notObserved)]),
+      "Conversión por sesión de navegación"),
+    table(["Señal técnica", "Sesiones donde se observó"], Object.entries(report.totals)
+      .filter(([kind]) => !["hold_created", "confirmed", "completed"].includes(kind))
+      .map(([kind, total]) => [stageLabels[kind], present(total)]), "Señales de navegación sin requisito de secuencia"));
+  const metrics = row => [row.visits, row.created, row.confirmed, row.completed].map(value => present(value));
+  const columns = ["Sesiones", "Con solicitud", "Con confirmación", "Con sesión completada"];
+  view.append(table(["Entrada", ...columns], report.entry.map(row => [sourceLabels[row.entry], ...metrics(row)]), "Página inicial"),
+    table(["Campaña", "Canal registrado", ...columns], report.campaigns.map(row =>
+      [row.campaign ?? "Sin campaña registrada", row.channel ?? "Sin canal registrado", ...metrics(row)]), "Campañas reconocidas"),
+    table(["Fecha de entrada", ...columns], report.days.map(row => [displayDate(row.day), ...metrics(row)]), "Evolución diaria por fecha de entrada"));
+  return view;
+}
+
 export function renderStatistics(view, data) {
   const { counts, quality, comparison, money: amounts } = data;
   const rangeLine = node("p", "Período: " + range(data.range) + " · Actualizado: " + timestamp.format(data.generatedAt), "statistics-range");
@@ -233,5 +265,6 @@ export function renderStatistics(view, data) {
   node("p", "Los registros finalizados se conservan " + quality.retentionDays + " días desde su última modificación si esa fecha existe. No se pueden reconstruir los registros ya depurados; el histórico no equivale a toda la actividad del negocio."));
   view.replaceChildren(rangeLine, primary, economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []),
     ...(data.acquisition ? [acquisitionGroup(data.acquisition)] : []),
+    ...(Object.hasOwn(data, "funnel") ? [funnelGroup(data.funnel)] : []),
     ...(Object.hasOwn(data, "financial") ? [financeReportView(data.financial)] : []), trends, previous, qualityView);
 }

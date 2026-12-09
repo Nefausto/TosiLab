@@ -8,6 +8,22 @@ const blogExpandedTitle = document.querySelector("[data-blog-expanded-title]");
 const blogExpandedContent = document.querySelector("[data-blog-expanded-content]");
 const blogClose = document.querySelector("[data-blog-close]");
 const whatsappNumber = "5492216324432";
+let localFunnel;
+let funnelBacklog = null;
+if (location.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+  funnelBacklog = new Set();
+  const page = document.querySelector("[data-service-cards]") ? "massage" : "links";
+  void import("./agenda-funnel-web.js?v=1").then(module => module.startFunnel(page)).then(tracker => {
+    localFunnel = tracker;
+    for (const kind of funnelBacklog) tracker?.record(kind);
+  }).catch(() => {}).finally(() => { funnelBacklog = null; });
+}
+function recordFunnel(kind, immediate = false) {
+  try {
+    if (localFunnel) localFunnel.record(kind, immediate);
+    else funnelBacklog?.add(kind);
+  } catch {}
+}
 
 function syncPublicHours(weeklyHours) {
   if (!Array.isArray(weeklyHours)) return;
@@ -155,6 +171,7 @@ function renderPublicCatalog(services) {
       return wrapper;
     }));
   }
+  try { localFunnel?.observe(); } catch {}
 }
 
 const blogArticles = {
@@ -353,11 +370,17 @@ function initBookingForm(bookingForm) {
   }
 
   bookingDate.addEventListener("change", () => {
+    if (bookingDate.value && !bookingDate.disabled) recordFunnel("date_select");
     // Some native date controls dispatch change again on blur after the same date was loaded.
     if (offeredFor !== bookingService.value + ":" + bookingDate.value) loadBookingSlots();
   });
   bookingTime.addEventListener("pointerdown", () => loadBookingSlots(true));
+  if (localFunnel || funnelBacklog) {
+    bookingTime.addEventListener("change", () => { if (bookingTime.value && !bookingTime.disabled) recordFunnel("slot_select"); });
+    bookingForm.addEventListener("focusin", () => recordFunnel("booking_open"), { once: true });
+  }
   bookingService.addEventListener("change", () => {
+    if (bookingService.value) recordFunnel("service_select");
     if (!applyingRequestedService) requestedServiceId = "";
     syncBookingFields();
     if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
@@ -407,7 +430,10 @@ function initBookingForm(bookingForm) {
     const campaignKeys = ["utm_source", "utm_medium", "utm_campaign"];
     const campaignTags = campaignKeys.every(key => search.getAll(key).length === 1 && /^[a-z][a-z0-9_-]{0,47}$/.test(search.get(key)))
       ? Object.fromEntries(campaignKeys.map(key => [key, search.get(key)])) : undefined;
-    const body = JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service, attempt_id: attempt, campaign_tags: campaignTags });
+    let funnelSession;
+    try { funnelSession = localFunnel?.reservation(); } catch {}
+    const body = JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service, attempt_id: attempt,
+      campaign_tags: campaignTags, ...(funnelSession ? { funnel_session: funnelSession } : {}) });
     for (let retry = 0; retry < 2; retry++) {
       try {
         const response = await fetch("/api/agenda/hold", {
@@ -482,6 +508,7 @@ function initBookingForm(bookingForm) {
         if (!held) signalHold("error");
       }
     }
+    recordFunnel("whatsapp_click", true);
     window.location.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
   });
 
@@ -577,6 +604,8 @@ if (bookingDisclosure) {
 
   bookingDisclosure.addEventListener("toggle", async () => {
     if (!bookingDisclosure.open) return;
+    recordFunnel("book_click");
+    recordFunnel("booking_open");
     if (form) {
       const date = form.elements.date;
       if (date.value && !date.disabled) date.dispatchEvent(new Event("change"));

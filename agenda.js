@@ -562,6 +562,7 @@ function createAgenda(database, adminKey, options = {}) {
     const localFunnel = isLoopback(url.hostname) ? funnel : null;
     if ((adminFunnel || browserFunnel) && !localFunnel) return json(response, 404, { error: "not_found" });
     if (browserFunnel) {
+      if (request.method === "GET") return json(response, 200, { local: true });
       if (request.method !== "POST") return json(response, 405, { error: "method" });
       let payload;
       try { payload = await readBody(request); }
@@ -607,8 +608,14 @@ function createAgenda(database, adminKey, options = {}) {
       const period = parsePeriod(url.searchParams, clock.day);
       if (!period) return json(response, 400, { error: "filter" });
       const result = readStatistics(database, period, clock, historyRetentionMs);
-      return result ? json(response, 200, { ...result, financial: finance.report(period.from, period.to, clock, historyRetentionMs) })
-        : json(response, 422, { error: "statistics_range_too_large" });
+      if (!result) return json(response, 422, { error: "statistics_range_too_large" });
+      let funnelReport;
+      if (localFunnel) {
+        try { funnelReport = localFunnel.report(period.from, period.to); }
+        catch { funnelReport = null; }
+      }
+      return json(response, 200, { ...result, financial: finance.report(period.from, period.to, clock, historyRetentionMs),
+        ...(funnelReport !== undefined ? { funnel: funnelReport } : {}) });
     }
     if (adminFunnel) {
       const period = parsePeriod(url.searchParams, partsAt(requestNow).day);
