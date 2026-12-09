@@ -43,3 +43,14 @@ Evidencia local de carga: `tosilab-qa-1Z1OBw/resistance.json` dentro de la carpe
 - **Prueba funcional de staging:** Chrome con perfil táctil iPhone 13 y CPU emulada a 4× más lenta. Con mascota activa, desactivada y movimiento reducido: exactamente un POST y un 201 por variante, contacto local, cero solicitudes externas y cero errores de JavaScript. El primer intento, con un mismo origen, devolvió 429 en la tercera retención activa, conforme al límite; dos pasadas con orígenes ficticios separados completaron las tres variantes. La consulta final de SQLite confirmó tres IDs únicos, snapshots de duración coherentes, ningún solapamiento e `integrity_check=ok`.
 - **Fluidez móvil emulada:** dos muestras de 2,6 s por configuración, con orden invertido. p95 de intervalo entre fotogramas: 9 ms activa, 8–9 ms desactivada y 8–9 ms en movimiento reducido. Hubo 1–3 intervalos de más de 50 ms con la mascota activa, 0–3 con ella desactivada y 0 en movimiento reducido. La primera muestra de cada pasada cayó a 173–180 fotogramas independientemente de la configuración que arrancó primero; no atribuir esa caída a Mini Tosi ni extrapolar a teléfonos reales.
 - **Paquete por defecto:** 38 archivos con SHA-256 idénticos a la compilación previa. La variante de staging no modifica los archivos que recibe producción.
+
+## Control de corridas prolongadas — 2026-12-08, 22:54:40 Argentina
+
+| Perfil | Duración visible / prevista | Estado | Operaciones (aceptadas / rechazos esperados / errores) | Reinicios inducidos / reintentos recuperados | p50 / p95 / p99 | SQLite |
+| --- | --- | --- | --- | --- | --- | --- |
+| INTENSIVE | 9 min 05 s / 2 h | En curso | 3.924 (1.564 / 2.360 / 0) | 7 / 23 | 169 / 280 / 688 ms | OK |
+| SOAK | 9 min 05 s / 8 h | En curso | 3.924 (1.564 / 2.360 / 0) | 7 / 23 | 170 / 301 / 829 ms | OK |
+
+- Intervalo medido entre el primer y el último registro NDJSON, no duración final. Ambos procesos y sus ejecutores estaban vivos; no había cierre `passed`/`failed` ni código de salida en sus logs. No se reinició ninguna corrida. DAILY queda condicionado a dos cierres satisfactorios.
+- Sin degradación sostenida en esta muestra corta: desde el control de las 22:49, el p95 acumulado bajó de 301 a 280 ms en INTENSIVE y subió de 279 a 301 ms en SOAK. El p99 subió en ambos; todavía no alcanza para concluir una tendencia.
+- En cada corrida hubo 3 ocupaciones activas, 260 registros históricos de la simulación y 265 contadores temporales. Los chequeos del ejecutor no detectaron duplicados, solapamientos ni corrupción. El crecimiento de los contadores requiere revisar al menos un ciclo completo de vencimiento. El almacenamiento local llegó a unos 125 MB por corrida; unos 116 MB correspondían al archivo de trazas de Miniflare, frente a unos 0,2 MB del archivo principal de agenda, antes de sumar WAL. Vigilar el espacio durante SOAK/DAILY; no interpretar esas trazas como registros de turnos.

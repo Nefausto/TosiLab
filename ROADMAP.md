@@ -138,6 +138,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 ### TOSI-012C — Resistencia prolongada y cierre operativo
 
 - Estado: en curso desde `02e6266` en `integration/consolidacion`. QUICK y expiración real verificados; perfiles INTENSIVE (2 h) y SOAK (8 h) iniciados, aún sin resultado final. DAILY (24 h) pendiente. Ver [resultados de QA](docs/QA-RESULTS.md).
+- Control del 2026-12-08, 22:54: INTENSIVE y SOAK confirmados activos; 3.924 operaciones por perfil, cero errores inesperados e integridad correcta. Verificar cierres y espacio para trazas locales antes de iniciar DAILY.
 - 49 regresiones aprobadas; migraciones históricas repetibles y restauración local verificada. Mini Tosi se comprobó con y sin recursos en ambas turneras. El paquete de staging tiene configuración independiente y pasó su dry-run.
 - No publicar: faltan resultados prolongados, staging privado remoto con cuenta confirmada y ensayo de recuperación PITR. Verificar la preparación de bindings, secretos y ventana de recuperación de producción antes de publicar. Lector de pantalla y Safari en dispositivo real siguen pendientes.
 

@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-08 — Control parcial de INTENSIVE y SOAK
+- Ambos perfiles seguían activos tras 9 min 05 s observados: 3.924 operaciones por perfil, cero errores inesperados, siete reinicios inducidos y SQLite íntegra. Sin resultado final; DAILY no iniciado. Métricas y crecimiento de trazas documentados en QA-RESULTS.md.
+
 ## 2026-12-08 — Reanudación de TOSI-012C
 - Recuperados los informes de QUICK (7.909 operaciones, cero errores inesperados) y expiración real en 1.800 s. Corridas INTENSIVE y SOAK iniciadas con SQLite independientes, sin resultado final al corte.
 - 49 regresiones aprobadas; restauración local y dos migraciones históricas comprobadas. Ambas turneras pasaron en Wrangler local, con Mini Tosi normal y con sus recursos bloqueados.
