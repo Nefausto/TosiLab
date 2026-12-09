@@ -437,7 +437,7 @@ function createAgenda(database, adminKey, options = {}) {
   const followups = createFollowups(database, transact, validDay);
   const attribution = createAttribution(database, transact);
   const finance = createFinance(database, transact);
-  const clients = createClients(database, transact);
+  const clients = createClients(database, transact, partsAt, validDay);
   const syncCalendar = createCalendarSync(database, options.calendar);
   const calendarName = syncCalendar && database.prepare("SELECT client_name FROM appointments WHERE id = ? AND day = ? AND status = 'confirmed'");
   catalogColumns = new Set(database.prepare("PRAGMA table_info(booking_catalog)").all().map(column => column.name));

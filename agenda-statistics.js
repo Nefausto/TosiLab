@@ -198,7 +198,7 @@ function clientRegistrationRange(period, clock) {
 
 function summarizeClients(database, rows, previous, period, clock, retentionMs, registrations) {
   const people = new Map(), byService = new Map(), pricedPeople = new Set();
-  let completed = 0, linked = 0, knownPrice = 0, value = 0, serviceKnown = 0, intervals = 0, intervalDays = 0;
+  let completed = 0, linked = 0, knownPrice = 0, value = 0, serviceKnown = 0;
   for (const row of rows) {
     if (row.future || row.status !== "completed") continue;
     completed++;
@@ -221,28 +221,40 @@ function summarizeClients(database, rows, previous, period, clock, retentionMs, 
     }
   }
   const recurringIds = new Set();
-  const singletons = [];
-  for (const [id, visits] of people) {
-    if (visits.length > 1) {
-      recurringIds.add(id);
-      visits.sort();
-      intervals += visits.length - 1;
-      intervalDays += days(visits[0], visits.at(-1)) - 1;
-    } else singletons.push(id);
+  const gaps = [];
+  const upcomingClients = new Set();
+  let upcomingVisits = 0;
+  for (const row of rows) if (row.future && row.client_id != null && ["pending", "confirmed"].includes(row.status)) {
+    upcomingClients.add(row.client_id);
+    upcomingVisits++;
   }
+  const priorCounts = new Map();
+  const linkedIds = [...people.keys()];
   // Batch the bounded set of linked clients to avoid one storage call per person.
-  if (period.period !== "all") for (let offset = 0; offset < singletons.length; offset += 40) {
-    const ids = singletons.slice(offset, offset + 40);
+  if (period.period !== "all") for (let offset = 0; offset < linkedIds.length; offset += 40) {
+    const ids = linkedIds.slice(offset, offset + 40);
     const slots = ids.map(() => "?").join(", ");
-    const prior = database.prepare(`SELECT DISTINCT client_id FROM (
+    const prior = database.prepare(`SELECT client_id, COUNT(*) AS visits FROM (
       SELECT client_id, day, time FROM appointment_history WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
         AND record_type = 'booking' AND (updated_at IS NULL OR updated_at > ?)
       UNION ALL SELECT client_id, day, time FROM appointments a WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
         AND record_type = 'booking' AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
-      ) WHERE strftime('%Y-%m-%d', day, '+0 days') = day AND time GLOB '[0-2][0-9]:[0-5][0-9]' AND time < '24:00'`)
-      .all(...ids, period.from, clock.now - retentionMs, ...ids, period.from);
-    for (const row of prior) recurringIds.add(row.client_id);
+      ) WHERE strftime('%Y-%m-%d', day, '+0 days') = day AND time GLOB '[0-2][0-9]:[0-5][0-9]' AND time < '24:00'
+      GROUP BY client_id`).all(...ids, period.from, clock.now - retentionMs, ...ids, period.from);
+    for (const row of prior) priorCounts.set(row.client_id, row.visits);
   }
+  let firstVisits = 0, firstReturns = 0;
+  for (const [id, visits] of people) {
+    const prior = priorCounts.get(id) ?? 0;
+    if (!prior) firstVisits++;
+    if (prior < 2 && prior + visits.length >= 2) firstReturns++;
+    if (prior + visits.length >= 2) recurringIds.add(id);
+    visits.sort();
+    for (let i = 1; i < visits.length; i++) gaps.push(days(visits[i - 1], visits[i]) - 1);
+  }
+  gaps.sort((a, b) => a - b);
+  const middle = Math.floor(gaps.length / 2);
+  const median = !gaps.length ? null : gaps.length % 2 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2;
   const comparison = period.comparison && period.comparison.from >= add(clock.day, 1 - retentionMs / dayMs) ? period.comparison : null;
   const base = new Set(comparison ? previous.filter(row => row.client_id != null && row.status === "completed" && !row.future).map(row => row.client_id) : []);
   const retained = new Set(comparison ? rows.filter(row => base.has(row.client_id) && row.status === "completed" &&
@@ -251,11 +263,41 @@ function summarizeClients(database, rows, previous, period, clock, retentionMs, 
     .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name, "es-AR"));
   return { recurringIds, attendedIds: people.keys(), metrics: { registrations, attended: people.size, recurring: recurringIds.size,
     linked, completed, linkCoverage: percent(linked, completed), sessionsPerClient: ratio(linked, people.size),
-    returnDays: { value: ratio(intervalDays, intervals), count: intervals },
+    firstVisits, firstReturns, upcoming: { clients: upcomingClients.size, visits: upcomingVisits },
+    returnDays: { value: ratio(gaps.reduce((sum, gap) => sum + gap, 0), gaps.length), median, count: gaps.length },
+    inactivity: clientInactivity(database, period, clock, retentionMs),
     retention: comparison ? { ...percent(retained.size, base.size), returned: retained.size, from: comparison.from, to: comparison.to } : null,
     historicalValue: total(value, knownPrice, linked),
     averageKnownValue: { value: ratio(value, pricedPeople.size), count: pricedPeople.size },
     serviceKnown, serviceCount: services.length, services: services.slice(0, 20) } };
+}
+
+function clientInactivity(database, period, clock, retentionMs) {
+  const through = period.to < clock.day ? period.to : clock.day;
+  if (through < period.from) return null;
+  const nextDay = through < clock.day ? clock.dayStart(add(through, 1)) : clock.now + 1;
+  const [counts] = database.prepare(`WITH completed AS (
+    SELECT h.client_id, h.day, h.time, h.start_at_ms FROM appointment_history h
+      WHERE h.status = 'completed' AND h.record_type = 'booking' AND h.client_id IS NOT NULL AND h.day <= ?
+        AND (h.updated_at IS NULL OR h.updated_at > ?)
+    UNION ALL
+    SELECT a.client_id, a.day, a.time, a.start_at_ms FROM appointments a
+      WHERE a.status = 'completed' AND a.record_type = 'booking' AND a.client_id IS NOT NULL AND a.day <= ?
+        AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
+  ), latest AS (
+    SELECT MAX(v.day) AS day FROM completed v JOIN agenda_clients c ON c.id = v.client_id
+    WHERE strftime('%Y-%m-%d', v.day, '+0 days') = v.day AND v.time GLOB '[0-2][0-9]:[0-5][0-9]' AND v.time < '24:00'
+      AND c.merged_into IS NULL AND (c.archived_at IS NULL OR c.archived_at >= ?)
+      AND (CASE WHEN v.start_at_ms > 0 THEN v.start_at_ms < ? ELSE v.day || v.time <= ? END)
+    GROUP BY v.client_id
+  )
+  SELECT COUNT(*) AS eligible,
+    COUNT(CASE WHEN day <= ? THEN 1 END) AS since_30,
+    COUNT(CASE WHEN day <= ? THEN 1 END) AS since_60,
+    COUNT(CASE WHEN day <= ? THEN 1 END) AS since_90 FROM latest`).all(
+    through, clock.now - retentionMs, through, nextDay, nextDay, through + (through === clock.day ? clock.time : "23:59"),
+    add(through, -30), add(through, -60), add(through, -90));
+  return { through, ...counts };
 }
 
 function summarizeAcquisition(database, rows, registrationRange, clients) {

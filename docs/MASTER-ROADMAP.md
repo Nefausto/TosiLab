@@ -19,7 +19,7 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 | TOSI-020 / B | Pendiente | TOSI-019. Separar descubrimiento, canal de reserva y evidencia declarada o técnica; guardar valores opcionales e históricos sin adivinarlos. |
 | TOSI-021 / C | Pendiente | Agenda e instantáneas. Cobros parciales, devoluciones, gastos y comisiones por movimientos con importes enteros en centavos; conciliar por período. |
 | TOSI-022 / C | Pendiente | TOSI-021. Señas imputadas al saldo sin doble conteo; vouchers con código único, estado y redención atómica; impresión nativa. |
-| TOSI-023 / D | En implementación local | API y panel de tareas y plantillas con consentimiento vigente. Pendientes indicadores y conservación definitiva. |
+| TOSI-023 / D | Funcionalidades locales | Panel, métricas y plantillas sujetos a consentimiento vigente. Pendiente definir conservación definitiva antes de publicar. |
 | TOSI-024 / D | Pendiente | Evidencia separada de TOSI-020. Eventos mínimos locales y agregados, sin datos ingresados, IP, huella ni efecto sobre la reserva; sin activar seguimiento productivo. |
 | TOSI-025 / D | Pendiente | TOSI-021 y TOSI-016. Objetivos manuales, períodos comparables y escenarios sin alterar movimientos; equilibrio solo con margen positivo. |
 | Consolidación / E | Pendiente | Estadísticas integradas, regresión completa, teclado, movimiento reducido, anchos 320/390/768/1024/1440, rendimiento comparable y estabilidad con recuperación. |
@@ -148,5 +148,7 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - 88/88 pruebas Node: autorización, transición concurrente, revocación, validación, migración repetible y conservación del historial. Wrangler local/Chromium: regresión de reservas, WhatsApp interceptado y restauración SQLite con las tablas nuevas. No cambia la turnera ni el catálogo.
 - El panel de Clientes muestra tareas por ficha y permite filtrar, postergar, reprogramar, completar y cancelar. Las plantillas se editan de forma global. El mensaje personalizado se puede revisar y copiar sin abrir WhatsApp; se quita del diálogo al cerrarlo y no se guarda en el navegador.
 - Chrome/Wrangler verificó la creación, postergación y resolución desde la ficha, edición de una plantilla, habilitación del borrador solo con consentimiento, revisión a 320 px y limpieza al cerrar. El paquete local sirvió el módulo y pasó la regresión y restauración de SQLite.
-- Pendientes: métricas y política de conservación antes de adoptar una purga. No se borra automáticamente ningún registro de seguimiento en esta etapa.
+- Indicadores: inicio y primera vuelta observados, promedio y mediana entre sesiones, próximas reservas vinculadas e inactividad acumulada a 30/60/90 días. Frecuencia individual con fechas propias. Se excluyen duplicados, cancelaciones y visitas completadas con fecha futura. 89/89 pruebas Node con datos sintéticos.
+- Wrangler/Chromium verificó el filtro individual, su reinicio, los indicadores en Estadísticas, la regresión de las turneras y la restauración aislada de SQLite. No hay cambio de esquema en este bloque.
+- Pendiente: aprobar una política de conservación antes de adoptar una purga. No se borra automáticamente ningún registro de seguimiento en esta etapa.
 - Ideas para evaluación futura: beneficios por recurrencia, referidos, promociones, paquetes de sesiones y beneficios para clientes frecuentes. No se habilitaron descuentos ni cambios de precios.

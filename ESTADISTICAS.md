@@ -32,6 +32,10 @@ Pruebas: `node --test agenda.test.cjs` usa SQLite en memoria y reloj controlado.
 
 El bloque privado «Clientes» agrega altas, clientes únicos atendidos, recurrencia observada, sesiones por cliente, días entre visitas, retención, valor histórico, cobertura y distribución de servicios. Solo se atribuyen sesiones completadas no futuras con vínculo explícito. Una recurrencia observada requiere más de una sesión o un antecedente retenido. La retención usa el período anterior equivalente y su cohorte de clientes atendidos; se informa la cantidad sobre la que se calcula. El valor histórico no representa ingresos; se limita a precios fijos conocidos y sesiones marcadas gratis.
 
+TOSI-023 distingue el alta de una ficha de su primera sesión completada conservada y cuenta la primera vuelta si la segunda sesión conservada cae en el intervalo. El promedio y la mediana usan días calendario entre sesiones consecutivas dentro del intervalo; una segunda visita el mismo día aporta cero días. Las próximas visitas incluyen pendientes vigentes y confirmadas dentro del intervalo elegido.
+
+Los tramos 30/60/90 son acumulativos y usan la última sesión completada observada antes o durante el cierre del intervalo, limitado a hoy. Incluyen solo fichas con alguna visita conservada; no estiman abandono ni clasifican personas. La ficha individual permite filtrar su propia frecuencia por fecha. Los cambios de vínculo, fusiones y la conservación del historial afectan lo que hoy puede observarse sobre un período anterior.
+
 Las altas se cuentan por fecha local de ficha y excluyen las fichas absorbidas por fusión. Cancelaciones, ausencias y turnos sin vínculo no se cuentan como clientes atendidos. El endpoint no devuelve identificadores ni datos personales y no reconstruye datos purgados. Ver [hoja de ruta maestra](docs/MASTER-ROADMAP.md).
 
 ## Captación (TOSI-020)

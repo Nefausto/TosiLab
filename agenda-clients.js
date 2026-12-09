@@ -64,7 +64,7 @@ function readFields(input) {
     phone, phoneKey, email, email?.toLowerCase() ?? null], consent: input.communication_consent };
 }
 
-function createClients(database, transact) {
+function createClients(database, transact, partsAt, validDay) {
   const read = database.prepare(`SELECT ${clientColumns}, merged_into FROM agenda_clients WHERE id = ?`);
   const duplicates = database.prepare(`SELECT c.id, c.first_name, c.last_name, c.archived_at,
     (c.name_key = s.name_key OR c.reverse_name_key = s.name_key) AS same_name,
@@ -86,6 +86,31 @@ function createClients(database, transact) {
     SELECT ${sessionColumns} FROM appointment_history h WHERE client_id = ? AND record_type = 'booking'
       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
   )`;
+  function frequency(id, now, from = null, to = null) {
+    const clock = partsAt(now);
+    const [summary] = database.prepare(`WITH completed AS (
+      SELECT day, time, id, start_at_ms FROM appointment_history
+      WHERE client_id = ? AND status = 'completed' AND record_type = 'booking'
+      UNION ALL
+      SELECT day, time, id, start_at_ms FROM appointments a
+      WHERE client_id = ? AND status = 'completed' AND record_type = 'booking'
+        AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
+    ), visits AS (
+      SELECT day, time, id, julianday(day) AS stamp FROM completed
+      WHERE (? IS NULL OR day >= ?) AND (? IS NULL OR day <= ?)
+        AND strftime('%Y-%m-%d', day, '+0 days') = day AND time GLOB '[0-2][0-9]:[0-5][0-9]' AND time < '24:00'
+        AND (CASE WHEN start_at_ms > 0 THEN start_at_ms <= ? ELSE day || time <= ? END)
+    ), gaps AS (
+      SELECT stamp - LAG(stamp) OVER (ORDER BY day, time, id) AS gap FROM visits
+    ), ranked AS (
+      SELECT gap, ROW_NUMBER() OVER (ORDER BY gap) AS ordinal, COUNT(*) OVER () AS size
+      FROM gaps WHERE gap IS NOT NULL
+    )
+    SELECT (SELECT COUNT(*) FROM visits) AS completed, COUNT(*) AS intervals, AVG(gap) AS mean,
+      AVG(CASE WHEN ordinal IN ((size + 1) / 2, (size + 2) / 2) THEN gap END) AS median FROM ranked`)
+      .all(id, id, from, from, to, to, now, clock.day + clock.time);
+    return { from, to, ...summary };
+  }
   function profile(id, after, now) {
     const result = detail(id);
     if (result.status !== 200) return result;
@@ -113,7 +138,7 @@ function createClients(database, transact) {
       FROM sessions WHERE status = 'completed' AND (service_id IS NOT NULL OR service_name_snapshot IS NOT NULL)
       GROUP BY service_id, service_name_snapshot ORDER BY total DESC, service_name_snapshot, service_id`).all(id, id);
     const next = history.length > pageSize ? (history.pop(), history.at(-1).id) : null;
-    return { ...result, body: { ...result.body, history, next, counts, services,
+    return { ...result, body: { ...result.body, history, next, counts, services, frequency: frequency(id, now),
       first_session: boundary("ASC"), last_session: boundary("DESC"), next_appointment: nextAppointment ?? null } };
   }
 
@@ -180,7 +205,15 @@ function createClients(database, transact) {
     active,
     list(params, now) {
       const id = params.get("id");
-      if ([...params.keys()].some(param => !["id", "state", "after", "profile"].includes(param))) return invalid;
+      if ([...params.keys()].some(param => !["id", "state", "after", "profile", "frequency", "from", "to"].includes(param) || params.getAll(param).length !== 1)) return invalid;
+      if (params.has("frequency") || params.has("from") || params.has("to")) {
+        const from = params.get("from");
+        const to = params.get("to");
+        if (params.get("frequency") !== "1" || !isId(id) || params.has("profile") || params.has("state") || params.has("after") ||
+            !validDay(from) || !validDay(to) || from > to) return invalid;
+        if (!read.all(id).length) return missing;
+        return { status: 200, body: { frequency: frequency(id, now, from, to) } };
+      }
       if (id !== null) {
         if (!isId(id)) return invalid;
         if (params.get("profile") !== "1") return detail(id);

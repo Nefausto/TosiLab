@@ -17,6 +17,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
   let editTarget, chooseTarget, directoryPage, pickerPage;
   const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
   const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
+  const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
   const name = client => [client.first_name, client.last_name].join(" ");
   const summary = row => row ? `${row.day.split("-").reverse().join("/")} · ${row.time}` : "Sin registro";
   const pickerStatus = picker.querySelector("[data-dialog-status]");
@@ -106,6 +107,55 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       tbody.append(tr);
     }
   }
+  function frequencySection(id, initial) {
+    const section = element("details");
+    section.className = "client-followups";
+    section.append(element("summary", "Frecuencia de visitas"));
+    const form = element("form");
+    form.className = "catalog-editor";
+    for (const [key, label] of [["from", "Desde"], ["to", "Hasta"]]) {
+      const field = element("label", label);
+      const input = element("input");
+      input.type = "date";
+      input.name = key;
+      input.required = true;
+      field.append(input);
+      form.append(field);
+    }
+    const actions = element("div");
+    actions.className = "client-profile-actions wide";
+    const apply = element("button", "Aplicar período");
+    apply.type = "submit";
+    const reset = button("Todo el historial", () => {
+      form.reset();
+      render(initial);
+    });
+    actions.append(apply, reset);
+    form.append(actions);
+    const result = element("p");
+    result.setAttribute("role", "status");
+    function render(current) {
+      const interval = value => value == null ? "Sin intervalo" : number.format(value) + " días";
+      const range = current.from ? current.from.split("-").reverse().join("/") + " al " + current.to.split("-").reverse().join("/") : "Historial conservado";
+      result.textContent = `${range} · Sesiones completadas: ${current.completed} · Promedio: ${interval(current.mean)} · Mediana: ${interval(current.median)}`;
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const { from, to } = Object.fromEntries(new FormData(form));
+      if (from > to) {
+        result.textContent = "La fecha Desde no puede ser posterior a Hasta.";
+        return;
+      }
+      const query = new URLSearchParams({ id, frequency: "1", from, to });
+      void run(async () => {
+        const { frequency } = await request("/clients?" + query);
+        if (section.isConnected) render(frequency);
+      }, "", { control: apply, quiet: true });
+    });
+    render(initial);
+    section.append(form, result);
+    return section;
+  }
   async function openProfile(id) {
     const path = "/clients?" + new URLSearchParams({ id, profile: "1" });
     const data = await request(path);
@@ -173,6 +223,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       metrics.append(metric);
     }
     profile.append(metrics, element("p", `Precio histórico disponible en ${counts.known_price_count} de ${counts.completed} sesiones completadas.`));
+    profile.append(frequencySection(id, data.frequency));
     if (data.services.length) {
       const services = element("ul");
       services.append(...data.services.map(service =>

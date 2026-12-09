@@ -654,7 +654,7 @@ async function verify(cli, browserType) {
     const sample = await api("admin/clients", { admin: true, payload: { action: "search", q: "Persona UI" } });
     assert.equal(sample.clients.length, 1);
     uiClientId = sample.clients[0].id;
-    const followups = profile.locator(".client-followups");
+    const followups = profile.locator("details").filter({ hasText: "Seguimiento y mensajes" });
     const followupEditor = admin.locator("#followup-dialog");
     await followups.locator("summary").press("Enter");
     await followups.getByText("No hay tareas con ese estado.").waitFor();
@@ -711,6 +711,7 @@ async function verify(cli, browserType) {
     await results.getByRole("button", { name: "Cambiar ficha", exact: true }).click();
     await picker.locator("[name=q]").fill("555-0198");
     await picker.getByRole("button", { name: "Buscar", exact: true }).click();
+    await picker.locator('button[type="submit"][data-pending]').waitFor({ state: "detached" });
     await picker.getByRole("button", { name: /Persona UI Ficticia/ }).click();
     await picker.waitFor({ state: "hidden" });
     await results.getByRole("button", { name: "Cambiar ficha", exact: true }).waitFor();
@@ -728,6 +729,15 @@ async function verify(cli, browserType) {
     await profile.getByRole("heading", { name: "Demo QA", exact: true }).waitFor();
     assert.deepEqual((await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true })).history.map(row => row.id).sort(),
       [id, ...baseline.appointment_history.filter(row => row.client_id === qaClient.client.id).map(row => row.id)].sort());
+    const frequency = profile.locator("details").filter({ hasText: "Frecuencia de visitas" });
+    await frequency.locator("summary").press("Enter");
+    await frequency.getByText(/Historial conservado · Sesiones completadas: 1/).waitFor();
+    await frequency.getByLabel("Desde").fill(past);
+    await frequency.getByLabel("Hasta").fill(past);
+    await frequency.getByRole("button", { name: "Aplicar período" }).click();
+    await frequency.getByText(/^\d{2}\/\d{2}\/\d{4} al .*Sesiones completadas: 1/).waitFor();
+    await frequency.getByRole("button", { name: "Todo el historial" }).click();
+    await frequency.getByText(/Historial conservado · Sesiones completadas: 1/).waitFor();
     await admin.getByRole("link", { name: "Captación", exact: true }).click();
     await admin.getByRole("button", { name: "Nueva campaña" }).click();
     const campaignEditor = admin.locator("#campaign-editor");
@@ -855,6 +865,8 @@ async function verify(cli, browserType) {
     await admin.locator("#estadisticas").getByRole("heading", { name: "Captación", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Vouchers y señas", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByText("Clientes únicos atendidos", { exact: false }).first().waitFor();
+    await admin.locator("#estadisticas").getByLabel("Cómo se calcula: Primera vuelta observada", { exact: true }).waitFor();
+    await admin.locator("#estadisticas").getByRole("region", { name: /^Sin nueva visita registrada al/ }).waitFor();
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
 
     for (const route of ["/masajes#turnos", "/enlaces"]) {

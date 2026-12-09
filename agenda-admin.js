@@ -1101,7 +1101,7 @@ async function loadStatistics() {
   status.textContent = "Cargando estadísticas…";
   try {
     const query = new URLSearchParams(new FormData(statsFilters));
-    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=5")]);
+    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=6")]);
     ui.renderStatistics(view, data);
     status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";
   } catch (error) {
@@ -1120,7 +1120,7 @@ async function loadStatistics() {
 
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);
-  clientsModule ??= import("/agenda-clients-ui.js?v=5").then(module =>
+  clientsModule ??= import("/agenda-clients-ui.js?v=6").then(module =>
     clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton })
   ).catch(error => { clientsModule = null; throw error; });
   return clientsModule;

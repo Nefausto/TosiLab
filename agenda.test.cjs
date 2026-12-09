@@ -784,7 +784,9 @@ test("client statistics distinguish attended clients, retained cohorts and price
   const response = await statistics("period=custom&from=2026-12-07&to=2026-12-09");
   assert.deepEqual(response.clients, {
     registrations: 2, attended: 2, recurring: 2, linked: 3, completed: 4,
-    linkCoverage: { value: 75, count: 4 }, sessionsPerClient: 1.5, returnDays: { value: 2, count: 1 },
+    linkCoverage: { value: 75, count: 4 }, sessionsPerClient: 1.5, firstVisits: 0, firstReturns: 2,
+    upcoming: { clients: 0, visits: 0 }, returnDays: { value: 2, median: 2, count: 1 },
+    inactivity: { through: "2026-12-09", eligible: 3, since_30: 0, since_60: 0, since_90: 0 },
     retention: { value: 50, count: 2, returned: 1, from: "2026-12-04", to: "2026-12-06" },
     historicalValue: { value: 12000, count: 2, eligible: 3 }, averageKnownValue: { value: 12000, count: 1 },
     serviceKnown: 3, serviceCount: 1, services: [{ name: "Servicio retirado", sessions: 3 }]
@@ -819,6 +821,43 @@ test("client recurrence spans multiple bounded SQL batches", async () => {
   assert.equal(result.clients.recurring, 41);
   assert.equal(result.clients.sessionsPerClient, 1);
   assert.equal(result.clients.returnDays.value, null);
+});
+
+test("recurrence metrics distinguish second visits, calendar gaps and inactivity as of the selected close", async () => {
+  const { call, add, statistics } = statisticsFixture();
+  const make = async first_name => (await call("admin/clients", {
+    action: "create", first_name, last_name: "Ficticio", communication_consent: false
+  }, true)).client;
+  const [a, b, c, d, untouched] = await Promise.all(["Uno", "Dos", "Tres", "Cuatro", "Sin visitas"].map(make));
+  const seat = (day, person, options = {}, table) => add({
+    client_id: person.id, day, start_at_ms: Date.parse(day + "T13:00:00Z"), ...options
+  }, table);
+  for (const day of ["2026-11-07", "2026-11-09", "2026-11-19", "2026-12-08"]) seat(day, a);
+  seat("2026-10-09", b);
+  seat("2026-09-09", c);
+  seat("2026-09-09", d);
+  seat("2026-10-09", d);
+  seat("2026-11-10", d);
+  seat("2026-12-09", d, { status: "cancelled" });
+  seat("2026-12-11", d, { status: "confirmed" }, "appointments");
+  seat("2026-12-11", untouched, { status: "confirmed" }, "appointments");
+  seat("2026-11-09", a, { id: "paired" });
+  seat("2026-11-09", a, { id: "paired", status: "confirmed" }, "appointments");
+  const recent = await statistics("period=custom&from=2026-11-01&to=2026-12-31");
+  assert.deepEqual([recent.clients.firstVisits, recent.clients.firstReturns, recent.clients.recurring], [1, 1, 2]);
+  assert.deepEqual(recent.clients.returnDays, { value: 7.75, median: 6, count: 4 });
+  assert.deepEqual(recent.clients.upcoming, { clients: 2, visits: 2 });
+  assert.deepEqual(recent.clients.inactivity, { through: "2026-12-09", eligible: 4, since_30: 2, since_60: 2, since_90: 1 });
+  const earlier = await statistics("period=custom&from=2026-11-01&to=2026-12-07");
+  assert.deepEqual(earlier.clients.inactivity, { through: "2026-12-07", eligible: 4, since_30: 2, since_60: 1, since_90: 0 });
+  const profile = "admin/clients?id=" + a.id;
+  const detail = await call(profile + "&profile=1", null, true);
+  assert.deepEqual(detail.frequency, { from: null, to: null, completed: 5, intervals: 4, mean: 7.75, median: 6 });
+  const filtered = profile + "&frequency=1&from=2026-11-08&to=2026-11-20";
+  assert.equal((await call(filtered)).status, 401);
+  assert.deepEqual((await call(filtered, null, true)).frequency,
+    { from: "2026-11-08", to: "2026-11-20", completed: 3, intervals: 2, mean: 5, median: 5 });
+  assert.equal((await call(profile + "&frequency=1&from=2026-11-20&to=2026-11-08", null, true)).status, 400);
 });
 
 test("statistics keeps historical snapshots, monetary coverage and exact denominators", async () => {

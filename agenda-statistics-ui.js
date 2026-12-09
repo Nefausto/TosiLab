@@ -123,9 +123,13 @@ function clientsGroup(clients) {
       ["Fichas nuevas", present(clients.registrations), "Altas en el período, incluidas las fichas archivadas, sin contar fichas absorbidas por una fusión."],
       ["Clientes únicos atendidos", present(clients.attended), "Fichas distintas con al menos una sesión completada no futura en el período."],
       ["Clientes recurrentes observados", present(clients.recurring), "Clientes atendidos con dos sesiones completadas en el período o con otra sesión anterior conservada."],
+      ["Primera visita observada", present(clients.firstVisits), "Fichas cuya primera sesión completada conservada cae dentro del período."],
+      ["Primera vuelta observada", present(clients.firstReturns), "Fichas cuya segunda sesión completada conservada cae dentro del período."],
+      ["Próximas visitas vinculadas", present(clients.upcoming.visits), "Turnos futuros pendientes o confirmados con ficha en el período.", clients.upcoming.clients + " fichas"],
       ["Sesiones por cliente", present(clients.sessionsPerClient), "Sesiones completadas vinculadas divididas por las fichas distintas atendidas."],
       ["Tiempo medio entre sesiones", present(clients.returnDays.value, n => number.format(n) + " días"), "Promedio de días entre sesiones consecutivas de la misma ficha dentro del período.",
         clients.returnDays.count + " intervalos registrados"],
+      ["Mediana entre sesiones", present(clients.returnDays.median, n => number.format(n) + " días"), "Valor central de esos intervalos."],
       ["Retención observada", percent(retention?.value), "Clientes atendidos en el período anterior equivalente que volvieron en los mismos días transcurridos del período actual.",
         retention ? retention.returned + " de " + retention.count + " · " + range(retention) : "Sin período comparable dentro de la retención"],
       ["Valor histórico vinculado", money(clients.historicalValue.value), "Suma de los precios conocidos de sesiones completadas vinculadas. No representa cobros.", coverage(clients.historicalValue)],
@@ -134,6 +138,12 @@ function clientsGroup(clients) {
       ["Sesiones con ficha", percent(clients.linkCoverage.value), "Sesiones completadas no futuras con ficha vinculada divididas por todas las completadas no futuras.",
         clients.linked + " de " + clients.completed]
     ]));
+  const inactivity = clients.inactivity;
+  if (inactivity) view.append(table(["Días desde la última visita observada", "Clientes"],
+    [[30, inactivity.since_30], [60, inactivity.since_60], [90, inactivity.since_90]]
+      .map(([threshold, count]) => [threshold + " días o más", present(count)]),
+    "Sin nueva visita registrada al " + displayDate(inactivity.through) +
+    " · " + inactivity.eligible + " fichas con al menos una visita observada. Los tramos son acumulativos."));
   if (clients.services.length) view.append(table(["Servicio", "Sesiones con ficha", "% de sesiones con servicio identificado"],
     clients.services.map(service => [service.name, present(service.sessions), percent(100 * service.sessions / clients.serviceKnown)]),
     (clients.serviceCount > clients.services.length ? "20 servicios principales · " : "") + "Servicios utilizados por clientes vinculados"));
