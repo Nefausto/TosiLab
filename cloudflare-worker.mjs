@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import agenda from "./agenda.js";
+import calendar from "./agenda-calendar.js";
 import originContext from "./origin-context.js";
 
 export class BookingCalendar extends DurableObject {
@@ -23,13 +24,16 @@ export class BookingCalendar extends DurableObject {
       ...this.database
     }, "Bearer " + env.TOSILAB_AGENDA_KEY, {
       originHmacConfigured: Boolean(env.TOSILAB_RATE_LIMIT_HMAC_KEY),
+      calendar: calendar.calendarOptions(env, task => ctx.waitUntil(task)),
       limits: this.limits
     });
     this.cleanupAlarmQueue = Promise.resolve();
   }
 
   async fetch(request) {
-    if (!this.handle) return Response.json({ error: "agenda_disabled" }, { status: 503 });
+    const url = new URL(request.url);
+    const headers = url.pathname === "/api/agenda/admin/statistics" ? { "Cache-Control": "no-store" } : undefined;
+    if (!this.handle) return Response.json({ error: "agenda_disabled" }, { status: 503, headers });
     let result;
     let init;
     try {
@@ -42,11 +46,11 @@ export class BookingCalendar extends DurableObject {
       }, {
         writeHead(status, headers) { init = { status, headers }; },
         end(body) { result = new Response(body, init); }
-      }, new URL(request.url), request.headers.get(originContext.trustedOriginHeader));
+      }, url, request.headers.get(originContext.trustedOriginHeader));
       await this.refreshCleanupAlarm();
       return result;
     } catch {
-      return Response.json({ error: "agenda_error" }, { status: 500 });
+      return Response.json({ error: "agenda_error" }, { status: 500, headers });
     }
   }
 

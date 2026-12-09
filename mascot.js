@@ -2,6 +2,7 @@
   const settings = {
     assetRoot: "/assets/mascot/",
     assetVersion: "?v=2",
+    reviewVersion: "?v=5",
     storageKey: "tosilab-mini-tosi",
     desktop: "(min-width: 880px)",
     rest: [11000, 19000],
@@ -121,7 +122,7 @@
   function sheet(name) {
     if (!images.has(name)) {
       const img = new Image();
-      img.src = settings.assetRoot + name + ".webp" + settings.assetVersion;
+      img.src = settings.assetRoot + name + ".webp" + (name === "review" ? settings.reviewVersion : settings.assetVersion);
       images.set(name, img.decode().then(() => img).catch(() => {
         images.delete(name);
         return null;
@@ -132,7 +133,7 @@
 
   function loadFrames() {
     if (!manifest) {
-      manifest = fetch(settings.assetRoot + "frames.json" + settings.assetVersion)
+      manifest = fetch(settings.assetRoot + "frames.json" + settings.reviewVersion)
         .then(response => {
           if (!response.ok) throw new Error("Sprite metadata unavailable");
           return response.json();
@@ -158,7 +159,7 @@
       pushMotion?.cancel();
       pushMotion = null;
     }
-    async function play(name, { flip = false, done, pressTarget, pressOrigin, lastFrame } = {}) {
+    async function play(name, { flip = false, done, pressTarget, pressOrigin } = {}) {
       if (!ctx || !enabled || document.hidden) return;
       stop();
       const token = request;
@@ -199,7 +200,7 @@
           }
           pushMotion.currentTime = index;
         }
-        clock(() => index < Math.min(lastFrame ?? delays.length - 1, delays.length - 1) ? next(index + 1) : done?.(), delays[index]);
+        clock(() => index < delays.length - 1 ? next(index + 1) : done?.(), delays[index]);
       }
       next(0);
     }
@@ -376,7 +377,8 @@
     // On narrow screens the map and Google stars occupy the only artwork slot.
     if (!outer && ["curious", "peek"].includes(name)) return null;
     if (bounds.width <= 0 || bounds.bottom <= 0 || bounds.top >= innerHeight) return null;
-    const size = inside ? (name === "visit" ? 56 : name === "push" ? 76 : 68) : name === "curious" ? settings.curiousSize : settings.roamingSize;
+    const label = name === "social" ? target.querySelector(".mini-tosi-social-label")?.getBoundingClientRect() : null;
+    const size = inside ? (label ? 48 : name === "visit" ? 56 : name === "push" ? 76 : 68) : name === "curious" ? settings.curiousSize : settings.roamingSize;
     const roomLeft = bounds.left >= size + 4;
     const roomRight = innerWidth - bounds.right >= size + 4;
     if (!inside && !roomLeft && !roomRight) return null;
@@ -384,12 +386,13 @@
     const flip = !inside && !roomLeft;
     const [anchorX, anchorY] = settings.contact[action] || [128, 56];
     const icon = action === "curious" ? target.querySelector(".icon")?.getBoundingClientRect() : null;
-    const left = inside
+    const left = label ? label.left + (label.width - size) / 2 : inside
       ? bounds.right - (pressTarget ? anchorX / 128 : 1) * size - 5
       : action === "curious"
         ? (icon ? icon.left + icon.width / 2 : bounds.left + 39) - size * 61 / 128
         : flip ? bounds.right - (128 - anchorX) * size / 128 : bounds.left - anchorX * size / 128;
-    const top = action === "curious" ? bounds.top - size * 109 / 128 + 2
+    const top = label ? Math.max(label.bottom + 4, bounds.bottom - size * 7 / 8 - 5)
+      : action === "curious" ? bounds.top - size * 109 / 128 + 2
       : bounds.top + bounds.height / 2 - anchorY * size / 128;
     return { action, pressTarget, size, left: Math.min(innerWidth - size, Math.max(0, left)), top, flip, inside, anchorX };
   }
@@ -436,12 +439,10 @@
       ambient.track(movement);
       movement.onfinish = done;
     }
-    travel(approach, "none", () => {
-      play("peek", { flip, lastFrame: 4, done: () => {
-        play("push", { flip, pressTarget, pressOrigin: inside || flip ? "right center" : "left center",
-          done: () => travel("none", approach, rest, true) });
-      } });
-    });
+    travel(approach, "none", () => play("push", {
+      flip, pressTarget, pressOrigin: inside || flip ? "right center" : "left center",
+      done: () => travel("none", approach, rest, true)
+    }));
     return true;
   }
 
@@ -449,8 +450,7 @@
   function onTarget(event) {
     const target = event.target.closest?.(targets);
     if (!target) return;
-    const trigger = target.matches(".website") && event.type === "pointerover" ? event.target.closest(".visit") : target;
-    if (!trigger || (event.relatedTarget instanceof Node && trigger.contains(event.relatedTarget))) return;
+    if (event.relatedTarget instanceof Node && target.contains(event.relatedTarget)) return;
     react(target, actionFor(target));
   }
   document.addEventListener("pointerover", event => { if (event.pointerType === "mouse") onTarget(event); });

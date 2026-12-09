@@ -1,5 +1,19 @@
 # Agenda de TosiLab
 
+**Google Calendar (TOSI-018):** integración opcional y unidireccional, sin efecto sobre la disponibilidad. Ver [configuración, migración y conciliación](docs/GOOGLE-CALENDAR.md).
+
+**Pulido de interfaz (TOSI-017):** ver [alcance, comprobaciones y resultados](docs/UI-PULIDO.md). Las reglas para guardar, bloquear, cancelar y archivar siguen vigentes.
+
+**Estadísticas (TOSI-016):** en el menú privado, elegí un período y seleccioná «Aplicar». La sección «Calidad de los datos» explica qué registros respaldan los cálculos. Ver [contrato y fórmulas](ESTADISTICAS.md).
+
+## Formularios del panel (TOSI-015)
+
+Los controles nativos de `agenda.html`, incluso los generados al abrir edición o disponibilidad, comparten estilos en `agenda-panel.css`. Se reutilizan `--navy`, `--teal`, `--teal-dark`, `--gold`, `--paper`, `--bone`, `--white`, `--muted` y `--line`. Los tokens `--field-radius`, `--field-height`, `--field-gap`, `--field-focus-ring`, `--field-invalid` y `--field-chevron` agrupan ajustes específicos. El asterisco acompaña el atributo nativo `required`; no lo sustituye. Los controles conservan labels, tipos, validaciones y manejo de teclado originales.
+
+Verificación local: 320/390/768/1024/1440 px, 51/51 pruebas Node y recorrido integral con Chromium y Wrangler local. Axe, reglas WCAG 2.0/2.1/2.2 A/AA: 0 infracciones automáticas en las seis superficies revisadas, con contrastes sobre SVG/degradados y relaciones de algunos diálogos cerrados señalados para revisión manual; no es una certificación. Lighthouse 13.6.0 no produjo puntuaciones válidas por `NO_FCP` en dos intentos. Safari con teclado virtual y lector de pantalla real siguen pendientes.
+
+La cabecera del paquete local de staging permite imágenes embebidas `data:` para dibujar la flecha SVG. No se alteraron `agenda-admin.js`, la API, los bindings, SQLite ni las reglas de producción como parte de este rediseño.
+
 ## Entorno aislado para la prueba integral (TOSI-012)
 
 Desde la raíz del worktree, con Node.js 22.13 o posterior:

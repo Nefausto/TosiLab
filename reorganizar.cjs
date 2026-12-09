@@ -9,7 +9,7 @@ const output = path.join(__dirname, staging ? ".cloudflare-staging" : ".cloudfla
 const productionOrigin = "https://tosilab.cheddar-droplet.workers.dev";
 const files = [
   "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js",
-  "agenda.html", "agenda-admin.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
+  "agenda.html", "agenda-admin.js", "agenda-panel.css", "agenda-statistics-ui.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
   "assets/hero-masaje-terapeutico.png", "assets/hero-masaje-terapeutico.webp",
   "assets/tosilab-favicon.png", "assets/tosilab-favicon.webp",
   "assets/tosilab-monograma.png", "assets/tosilab-monograma.webp", "assets/tosilab-foto-portada.png",
@@ -80,7 +80,7 @@ for (const file of files) {
 
 if (staging) {
   fs.writeFileSync(path.join(output, "qa-contact.html"), '<!doctype html><html lang="es"><meta charset="utf-8"><title>Contacto de prueba</title><h1>Contacto de prueba</h1><p>No se enviaron mensajes ni se guardaron datos de contacto.</p><a href="/enlaces">Volver a Enlaces</a></html>\n');
-  fs.writeFileSync(path.join(output, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n");
+  fs.writeFileSync(path.join(output, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n");
   files.push("qa-contact.html", "_headers");
 }
 

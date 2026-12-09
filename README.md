@@ -9,14 +9,38 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 - [ROADMAP.md](ROADMAP.md): fases, criterios, pruebas y reversión de las mejoras pendientes.
 - [CHANGELOG.md](CHANGELOG.md): registro de hechos y cambios comprobados.
 - [AGENDA.md](AGENDA.md): uso local y operación de la agenda.
+- [ESTADISTICAS.md](ESTADISTICAS.md): indicadores, cobertura y contrato de la API privada de estadísticas.
+- [Google Calendar](docs/GOOGLE-CALENDAR.md): configuración, migración, pruebas y conciliación de TOSI-018.
 - [MINI-TOSI.md](MINI-TOSI.md): vista previa, animaciones y configuración de la mascota.
 - [Plan de QA](docs/QA-PLAN.md), [resultados](docs/QA-RESULTS.md) y [pendientes](docs/KNOWN-ISSUES.md): validación intensiva de TOSI-012.
 
 ## Bitácora
 
+- **Mini Tosi (local):** pulido del recorte de «Experiencias de quienes vinieron»: sin halo claro ni línea bajo las manos, con los 30 fotogramas originales. Sin despliegue.
+
+- **TOSI-018 (local):** sincronización unidireccional de turnos confirmados. SQLite guarda primero; el ID externo se conserva en el historial. Webhook simulado, sin secretos reales ni despliegue.
+
+- **Mini Tosi (local):** «Experiencias de quienes vinieron» usa la nueva versión del GIF. Se quitó el cuadriculado grabado en el original y se mantuvieron los 30 fotogramas en un WebP transparente de 55,4 kB. Sin despliegue.
+
+- **Mini Tosi (local):** nuevo GIF de «Experiencias de quienes vinieron» optimizado a WebP transparente de 55,5 kB. En Chrome se verificó que aparece y se retira en Inicio y Enlaces. 56 pruebas Node aprobadas. Sin despliegue.
+
+- **Mini Tosi (local):** ciclo de masaje de 2 segundos en Inicio y Enlaces, verificado en Chrome. Las otras reacciones no interrumpen la escena. Sin despliegue.
+
+- **TOSI-017 (local):** pulido de Agenda, Enlaces y Masajes: ancho móvil corregido, avisos, acciones, modales, Historial y movimiento. 56 pruebas y regresión Wrangler local aprobadas. Ver [mediciones y pruebas](docs/UI-PULIDO.md). Sin despliegue.
+
+- **Mini Tosi (local):** ciclo de la escena del masaje reducido de 3,75 a 2,6 segundos. Chrome verificó Inicio y Enlaces, incluidas otras reacciones, el movimiento reducido y la opción de ocultar. Sin despliegue.
+
+- **TOSI-016, Fase 1 (local):** Estadísticas operativas con períodos, comparaciones, gráficos accesibles y calidad de datos. Los importes son valores históricos, no cobros. Sin migraciones nuevas ni despliegue.
+
+- **Mini Tosi (local, TOSI-010C/D):** la escena del masaje sigue visible mientras se activan las reacciones de las tarjetas o la guía de la turnera. Verificado en Chrome local en Inicio y Enlaces, también con movimiento reducido y al ocultar el personaje. Sin despliegue.
+
+- **TOSI-013 (local):** el prototipo aprobado guía el nuevo panel de Agenda, Historial y Servicios y packs. Conserva las operaciones, las API y los datos existentes; incluye comprobaciones de navegador, Wrangler local y 49 regresiones. Sin despliegue.
+
 - **TOSI-012C (local):** recuperados QUICK y vencimiento real; INTENSIVE y SOAK en curso. 49 regresiones, dos migraciones históricas y restauración aislada aprobadas. Paquete de staging separado y dry-run verificados; sin publicar en Cloudflare. Ver [resultados de QA](docs/QA-RESULTS.md).
 
 - **Mini Tosi (local, TOSI-010C/D):** una sola figura visible; WhatsApp y «Visitar TosiLab» reaccionan sin abrirse solos. Guía dentro del formulario sin intervenir en la reserva. 49 pruebas Node aprobadas y comprobaciones de navegador en Chrome, Firefox y WebKit. Sin despliegue.
+
+- **Cloudflare, solo animaciones de Mini Tosi:** versión `4801c018-3ce9-41e0-b70c-6326aab9190d`, al 100 %. Se empaquetó la base productiva `278c0f09fb39932845eda64b7b08d1b265a749d1` reemplazando únicamente `index.html`, `enlaces.html`, `masajes.html`, `mascot.css` y `mascot.js` desde `49f4045acf1e58be8e6e264977927ec5fc8dd802`. Las referencias HTML solo actualizan las versiones de CSS/JS de Mini Tosi. Se verificaron los hashes públicos de las páginas, animaciones y archivos de Agenda contra el paquete; la lógica, variables, secretos y esquema de Agenda se conservaron. Versión anterior: `c939de8d-be13-43f0-a5ee-35f2d3ccd098`.
 
 ### Punto de pausa — 2026-12-07
 

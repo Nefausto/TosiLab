@@ -18,12 +18,21 @@
 <link rel="icon" type="image/png" href="/assets/tosilab-favicon.png">
 <style>
 :root{color-scheme:dark;--bg:#081724;--card:#10283B;--line:#365065;--gold:#D8AA62;--sand:#AA8C6B;--teal:#35C7BA;--text:#F5F8F6;--muted:#BECCD5}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;line-height:1.5;min-height:100svh}body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 0%,#AA8C6B20,transparent 40%),linear-gradient(#ffffff03 1px,transparent 1px),linear-gradient(90deg,#ffffff03 1px,transparent 1px);background-size:auto,44px 44px,44px 44px;mask-image:linear-gradient(#000,transparent 90%)}.logo-picture{display:contents}main{position:relative;width:min(100% - 40px,460px);margin:0 auto;padding:56px 0 24px}header{text-align:center;margin-bottom:30px}.avatar{width:106px;height:106px;border-radius:50%;padding:5px;border:1px solid var(--sand);object-fit:contain;background:#FFFFFF;box-shadow:0 0 45px #AA8C6B22}h1{font-size:28px;letter-spacing:0;margin:15px 0 4px;font-weight:750}h1 span{color:var(--gold)}.intro{font-size:15px;color:var(--muted);margin:0}.location{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:14px;margin-top:10px}.socials{display:flex;justify-content:center;gap:16px;margin-top:19px}.socials a{display:grid;place-items:center;color:var(--muted);width:42px;height:42px;border-radius:50%;border:1px solid var(--line);transition:.2s}svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}a{color:inherit;text-decoration:none}a:focus-visible{outline:3px solid var(--gold);outline-offset:5px}.links{display:grid;gap:12px}.link{display:flex;align-items:center;gap:16px;min-height:78px;padding:13px 16px;border-radius:8px;background:var(--card);border:1px solid var(--line);transition:transform .2s,border-color .2s,background .2s}.link:hover{transform:translateY(-2px);border-color:var(--gold);background:#17364B}.icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:8px;background:#1C3B50;color:var(--gold)}.link strong{display:block;font-size:16px;font-weight:650}.link small{display:block;font-size:14px;color:var(--muted);margin-top:2px}.primary{border-color:#AA8C6B;background:linear-gradient(115deg,#AA8C6B19,#10283B)}.primary .icon{color:#151b21;background:var(--gold)}.website{display:block;overflow:hidden;margin:24px 0 18px;border:1px solid var(--line);border-radius:8px;background:var(--card);transition:border-color .2s}.website:hover{border-color:var(--gold)}.photo{height:150px;background:linear-gradient(0deg,#10283B,transparent 75%),url('/assets/tosilab-masaje-portada.png?v=2') center 82%/cover}.website-copy{padding:0 22px 23px}.eyebrow{color:var(--gold);font-size:12px;font-weight:750;letter-spacing:0;text-transform:uppercase;margin:0 0 7px}.website h2{font-size:27px;letter-spacing:0;margin:0 0 8px}.website p:not(.eyebrow){font-size:15px;color:var(--muted);margin:0 0 17px}.tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}.tags span{font-size:12px;border:1px solid var(--line);padding:5px 9px;border-radius:7px;color:#c9d2df}.visit{display:block;text-align:center;background:var(--gold);color:#17202c;padding:12px;border-radius:8px;font-size:15px;font-weight:750}footer{text-align:center;color:var(--muted);font-size:13px;margin:28px 0 0}footer span{color:var(--gold)}@media(max-width:480px){main{padding-top:32px;width:calc(100% - 32px)}.photo{height:135px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.socials a:is(:hover, :focus-visible), .link:is(:hover, :focus-visible), .website:is(:hover, :focus-visible) {
+.socials a { width: 44px; height: 44px; transition: color .18s ease-out, border-color .18s ease-out, background-color .18s ease-out; }
+.link { transition: border-color .18s ease-out, background-color .18s ease-out, color .18s ease-out; }
+.link:hover { transform: none; }
+.website { transition: border-color .18s ease-out; }
+.socials a:focus-visible, .link:focus-visible, .website:focus-visible {
   border-color: var(--gold);
-  box-shadow: 0 0 18px rgba(216, 170, 98, .24);
 }
-.socials a:active, .link:active, .website:active {
-  box-shadow: 0 0 18px rgba(216, 170, 98, .36);
+@media (hover: hover) and (pointer: fine) {
+  .socials a:hover { color: var(--gold); border-color: var(--gold); }
+  .link:hover, .website:hover { border-color: var(--gold); }
+  .website:hover .visit { background: var(--card); box-shadow: inset 0 0 0 1px var(--teal); color: var(--text); }
+}
+@media (hover: none), (pointer: coarse) {
+  a.link:hover { border-color: var(--line); background: var(--card); }
+  .website:hover:not(:focus-visible) { border-color: var(--line); }
 }
 :is(.socials a, a.link, .visit) {
   position: relative;
@@ -34,25 +43,26 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .85);
   color: #081724;
 }
-.website:is(:hover, :focus-visible, :active) .visit {
-  background: linear-gradient(115deg, #116e65, #0c4855);
+.website:is(:focus-visible, :active) .visit {
+  background: var(--card);
   box-shadow: inset 0 0 0 1px var(--teal);
   color: var(--text);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .visit { transition: box-shadow .2s ease, color .2s ease; }
-  :is(.socials a, a.link):is(:hover, :focus-visible)::after,
-  .website:is(:hover, :focus-visible) .visit::after {
+  .visit { transition: color .18s ease-out, background-color .18s ease-out; }
+  .website:active .visit { transform: scale(.98); }
+  @keyframes link-shine { to { transform: translate(100%, 100%); } }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.socials a, a.link):hover::after,
+  .website:hover .visit::after {
     content: "";
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(135deg, transparent 30%, rgba(216, 170, 98, .25) 43%, rgba(255, 255, 255, .68) 50%, transparent 67%);
+    background: linear-gradient(135deg, transparent 35%, rgba(255, 255, 255, .22) 50%, transparent 65%);
     transform: translate(-100%, -100%);
-    animation: link-shine .58s ease-out forwards;
-  }
-  @keyframes link-shine {
-    to { transform: translate(100%, 100%); }
+    animation: link-shine .18s ease-out forwards;
   }
 }
 .link.booking-link {
@@ -64,10 +74,11 @@
   background: var(--teal);
   color: #081724;
 }
-.link.booking-link:is(:hover, :focus-visible, :active) {
+.link.booking-link:is(:focus-visible, :active) {
   border-color: var(--teal);
-  box-shadow: 0 0 24px rgba(53, 199, 186, .33);
+  box-shadow: 0 0 0 1px var(--teal);
 }
+@media (hover: hover) and (pointer: fine) { .link.booking-link:hover { border-color: var(--teal); } }
 .booking-disclosure summary { position: relative; overflow: hidden; list-style: none; cursor: pointer; }
 .booking-disclosure summary::-webkit-details-marker { display: none; }
 .booking-disclosure summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
@@ -85,7 +96,7 @@
   color: #081724;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .booking-chevron { transition: transform .42s cubic-bezier(.2,.8,.3,1.3); }
+  .booking-chevron { transition: transform .18s ease-out; }
   .booking-disclosure[open] summary::after {
     content: "";
     position: absolute;
@@ -173,7 +184,7 @@
   background-image: linear-gradient(0deg, #10283B, transparent 75%), image-set(url('/assets/tosilab-masaje-portada.webp') type('image/webp'), url('/assets/tosilab-masaje-portada.png?v=2') type('image/png'));
 }
 </style>
-<link rel="stylesheet" href="/mascot.css?v=12">
+<link rel="stylesheet" href="/mascot.css?v=16">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><defs>
@@ -217,5 +228,5 @@
 <footer>Tosi<span>Lab</span> · Alivio, recuperación y bienestar.</footer>
 </main>
 <script src="/script.js" defer></script>
-<script src="/mascot.js?v=11" defer></script>
+<script src="/mascot.js?v=18" defer></script>
 </body></html>

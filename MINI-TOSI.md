@@ -4,13 +4,13 @@
 
 En pantallas táctiles sin mouse, las reacciones se activan al entrar las tarjetas en pantalla y se retiran solas. Las reacciones del personaje se reproducen de a una. El primer toque abre el enlace normalmente. En movimiento reducido se muestra un fotograma fijo, sin animación.
 
-La guía se muestra dentro del formulario: da la bienvenida al abrirlo y acompaña la elección de servicio, fecha, horario y los campos opcionales. Los servicios de consulta omiten la elección de horario. Mientras se ve la guía no se muestra otra copia del personaje; si la guía queda fuera de pantalla, los enlaces pueden reaccionar normalmente.
+La guía se muestra dentro del formulario: da la bienvenida al abrirlo y acompaña la elección de servicio, fecha, horario y los campos opcionales. Los servicios de consulta omiten la elección de horario. Mientras se ve la guía se oculta el personaje lateral, no la escena del masaje; si la guía queda fuera de pantalla, los enlaces pueden reaccionar normalmente.
 
 En el bloque inferior de redes de Inicio y Enlaces, Mini Tosi con el hueso y el cartel «¡Seguime!» aparecen a la derecha de cada tarjeta al pasar el mouse o enfocarla con el teclado, siempre que quede espacio libre. En modo de movimiento reducido muestra un fotograma fijo. No intercepta los enlaces.
 
-«Experiencias de quienes vinieron» muestra la reacción de la estrella a la derecha con el mismo personaje que recorre las tarjetas de redes. No reemplaza ningún enlace.
+«Experiencias de quienes vinieron» muestra a la derecha al personaje asomándose y levantando el pulgar entre estrellas. La reacción dura 3 segundos y se retira sola. No reemplaza ningún enlace. Para regenerar solo esta hoja WebP transparente: `node prepare-mascot.cjs --review "<GIF original>"` con Sharp disponible.
 
-En Inicio y Enlaces, la escena de masaje permanece en su lugar sobre «Reservá tu sesión» y cede el protagonismo a la guía o al personaje lateral mientras están visibles. Se reproduce con pausas y respeta «Ocultar personaje». En escritorio, «Cómo llegar» conserva el gesto de asomarse por el borde superior. En móvil se conserva la miniatura de Plaza Moreno, y en la reseña de Google, las cinco estrellas decorativas.
+En Inicio y Enlaces, la escena de masaje permanece visible sobre «Reservá tu sesión» aunque se active la guía o el personaje lateral. Se reproduce con pausas y respeta «Ocultar personaje». En escritorio, «Cómo llegar» conserva el gesto de asomarse por el borde superior. En móvil se conserva la miniatura de Plaza Moreno, y en la reseña de Google, las cinco estrellas decorativas.
 
 «Cómo llegar» también muestra a la derecha una miniatura de Plaza Moreno al pasar el mouse o enfocar la tarjeta. El mismo preparador convierte el GIF original en una hoja WebP de 16 fotogramas; con movimiento reducido solo se muestra el primero. El enlace al mapa no cambia.
 
@@ -18,7 +18,7 @@ En Inicio y Enlaces, la escena de masaje permanece en su lugar sobre «Reservá 
 
 Con la turnera cerrada, pasar el mouse por «Reservá tu sesión» no cambia la escena de masaje. Los gestos de señalar se usan en la guía una vez abierto el formulario.
 
-En WhatsApp y «Visitar TosiLab», el personaje se acerca al borde del control real, se asoma, simula presionarlo y se retira. En escritorio la foto de la tarjeta no dispara el gesto de «Visitar TosiLab». El efecto solo anima el control; nunca activa el enlace.
+En WhatsApp, el personaje se acerca al borde del control real, simula presionarlo y se retira. En «Visitar TosiLab», pasar por la foto o por cualquier parte de la tarjeta dispara el mismo gesto, anclado al botón. En pantallas táctiles reacciona cuando el botón entra en pantalla. Los gestos nunca activan los enlaces.
 
 La mascota está habilitada en Inicio, Enlaces y Masajes, no en el panel privado. Abrí Enlaces para ver el saludo y las reacciones; desplegá «Reservá tu sesión» para probar la guía. Al pie, «Ocultar personaje» o «Mostrar personaje» cambia y recuerda solo esa preferencia. Con movimiento reducido, se usa un fotograma estático. Para una prueba local con Node, usar las instrucciones de AGENDA.md y una base ficticia (por ejemplo, `$env:TOSILAB_AGENDA_DB = ':memory:'`).
 

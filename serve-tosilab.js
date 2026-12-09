@@ -3,6 +3,7 @@ const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { createAgenda, json, rateLimitsFromEnv, cleanExpiredState } = require("./agenda");
 const { createOriginKey } = require("./origin-context");
+const { calendarOptions } = require("./agenda-calendar");
 const { DatabaseSync } = require("node:sqlite");
 const mascot = require("./assets/mascot/frames.json");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
@@ -12,6 +13,7 @@ const database = adminKey
   : null;
 const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
   originHmacConfigured: Boolean(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY),
+  calendar: calendarOptions(process.env),
   limits
 }) : null;
 if (database) {
@@ -39,6 +41,8 @@ const files = new Map([
   }),
   ["/agenda", ["agenda.html", "text/html; charset=utf-8"]],
   ["/agenda-admin.js", ["agenda-admin.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-statistics-ui.js", ["agenda-statistics-ui.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-panel.css", ["agenda-panel.css", "text/css; charset=utf-8"]],
   ["/assets/logo-tosilab.png", ["assets/logo-tosilab.png", "image/png"]],
   ["/assets/logo-tosilab.webp", ["assets/logo-tosilab.webp", "image/webp"]],
   ["/assets/tosilab-favicon.png", ["assets/tosilab-favicon.png", "image/png"]],

@@ -12,7 +12,8 @@ const hmacSecret = "test-only-hmac-secret";
 test("Mini Tosi ships all timed sprite sheets and only receives the hold phase", () => {
   assert.deepEqual(Object.keys(mascotFrames.frames).sort(),
     ["blink", "celebrate", "curious", "greeting", "idle", "massage", "peek", "point", "push", "review", "social", "thinking", "walk"]);
-  const maxKb = { review: 42, social: 90 };
+  const maxKb = { review: 56, social: 90 };
+  assert.deepEqual(mascotFrames.frames.review, Array(30).fill(100));
   for (const [name, frames] of Object.entries(mascotFrames.frames)) {
     assert.ok(frames.length > 1 && frames.every(delay => delay > 0));
     const asset = readFileSync(`assets/mascot/${name}.webp`);
@@ -58,6 +59,145 @@ function controlledDay(now) {
   return date.toISOString().slice(0, 10);
 }
 
+function statisticsFixture() {
+  const now = Date.parse("2026-12-09T15:00:00Z");
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => now });
+  let sequence = 0;
+  const add = (overrides = {}, table = "appointment_history") => {
+    const row = { id: "fixture-" + ++sequence, day: "2026-12-08", time: "10:00", status: "completed",
+      record_type: "booking", expires: null, created_at: Date.parse("2026-12-07T13:00:00Z"), updated_at: now - 300000,
+      service_id: "retirado", service_name_snapshot: "Servicio retirado", service_price_snapshot: 6000,
+      service_price_mode_snapshot: "fixed", service_duration_snapshot: 60, start_at_ms: Date.parse("2026-12-08T13:00:00Z"),
+      end_at_ms: null, client_name: "Nombre ficticio no serializable", origin_key: "hmac-no-serializable", ...overrides };
+    const keys = Object.keys(row);
+    db.prepare(`INSERT INTO ${table} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`).run(...Object.values(row));
+  };
+  const statistics = query => call("admin/statistics" + (query ? "?" + query : ""), null, true);
+  return { db, call, add, statistics, now };
+}
+
+test("statistics keeps historical snapshots, monetary coverage and exact denominators", async () => {
+  const { db, add, statistics, now } = statisticsFixture();
+  add({ id: "repeated" });
+  add({ id: "repeated", status: "confirmed", service_price_snapshot: 999990 }, "appointments");
+  add({ service_price_snapshot: 3000, service_duration_snapshot: null, created_at: null });
+  add({ service_price_mode_snapshot: "free", service_price_snapshot: null, service_duration_snapshot: 30, created_at: now + 1 });
+  add({ service_price_mode_snapshot: "from", service_price_snapshot: 100000, service_duration_snapshot: 30 });
+  add({ service_price_mode_snapshot: "quote", service_price_snapshot: null, service_duration_snapshot: null,
+    end_at_ms: Date.parse("2026-12-08T13:45:00Z"), created_at: Date.parse("2026-12-08T12:30:00Z") });
+  add({ status: "no_show", service_price_snapshot: 2000 });
+  add({ status: "cancelled", service_price_snapshot: 1000 });
+  const future = { day: "2026-12-11", time: "12:00", start_at_ms: Date.parse("2026-12-11T15:00:00Z") };
+  add({ ...future, status: "cancelled", service_price_snapshot: 4000 });
+  add({ ...future, status: "confirmed", service_price_snapshot: 5000 }, "appointments");
+  add({ ...future, status: "pending", expires: now + 1, service_price_snapshot: 7000 }, "appointments");
+  add({ ...future, status: "pending", expires: now }, "appointments");
+  add({ status: "expired" });
+  add({ status: "blocked", record_type: "block" }, "appointments");
+  add({ status: "cancelled", updated_at: now - 365 * 86400000 });
+  add({ day: "2026-12-03", time: "82:01" });
+  const data = await statistics("period=month");
+  assert.equal(data.status, 200);
+  assert.equal(data.headers["Cache-Control"], "no-store");
+  assert.equal(data.reservations, 10);
+  assert.deepEqual(data.money.completed, { value: 9000, count: 3, eligible: 5 });
+  assert.deepEqual(data.money.unrealized, { value: 7000, count: 3, eligible: 3 });
+  assert.deepEqual(data.money.projected, { value: 12000, count: 2, eligible: 2 });
+  assert.equal(data.money.futureConfirmed.value, 5000);
+  assert.equal(data.money.futurePending.value, 7000);
+  assert.deepEqual(data.worked, { value: 165, count: 4, eligible: 5 });
+  assert.equal(data.averageDuration.value, 41.25);
+  assert.deepEqual(data.ticket, { value: 3000, count: 3, eligible: 5 });
+  assert.deepEqual(data.valuePerHour, { value: 4000, count: 2, eligible: 5 });
+  assert.deepEqual(data.realization, { value: 500 / 7, count: 7 });
+  assert.deepEqual(data.attendance, { value: 500 / 6, count: 6 });
+  assert.equal(data.cancellation.value, 100 / 7);
+  assert.equal(data.absence.value, 100 / 7);
+  assert.equal(data.quality.first, "2026-12-08");
+  assert.equal(data.quality.last, "2026-12-11");
+  assert.equal(data.lead.count, 8);
+  assert.equal(data.lead.median, 1440);
+  assert.equal(data.lead.mean, (1440 * 4 + 30 + 5880 * 3) / 8);
+  assert.equal(data.mostRequested.name, "Servicio retirado");
+  assert.equal(data.highestValue.value, 9000);
+  assert.equal(data.weekdays[1], 7);
+  assert.equal(data.hours[2].count, 7);
+  assert.deepEqual(data.monthly, [{ period: "2026-12", sessions: 5, value: 9000, priced: 3 }]);
+  assert.deepEqual(data.quality.excluded, { duplicates: 1, blocks: 1, expired: 2, retention: 1, invalid: 1 });
+  assert.doesNotMatch(JSON.stringify(data), /client_name|origin_key|hmac-no-serializable|Nombre ficticio|repeated/);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM appointments").get().total, 5, "statistics does not clean up bookings");
+});
+
+test("statistics validates dates and authorizes the GET with the existing admin policy", async () => {
+  const { add, call, statistics } = statisticsFixture();
+  add({ day: "2026-11-30" });
+  add({ day: "2026-12-01", service_price_mode_snapshot: "free", service_price_snapshot: null });
+  add({ day: "2026-12-09" });
+  add({ day: "2026-12-10", status: "confirmed", start_at_ms: null }, "appointments");
+  assert.equal((await call("admin/statistics")).status, 401);
+  assert.equal((await call("admin/statistics", {}, true)).status, 405);
+  for (const query of ["period=other", "period=month&from=2026-01-01", "period=month&period=all",
+    "period=custom&from=2026-02-29&to=2026-03-01", "period=custom&from=2022-01-01&to=2026-12-09",
+    "period=custom&from=2026-12-09&to=2026-12-01", "period=custom", "granularity=minute"]) {
+    assert.equal((await statistics(query)).status, 400, query);
+  }
+  const data = await statistics("period=custom&from=2026-12-01&to=2026-12-09");
+  assert.equal(data.reservations, 2);
+  assert.equal(data.comparison.metrics.completed.delta, 0);
+  assert.equal(data.comparison.from, "2026-11-22");
+  assert.equal(data.comparison.to, "2026-11-30");
+  const exact = await statistics("period=custom&from=2026-12-01&to=2026-12-01");
+  assert.equal(exact.money.completed.value, 0);
+  const empty = await statistics("period=custom&from=2026-11-20&to=2026-11-20");
+  assert.equal(empty.reservations, 0);
+  assert.equal(empty.ticket.value, null);
+  assert.equal(empty.valuePerHour.value, null);
+  assert.equal(empty.attendance.value, null);
+  const week = await statistics("period=week");
+  assert.deepEqual(week.range, { from: "2026-12-07", to: "2026-12-13" });
+  assert.equal(week.futureActive, 1);
+  const all = await statistics("period=all");
+  assert.deepEqual(all.range, { from: "2026-11-30", to: "2026-12-10" });
+});
+
+test("statistics handles 10000 retained fixtures without the history row cap", async t => {
+  const { db, statistics, now } = statisticsFixture();
+  db.prepare(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 10000)
+    INSERT INTO appointment_history (id, day, time, status, record_type, updated_at, service_price_snapshot, service_price_mode_snapshot)
+    SELECT 'load-' || n, '2026-12-08', '10:00', 'completed', 'booking', ?, 100, 'fixed' FROM seq`).run(now);
+  const started = performance.now();
+  const data = await statistics();
+  t.diagnostic(`10000 retained rows: ${(performance.now() - started).toFixed(1)} ms (Node local)`);
+  assert.equal(data.status, 200);
+  assert.equal(data.reservations, 10000);
+  assert.equal(data.money.completed.value, 1000000);
+  assert.equal(data.worked.value, null);
+  assert.equal(data.valuePerHour.value, null);
+  db.prepare(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 10001)
+    INSERT INTO appointment_history (id, day, time, status, record_type, updated_at)
+    SELECT 'extra-' || n, '2026-12-08', '10:00', 'completed', 'booking', ? FROM seq`).run(now);
+  assert.equal((await statistics()).status, 422);
+});
+
+test("statistics uses Buenos Aires dates and preserves legacy records not eligible for age-based deletion", async () => {
+  const { add, statistics } = statisticsFixture();
+  add({ day: "2024-10-31", updated_at: null, created_at: null, start_at_ms: null, service_duration_snapshot: null });
+  add({ day: "2024-10-30", updated_at: Date.parse("2024-10-30T12:00:00Z") });
+  const history = await statistics("period=all");
+  assert.equal(history.range.from, "2024-10-31");
+  assert.equal(history.quality.excluded.retention, 1);
+  assert.equal(history.worked.value, null);
+  assert.equal(history.lead.count, 0);
+
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => Date.parse("2026-12-09T01:00:00Z") });
+  const local = await call("admin/statistics?period=today", null, true);
+  assert.deepEqual(local.range, { from: "2026-12-08", to: "2026-12-08" });
+  assert.equal((await call("admin/statistics?period=custom&from=2025-01-01&to=2027-01-01", null, true)).status, 200);
+  assert.equal((await call("admin/statistics?period=custom&from=2025-01-01&to=2027-01-02", null, true)).status, 400);
+});
+
 test("private week view, block and unblock, and stale holds", async () => {
   const db = new DatabaseSync(":memory:");
   const call = client(db);
@@ -82,6 +222,81 @@ test("private week view, block and unblock, and stale holds", async () => {
   assert.equal((await call("admin", { day, id: hold.id, action: "unblock" }, true)).status, 409);
   assert.equal((await call("admin", { day, id: hold.id, action: "confirm" }, true)).status, 200);
   assert.equal((await call("availability?day=" + day)).available.includes(time), false);
+});
+
+test("manual booking requires admin access and reserves off-grid time atomically with historical snapshots", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const clientName = "Persona de prueba";
+  const draft = { action: "createBooking", day, time: "09:05", service: "cuerpo-completo", status: "confirmed", client_name: " Persona   de prueba " };
+  assert.equal((await call("admin", draft)).status, 401);
+  assert.equal((await call("admin", { ...draft, client_name: "  " }, true)).error, "client_name");
+  assert.equal((await call("admin", { ...draft, client_name: "x".repeat(81) }, true)).error, "client_name");
+  assert.equal((await call("admin", { ...draft, status: "completed" }, true)).status, 400);
+  assert.equal((await call("admin", { ...draft, service: "gift-card" }, true)).status, 409);
+  assert.equal((await call("admin", { ...draft, time: "09:06" }, true)).status, 400);
+  assert.equal((await call("admin", { ...draft, time: "05:00" }, true)).status, 409);
+  const results = await Promise.all([
+    call("admin", draft, true),
+    call("admin", { ...draft, time: "09:30" }, true)
+  ]);
+  assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+  const created = results.find(result => result.status === 201);
+  const row = db.prepare("SELECT * FROM appointments WHERE id = ?").get(created.id);
+  assert.deepEqual([row.status, row.record_type, row.origin_key, row.expires], ["confirmed", "booking", null, null]);
+  assert.equal(row.client_name, clientName);
+  assert.equal((await call("admin?week=" + day, null, true)).days[0].rows[0].client_name, clientName);
+  const publicAvailability = await call("availability?day=" + day);
+  assert.ok(!JSON.stringify(publicAvailability).includes(clientName));
+  assert.equal((await call("admin/history?from=" + day)).status, 401);
+  assert.deepEqual([row.service_id, row.service_price_snapshot, row.service_duration_snapshot], ["cuerpo-completo", 45000, 60]);
+  assert.ok(!(await call("availability?day=" + day)).available.includes("09:30"));
+  assert.equal((await call("admin", { day, id: created.id, action: "cancel" }, true)).status, 200);
+  assert.equal((await call("admin/history?from=" + day, null, true)).rows[0].client_name, clientName);
+  assert.ok((await call("availability?day=" + day)).available.includes("09:30"));
+  db.close();
+});
+
+test("pending manual booking expires and does not consume the public hold counters", async () => {
+  const db = new DatabaseSync(":memory:");
+  let clock = Date.now();
+  const call = client(db, { now: () => clock });
+  const created = await call("admin", { action: "createBooking", day, time: "09:00", service: "cuerpo-completo", status: "pending", client_name: "Cliente ficticio" }, true);
+  assert.equal(created.status, 201);
+  const row = db.prepare("SELECT expires, origin_key FROM appointments WHERE id = ?").get(created.id);
+  assert.equal(row.origin_key, null);
+  assert.equal(row.expires, clock + 30 * 60000);
+  clock = row.expires;
+  assert.ok((await call("availability?day=" + day)).available.includes("09:00"));
+  const archived = db.prepare("SELECT status, client_name FROM appointment_history WHERE id = ?").get(created.id);
+  assert.deepEqual([archived.status, archived.client_name], ["expired", "Cliente ficticio"]);
+  db.close();
+});
+
+test("admin corrects only the name of an active booking without extending its hold", async () => {
+  const db = new DatabaseSync(":memory:");
+  let clock = Date.now();
+  const call = client(db, { now: () => clock });
+  const pending = await call("admin", { action: "createBooking", day, time: "09:00", service: "cuerpo-completo", status: "pending", client_name: "Persona de prueba" }, true);
+  assert.equal(pending.status, 201);
+  const named = { action: "renameBooking", id: pending.id, day, client_name: " Nombre   corregido " };
+  const row = () => db.prepare("SELECT * FROM appointments WHERE id = ?").get(pending.id);
+  const before = row();
+  assert.equal((await call("admin", named)).status, 401);
+  assert.equal((await call("admin", { ...named, client_name: "  " }, true)).error, "client_name");
+  clock += 60_000;
+  assert.equal((await call("admin", named, true)).status, 200);
+  assert.deepEqual({ ...row() }, { ...before, client_name: "Nombre corregido", updated_at: clock });
+  assert.ok(!JSON.stringify(await call("availability?day=" + day)).includes("Nombre corregido"));
+  assert.equal((await call("admin", { day, id: pending.id, action: "confirm" }, true)).status, 200);
+  assert.equal((await call("admin", { ...named, client_name: "Nombre final" }, true)).status, 200);
+  assert.equal((await call("admin", { day, id: pending.id, action: "complete" }, true)).status, 200);
+  assert.equal((await call("admin", named, true)).error, "booking_not_editable");
+  assert.equal((await call("admin/history?from=" + day, null, true)).rows[0].client_name, "Nombre final");
+  const block = await call("admin", { action: "block", day, time: "09:00" }, true);
+  assert.equal(block.status, 201);
+  assert.equal((await call("admin", { ...named, id: block.id }, true)).error, "booking_not_editable");
+  db.close();
 });
 
 test("catalog starts with existing options and persists added and hidden services", async () => {
@@ -292,7 +507,7 @@ test("Durable Object consumes SQL cursors before reading rowsWritten", () => {
 test("terminal history archives and deletes one row via RETURNING in Durable Object SQLite", () => {
   const agenda = readFileSync("agenda.js", "utf8");
   assert.match(agenda, /const source = database\.prepare\(`SELECT[\s\S]*?FROM appointments WHERE day = \? AND id = \? AND status = \? AND record_type = \?`\)/);
-  assert.match(agenda, /INSERT INTO appointment_history[\s\S]*?VALUES \(\?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?, \?\) RETURNING id/);
+  assert.match(agenda, /INSERT INTO appointment_history[\s\S]*?google_calendar_event_id\)\s+VALUES \((?:\?, ){18}\?\) RETURNING id/);
   assert.match(agenda, /DELETE FROM appointments WHERE day = \? AND id = \? AND status = \?[\s\S]*?RETURNING id/);
 });
 
@@ -872,7 +1087,7 @@ test("history filters validate inputs and include administrative blocks as disti
 test("admin history UI exposes labeled filters and visible status text with decorative SVGs", () => {
   const markup = readFileSync("agenda.html", "utf8");
   const controller = readFileSync("agenda-admin.js", "utf8");
-  assert.match(markup, /href="#historial">Historial de turnos/);
+  assert.match(markup, /href="#historial">\s*<svg aria-hidden="true"[^>]*>[^]*?<\/svg>\s*Historial de turnos<\/a>/);
   assert.match(markup, /data-history-filters/);
   assert.match(markup, /name="from" type="date"/);
   assert.match(markup, /name="to" type="date"/);
@@ -1061,7 +1276,9 @@ test("security storage and responses contain neither raw origins nor credentials
   assert.equal(readFileSync("agenda.js", "utf8").includes("console."), false);
   assert.match(readFileSync("serve-tosilab.js", "utf8"), /console\.error\("Agenda request failed\."\)/);
   assert.doesNotMatch(readFileSync("serve-tosilab.js", "utf8"), /console\.(?:log|error)\([^\n]*(?:request\.headers|request\.body|error\.message)/);
-  assert.match(readFileSync("cloudflare-worker.mjs", "utf8"), /if \(!this\.handle\) return Response\.json\(\{ error: "agenda_disabled" \}, \{ status: 503 \}\)/);
+  const worker = readFileSync("cloudflare-worker.mjs", "utf8");
+  assert.match(worker, /if \(!this\.handle\) return Response\.json\(\{ error: "agenda_disabled" \}, \{ status: 503, headers \}\)/);
+  assert.match(worker, /"\/api\/agenda\/admin\/statistics" \? \{ "Cache-Control": "no-store" \}/);
 });
 
 test("rate-limit settings are configurable and reject unsafe values in favor of defaults", () => {

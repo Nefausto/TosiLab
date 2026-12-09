@@ -4,6 +4,10 @@
 
 **Alcance:** revisión estática del repositorio local y ejecución de pruebas existentes. No se modificó producción ni se accedió a datos de clientes. Hay archivos locales modificados/sin seguimiento; este informe describe el código inspeccionado y no afirma que todo esté desplegado.
 
+**TOSI-018:** se auditó el alta manual, confirmación, cambio de nombre, transiciones y retención. El evento externo se sincroniza tras el guardado local y su ID no sale de servidor. Un resultado ambiguo no se reintenta; la recuperación durable exige autorización y coordinación con Apps Script. Ver [diseño y alcance](docs/GOOGLE-CALENDAR.md).
+
+**TOSI-017:** confirmado y corregido el desborde de las acciones del turno a 320 px; Historial conserva la referencia de fecha/hora al desplazarse. Los resultados antes/después y las limitaciones de accesibilidad y medición quedan en [UI-PULIDO.md](docs/UI-PULIDO.md).
+
 ## Certeza
 
 - **CONFIRMADO:** visible en código/configuración o reproducido.
@@ -426,3 +430,6 @@ Próximo paso requerido en ese momento: ejecutar el servidor desde una PowerShel
 - SQLite en disco y datos sintéticos inicializados por `agenda.js` de `764608f` (antes de intervalos) y `358f1f7` (antes de estados). En ambas bases se inició la candidata dos veces: una marca por migración, catálogo y precio histórico preservados, intervalos previos intactos cuando ya existían, bloqueos/confirmados/pendientes conservados y retención vencida archivada. Se restauraron ambas copias previas con la base cerrada y se reabrieron con el código anterior: `PRAGMA integrity_check` devolvió `ok` y se recuperaron las cuatro filas ficticias y el precio. Esto verifica SQLite local; el runtime se validó por separado con Wrangler, no equivale a ensayar PITR productivo.
 - Regresión: `node --test agenda.test.cjs`, 39/39. No se comprobó ningún defecto funcional nuevo que justificara cambiar la app.
 - Pendiente con propietario: lector de pantalla real en sesión interactiva (pasos en AGENDA.md). Bloqueantes antes de publicar: confirmar Worker/bindings/secretos, acordar y ensayar recuperación en un namespace aislado y autorizar una ventana; ninguna operación productiva fue realizada. Mejora no bloqueante: repetir medición de laboratorio y validar Safari en dispositivo real.
+## TOSI-016 — Cobertura estadística
+
+El listado histórico de 200 filas no sirve como fuente de agregados. Estadísticas usa una lectura privada separada, sin cambiar SQLite. Precios no finales, duraciones no registradas y anticipaciones no verificables se excluyen solo de sus cálculos. No se deduce identidad de clientes a partir de nombres ni ocupación histórica a partir de disponibilidad actual. La retención impide reconstruir registros ya depurados. Ver [contrato y pruebas](ESTADISTICAS.md).

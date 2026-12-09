@@ -2,6 +2,65 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-09 — Pulido del recorte de reseñas (TOSI-010)
+- Se retiraron los restos del fondo en los bordes y la línea debajo del personaje. Se conserva la animación y no cambia el enlace.
+
+## 2026-12-09 — Integración de Google Calendar (TOSI-018)
+- Sincronización privada de confirmados, cambios de nombre y estados terminales. Migración local `calendar-event-v5` conserva el ID del evento al archivar. Sin reintentos automáticos ni despliegue.
+- 64 pruebas Node aprobadas; regresión Wrangler/Chrome y cancelación durante CREATE verificada en workerd con salida interceptada. No se probó el webhook real.
+
+## 2026-12-09 — Reemplazo del GIF de Experiencias (TOSI-010)
+- Nueva versión del sprite con transparencia real, sin cambios en el enlace ni en la tarjeta de Google.
+
+## 2026-12-09 — Nueva reacción de reseñas (TOSI-010)
+- «Experiencias de quienes vinieron» usa el nuevo personaje con el pulgar y las estrellas. Hoja transparente con 30 fotogramas. Sin cambios en el enlace ni en la tarjeta de Google; verificado en Chrome local.
+
+## 2026-12-09 — Ciclo de masaje de 2 segundos (TOSI-010)
+- El ciclo pasa de 2,6 a 2 segundos en Inicio y Enlaces. Verificado en Chrome local, también con la guía abierta y movimiento reducido. Sin despliegue.
+
+## 2026-12-09 — Pulido visual y de experiencia (TOSI-017)
+- Ajustes responsive, feedback accesible, confirmaciones contextuales, modales compactos, primera columna persistente en el historial y microinteracciones más sobrias. Sin cambios de API, SQLite, turnera pública ni Mini Tosi.
+- Validación local en cinco anchos, 56/56 pruebas Node, Wrangler y mediciones comparativas. Ver [evidencia](docs/UI-PULIDO.md). Sin despliegue.
+
+## 2026-12-09 — Ritmo de la escena de masaje (TOSI-010)
+- Ciclo de 2,6 segundos en Inicio y Enlaces. Verificado en Chrome local; sin despliegue.
+
+## 2026-12-09 — Estadísticas operativas privadas (TOSI-016, Fase 1)
+- Vista de Estadísticas y endpoint agregado de lectura. Valores históricos, ratios, filtros, gráficos SVG y cobertura de datos. Sin cambios de esquema ni despliegue.
+- 56 pruebas Node aprobadas, verificación en Chrome a 320, 390 y 1440 px y flujo integral con Wrangler local. Resultados y límites de medición en [ESTADISTICAS.md](ESTADISTICAS.md).
+
+## 2026-12-09 — Corrección de nombres en Agenda (TOSI-014)
+- El panel privado permite editar el nombre de un turno pendiente o confirmado sin cambiar horario, servicio, estado ni vencimiento. Los bloqueos y los turnos finalizados quedan fuera del editor. Sin migración ni despliegue.
+
+## 2026-12-09 — Sistema visual de formularios (TOSI-015)
+- Unificación de controles nativos, filtros, diálogos y estados con los tokens del panel. Conserva el controlador y las validaciones. Sin despliegue.
+- 51 regresiones aprobadas, comprobación de cinco anchos y flujo integral en Wrangler local. Axe no detectó infracciones automáticas; Lighthouse no generó puntuaciones (`NO_FCP`).
+
+## 2026-12-09 — Nombre en turnos manuales (TOSI-014)
+- El nombre es obligatorio al crear un turno manual y se conserva en el historial privado. Las turneras públicas no lo reciben. Migración local aditiva y repetible; sin ejecución en producción.
+
+## 2026-12-09 — Alta manual desde Agenda (TOSI-014)
+- La celda horaria bajo el mouse se realza sin mover la grilla ni capturar el doble clic. Con movimiento reducido, el borde queda estático.
+- Pulido del panel: reflejos al interactuar con acciones principales, realce de controles y entrada breve de formularios. El movimiento se omite con la preferencia de movimiento reducido.
+- «Nuevo turno» y doble clic en la grilla abren el formulario; la API rechaza solapamientos, conserva precio y duración y actualiza la disponibilidad de ambas turneras. No se almacenan nombres nuevos. Se ajustó la presentación de métricas, filtros y tarjetas.
+- 51 pruebas Node aprobadas. Chrome verificó fecha y hora precargadas, guardado, rechazo de solapamiento, ambas turneras públicas y apertura táctil del formulario. Sin despliegue.
+
+## 2026-12-09 — Nuevo diseño del panel (TOSI-013)
+- Las tarjetas de servicios y packs presentan visibilidad y edición en la cabecera, categoría y duración juntas, e importe destacado sobre la edición rápida.
+- «Editar» abre un formulario centrado sin expandir la tarjeta. Conserva los campos, el guardado, la duplicación y el archivo.
+- Bloqueo manual, creación completa y alta rápida de masajes y packs abren formularios centrados. El cierre con Escape, los errores de guardado y la creación de borradores se comprobaron en Chrome de escritorio y móvil emulado.
+- Calendario semanal con detalle por día, «Bloquear horario» en el encabezado, actividad semanal, historial con filtros y tarjetas para servicios y packs. Conserva el login, los controles existentes y las mismas API; sin migraciones.
+- Prueba integral en Wrangler local, 49/49 regresiones y recorridos de navegador a 320, 390 y 1440 px: bloqueos, turnos, historial, catálogo y disponibilidad aislados. Sin despliegue.
+
+## 2026-12-09 — Reacción de «Visitar TosiLab»
+- Toda la tarjeta, incluida la foto, activa el gesto sobre el botón real sin abrir el enlace. Mini Tosi pasa de la caminata al empuje y se retira, sin asomarse. Sin despliegue.
+
+## 2026-12-09 — Cartel de Mini Tosi en redes
+- El cartel «¡Seguime!» queda arriba del personaje, en un espacio propio de las tarjetas de Instagram, TikTok y Facebook. Sin despliegue.
+
+## 2026-12-09 — Ajuste visual de Mini Tosi en WhatsApp
+- La tarjeta de WhatsApp pasa directamente de la caminata al empuje y conserva la retirada. «Visitar TosiLab» mantiene el gesto de asomarse. Verificado en Chrome de escritorio y táctil emulado, sin abrir enlaces externos. Sin despliegue.
+
 ## 2026-12-08 — Seguimiento de resistencia y trazas
 - INTENSIVE y SOAK seguían en curso con más de 5.100 operaciones cada uno, cero errores inesperados, SQLite íntegra y limpieza observable de contadores. Se documentó la barrera de almacenamiento para DAILY; no se inició.
 
@@ -21,6 +80,10 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 ## 2026-12-08 — Mini Tosi y controles de la página (local)
 - TOSI-010C/D: un personaje recorre los enlaces y simula presionar WhatsApp y «Visitar TosiLab» sin activarlos. La guía se queda dentro del formulario y no retrasa la salida a WhatsApp.
 - Chrome de escritorio y móvil emulado, Firefox y WebKit de escritorio; comprobación del formulario sin recursos de la mascota. 49 pruebas Node aprobadas. Sin cambios en la lógica de agenda ni despliegue.
+
+## 2026-12-07 — Publicación selectiva de animaciones
+- Cloudflare `4801c018-3ce9-41e0-b70c-6326aab9190d` al 100 %. Para reconstruir el paquete: extraer por `git archive` la base `278c0f09fb39932845eda64b7b08d1b265a749d1`, superponer únicamente las tres páginas HTML y los dos archivos `mascot.*` de `49f4045acf1e58be8e6e264977927ec5fc8dd802`, y correr `node reorganizar.cjs` con Wrangler 4.171.0. No se desplegó el HEAD completo.
+- Comparación por SHA-256: solo cambian esos cinco archivos entre los dos paquetes locales. Cloudflare también volvió a subir `frames.json`, idéntico entre ambas fuentes. La versión pública coincide con el paquete y conserva `script.js`, Agenda y el Worker de la versión anterior. Sin cambios de secretos, migraciones, turnos de prueba ni push.
 
 ## 2026-12-07 — Punto de pausa del desarrollo
 - Último código del punto de guardado: `49f4045` en `integration/consolidacion`. Se conservó la evidencia de QA existente y quedaron pendientes TOSI-012C, comprobaciones manuales y de Cloudflare, staging, TOSI-010 y publicación. Sin pruebas nuevas ni despliegue.

@@ -90,12 +90,12 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -105,7 +105,7 @@ async function verify(cli, browserType) {
   const ip = "192.0.2.10";
   const env = { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" };
   for (const name of Object.keys(env)) {
-    if (/^(CLOUDFLARE_|CF_API_|TOSILAB_)/i.test(name)) delete env[name];
+    if (/^(CLOUDFLARE_|CF_API_|TOSILAB_|GCAL_WEBHOOK_)/i.test(name)) delete env[name];
   }
   let server;
   const running = () => server && server.exitCode === null && server.signalCode === null;
@@ -205,6 +205,13 @@ async function verify(cli, browserType) {
     baselineWeek = (await api(week, { admin: true })).days.map(item => item.summary);
     baselineHistory = (await api(`admin/history?from=${past}&to=${past}`, { admin: true })).rows;
     assert.equal(baselineHistory.length, 3);
+    const statistics = await api(`admin/statistics?period=custom&from=${past}&to=${past}`, { admin: true });
+    assert.equal(statistics.reservations, 3);
+    assert.equal(statistics.counts.completed, 1);
+    assert.equal(statistics.counts.cancelled, 1);
+    assert.equal(statistics.counts.no_show, 1);
+    assert.equal(statistics.attendance.value, 50);
+    assert.deepEqual(calendarState(state), baseline, "statistics must not mutate retained reservations or catalog");
     assert.ok((await api(availability)).available.includes("09:00"));
     if (process.env.TOSILAB_QA_MODE === "recovery") {
       await require("./qa-recovery.cjs").auditRecovery({
@@ -430,6 +437,8 @@ async function verify(cli, browserType) {
     assert.ok(!(await api(availability)).available.includes("09:00"));
     await admin.getByRole("button", { name: "Semana siguiente" }).click();
     const bookingDay = admin.locator(".day").filter({ has: admin.locator(`[data-day-heading="${day}"]`) });
+    await admin.locator(`[data-select-day="${day}"]`).click();
+    await admin.locator(`[data-calendar-day="${day}"] .calendar-event[data-state="pending"]`).first().waitFor();
     await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).waitFor();
     assert.equal(await admin.locator('.metric-key[data-summary="pending"] + dd').innerText(), "2");
     await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).click();
@@ -458,6 +467,9 @@ async function verify(cli, browserType) {
     const pricing = initialCatalog.find(item => item.id === service);
     assert.equal(history.rows[0].service_price_snapshot, pricing.price);
     assert.deepEqual((await api("catalog")).services, initialCatalog);
+    await admin.getByRole("link", { name: "Estadísticas", exact: true }).click();
+    await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
+    assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
 
     for (const route of ["/masajes#turnos", "/enlaces"]) {
       const { page, form } = await openTurnera(route);

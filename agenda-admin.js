@@ -6,11 +6,16 @@ const miniWeek = document.querySelector("[data-mini-week]");
 const weekBars = document.querySelector("[data-week-bars]");
 const historyFilters = document.querySelector("[data-history-filters]");
 const historyResults = document.querySelector("[data-history-results]");
+const statistics = document.querySelector("#estadisticas");
+const statsFilters = statistics.querySelector("[data-statistics-filters]");
 const catalogList = document.querySelector("[data-catalog-list]");
 const catalogCreateForm = document.querySelector("[data-catalog-create]");
 const catalogCategoryFilter = document.querySelector("[data-catalog-category]");
 const catalogStateFilter = document.querySelector("[data-catalog-state]");
 const statusLine = document.querySelector("[data-agenda-status]");
+const statusPanel = document.querySelector("[data-panel-feedback]");
+const dismissStatus = document.querySelector("[data-dismiss-status]");
+const confirmDialog = document.querySelector("#confirm-admin-action");
 const navigation = document.querySelector("nav");
 const signOutButton = document.querySelector("[data-sign-out]");
 const passwordInput = document.querySelector("#agenda-key");
@@ -20,6 +25,21 @@ const exceptionForm = document.querySelector("[data-exception-form]");
 const exceptionsList = document.querySelector("[data-exceptions-list]");
 const blockForm = document.querySelector("[data-block-form]");
 const quickDuration = document.querySelector("[data-quick-block-duration]");
+const calendarGrid = document.querySelector("[data-calendar-grid]");
+const panelTopline = document.querySelector("[data-panel-topline]");
+const openBlock = document.querySelector("[data-open-block]");
+const openBooking = document.querySelector("[data-open-booking]");
+const bookingForm = document.querySelector("[data-manual-booking]");
+const bookingDialog = bookingForm.closest("dialog");
+const renameForm = document.querySelector("[data-rename-booking]");
+const renameDialog = renameForm.closest("dialog");
+let renameTarget = null;
+const openCatalog = document.querySelector("[data-open-catalog]");
+const catalogTabs = document.querySelector("[data-catalog-tabs]");
+const blockDialog = blockForm.closest("dialog");
+const catalogDialog = catalogCreateForm.closest("dialog");
+const quickCatalogDialog = document.querySelector("#quick-catalog");
+const editCatalogDialog = document.querySelector("#edit-catalog");
 passwordToggle.addEventListener("click", () => {
   const showPassword = passwordInput.type === "password";
   passwordInput.type = showPassword ? "text" : "password";
@@ -37,9 +57,13 @@ const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Bloque
 const timestampFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 let authorization = "";
 let busy = false;
+let statusTimeout;
+let feedbackFocus;
 let week = currentMonday();
 let weekDays = [];
 let currentCatalog = [];
+let selectedDay = "";
+let catalogKind = "";
 
 function asDate(day) {
   return new Date(day + "T00:00:00Z");
@@ -92,24 +116,43 @@ async function request(path = "", change) {
     options.method = "POST";
     options.body = JSON.stringify(change);
   }
-  const response = await fetch("/api/agenda/admin" + path, options);
-  const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
-  return data;
+  let response;
+  try {
+    response = await fetch("/api/agenda/admin" + path, options);
+  } catch {
+    throw Object.assign(new Error("connection"), { connection: true });
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(data.error), { status: response.status });
+  }
+  return response.json();
 }
 
 function locked() {
   authorization = "";
+  for (const dialog of document.querySelectorAll(".panel-dialog[open]")) dialog.close();
   login.hidden = false;
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
-  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion"]) document.querySelector(section).hidden = true;
+  panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = true;
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas"]) document.querySelector(section).hidden = true;
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
+  calendarGrid.replaceChildren();
   for (const section of [weekMetrics, miniWeek, weekBars]) section.replaceChildren();
   weekDays = [];
+  selectedDay = "";
+  currentCatalog = [];
+  catalogKind = "";
+  catalogTabs.querySelectorAll("button").forEach(button => button.setAttribute("aria-pressed", String(!button.dataset.kind)));
+  for (const metrics of document.querySelectorAll(".panel-metrics")) metrics.replaceChildren();
   catalogList.replaceChildren();
   historyResults.replaceChildren();
+  statistics.querySelector("[data-statistics-content]").replaceChildren();
+  statistics.querySelector("[data-statistics-status]").textContent = "";
+  statsFilters.reset();
+  syncStatisticsDates();
   catalogCreateForm.reset();
   settingsForm.reset();
   exceptionForm.reset();
@@ -118,28 +161,105 @@ function locked() {
   blockForm.elements.full_day.dispatchEvent(new Event("change"));
 }
 
-async function run(task, success) {
+function showStatus(message, kind = "info", inline = true) {
+  clearTimeout(statusTimeout);
+  const dialogStatus = document.querySelector(".panel-dialog[open] [data-dialog-status]");
+  const useDialog = inline && dialogStatus;
+  if (dialogStatus) {
+    dialogStatus.textContent = useDialog ? message : "";
+    dialogStatus.dataset.kind = kind;
+    if (useDialog && kind === "error") dialogStatus.scrollIntoView({ block: "nearest" });
+  }
+  statusLine.textContent = useDialog ? "" : message;
+  const visible = !!statusLine.textContent;
+  if (visible) statusPanel.dataset.kind = kind;
+  else delete statusPanel.dataset.kind;
+  dismissStatus.hidden = !visible || kind === "loading";
+  if (visible && kind === "success") statusTimeout = setTimeout(() => {
+    if (document.activeElement !== dismissStatus) showStatus("");
+  }, 5500);
+}
+
+dismissStatus.addEventListener("click", () => {
+  showStatus("");
+  (feedbackFocus?.isConnected && !feedbackFocus.hidden && feedbackFocus.getClientRects().length
+    ? feedbackFocus : login.hidden ? document.querySelector("[data-title]") : passwordInput).focus();
+});
+
+function openDialog(dialog) {
+  if (busy || dialog.open) return;
+  dialog.querySelector("[data-dialog-status]").textContent = "";
+  dialog.showModal();
+  dialog.querySelector("form input")?.focus();
+}
+
+for (const dialog of document.querySelectorAll(".panel-dialog:not(#confirm-admin-action)")) {
+  const close = element("button");
+  close.type = "button";
+  close.className = "dialog-close action-quiet";
+  close.setAttribute("aria-label", "Cerrar diálogo");
+  close.title = "Cerrar diálogo";
+  close.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  close.addEventListener("click", () => { if (!busy) dialog.close(); });
+  dialog.querySelector(".dialog-heading").append(close);
+}
+
+function confirmAction(title, message, confirmLabel) {
+  if (busy || confirmDialog.open) return Promise.resolve(false);
+  confirmDialog.querySelector("#confirm-admin-title").textContent = title;
+  confirmDialog.querySelector("#confirm-admin-copy").textContent = message;
+  confirmDialog.querySelector("[data-confirm-admin-button]").textContent = confirmLabel;
+  confirmDialog.returnValue = "";
+  confirmDialog.showModal();
+  return new Promise(resolve => confirmDialog.addEventListener("close",
+    () => resolve(confirmDialog.returnValue === "confirm"), { once: true }));
+}
+
+async function run(task, success, options = {}) {
   if (busy) return false;
   busy = true;
-  statusLine.textContent = "Cargando…";
+  const duringLogin = !login.hidden;
+  const focused = document.activeElement;
+  const control = options.control || (focused.matches("button, nav a") ? focused
+    : focused.closest("form")?.querySelector('button[type="submit"]'));
+  feedbackFocus = control || focused;
+  const previousDisabled = control?.getAttribute("aria-disabled");
+  control?.setAttribute("aria-disabled", "true");
+  control?.setAttribute("data-pending", "");
+  if (!options.quiet) showStatus("Cargando…", "loading");
   try {
     await task();
-    statusLine.textContent = success || "";
+    if (!options.quiet) showStatus(success || "", success ? "success" : "info");
     return true;
   } catch (error) {
-    if (error.status === 401) locked();
-    statusLine.textContent = error.status === 401 ? "La clave no es correcta."
+    if (error.status === 401) {
+      locked();
+      passwordInput.focus();
+    }
+    showStatus(error.status === 401 ? (duringLogin ? "La clave no es correcta." : "Tu sesión ya no es válida. Volvé a ingresar.")
+      : error.status === 403 ? "No tenés autorización para realizar esta operación."
+      : error.connection ? "No hay conexión con el servidor. Probá de nuevo cuando se restablezca."
+      : error.status >= 500 ? "El servidor no pudo completar la solicitud. Revisá el estado antes de volver a intentar."
       : error.message === "duplicate" ? "Ya hay un servicio con ese nombre."
       : error.message === "catalog_full" ? "Llegaste al máximo de 100 opciones."
       : error.message === "price" ? "Ingresá un precio en pesos enteros o dejalo vacío."
       : error.message === "hours" || error.message === "settings" ? "Revisá intervalos y horarios. Usá múltiplos de 5 minutos y un cierre posterior a la apertura."
       : error.message === "exception" ? "Revisá la fecha y el rango de la excepción."
       : error.message === "not_archived" ? "El servicio no está archivado."
+      : error.message === "client_name" ? "Ingresá el nombre del cliente (hasta 80 caracteres)."
+      : error.message === "booking_not_editable" ? "Este turno ya no está pendiente ni confirmado. Volvé a cargar la agenda."
+      : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio visible en las turneras y con duración configurada."
+      : error.message === "slot" ? "Revisá el día y la hora. Elegí un horario futuro en múltiplos de 5 minutos."
+      : error.message === "unavailable" ? "Ese horario no está libre o queda fuera de la atención. Elegí otro."
       : error.status === 409 ? "El turno cambió. La agenda muestra su estado actual."
       : error.status === 429 ? "Realizaste varios intentos de acceso. Esperá unos minutos antes de volver a intentar."
-      : "No se pudo guardar o cargar el cambio. Probá de nuevo.";
+      : error.status === 400 ? "Revisá los datos y volvé a intentar."
+      : "No se pudo guardar o cargar el cambio. Probá de nuevo.", "error");
     return false;
   } finally {
+    control?.removeAttribute("data-pending");
+    if (previousDisabled == null) control?.removeAttribute("aria-disabled");
+    else control.setAttribute("aria-disabled", previousDisabled);
     busy = false;
   }
 }
@@ -148,6 +268,8 @@ function renderSlot(day, slot) {
   const row = element("div");
   row.className = "slot";
   row.dataset.state = slot.status;
+  row.dataset.appointment = slot.id;
+  row.tabIndex = -1;
   const label = element("label");
   const checkbox = element("input");
   checkbox.type = "checkbox";
@@ -157,11 +279,15 @@ function renderSlot(day, slot) {
   label.append(checkbox, element("strong", `${slot.start_time || slot.time}–${slot.end_time || ""}`));
   row.append(label, stateBadge(slot.status));
   if (slot.service_name_snapshot) {
-    const detail = element("span", `${slot.service_name_snapshot} · ${slot.duration_minutes} min${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
+    const detail = element("span", `${slot.client_name ? slot.client_name + " · " : ""}${slot.service_name_snapshot} · ${slot.duration_minutes} min${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
     detail.className = "slot-detail";
     row.append(detail);
   } else if (slot.status === "blocked") row.append(element("span", slot.legacy_duration ? "Bloqueo histórico · duración no registrada" : "Bloqueo manual"));
-  async function modify(action) {
+  async function modify(action, control) {
+    const success = {
+      confirm: "Turno confirmado.", complete: "Sesión marcada como completada.", cancel: "Turno cancelado.",
+      no_show: "Ausencia registrada.", unblock: "Bloqueo liberado.", block: "Bloqueo guardado."
+    }[action];
     await run(async () => {
       try {
         await request("", { day, time: slot.time, id: slot.id, action });
@@ -169,30 +295,50 @@ function renderSlot(day, slot) {
         if (error.status === 409) await loadWeek(day + slot.time);
         throw error;
       }
-      await loadWeek(day + slot.time);
-    }, "Agenda actualizada.");
+      await loadWeek(day + slot.time, day);
+    }, success, { control });
   }
   checkbox.dataset.slot = day + (slot.start_time || slot.time);
   checkbox.addEventListener("change", () => {
     const checked = checkbox.checked;
     checkbox.checked = !checked;
-    modify(checked ? "block" : "unblock");
+    modify(checked ? "block" : "unblock", checkbox);
   });
   if (["pending", "confirmed", "blocked"].includes(slot.status)) {
     const controls = element("div");
     controls.className = "actions";
+    if (slot.record_type === "booking") {
+      const rename = element("button", "Editar nombre");
+      rename.type = "button";
+      rename.className = "action-quiet";
+      rename.setAttribute("aria-haspopup", "dialog");
+      rename.setAttribute("aria-controls", renameDialog.id);
+      rename.addEventListener("click", () => {
+        if (busy || renameDialog.open) return;
+        renameTarget = { day, id: slot.id };
+        renameForm.elements.client_name.value = slot.client_name || "";
+        openDialog(renameDialog);
+      });
+      controls.append(rename);
+    }
     const actions = slot.status === "pending" ? [["confirm", "Confirmar"], ["cancel", "Cancelar turno"]]
       : slot.status === "confirmed" ? [["complete", "Marcar completado"], ["no_show", "Registrar ausencia"], ["cancel", "Cancelar turno"]]
       : [["unblock", "Liberar bloqueo"]];
     for (const [action, title] of actions) {
       const button = element("button", title);
       button.type = "button";
-      button.addEventListener("click", () => {
-        const needsConfirm = action === "cancel" || action === "unblock" || action === "no_show";
-        const message = action === "unblock" ? "¿Liberar este bloqueo? Se conservará en el historial."
-          : action === "no_show" ? "¿Registrar que la persona estuvo ausente?"
-          : "¿Cancelar este turno? Se conservará en el historial y se liberará el horario.";
-        if (!needsConfirm || window.confirm(message)) modify(action);
+      const needsConfirm = action === "cancel" || action === "unblock" || action === "no_show";
+      button.className = action === "cancel" || action === "unblock" ? "action-danger"
+        : needsConfirm ? "action-quiet" : "primary";
+      button.addEventListener("click", async () => {
+        if (busy) return;
+        const date = weekdayFormat.format(asDate(day)) + " " + dateFormat.format(asDate(day));
+        const hours = (slot.start_time || slot.time) + (slot.end_time ? "–" + slot.end_time : "");
+        const details = [date, hours, slot.service_name_snapshot].filter(Boolean).join(" · ");
+        const effect = action === "unblock" ? "El horario volverá a quedar disponible y el bloqueo seguirá en el historial."
+          : action === "no_show" ? "El turno quedará registrado como ausencia."
+          : "El horario volverá a quedar disponible y el turno seguirá en el historial.";
+        if (!needsConfirm || await confirmAction(title, details + ". " + effect, title)) modify(action, button);
       });
       controls.append(button);
     }
@@ -200,19 +346,182 @@ function renderSlot(day, slot) {
     if (slot.status === "pending") {
       const code = element("button", "Copiar código");
       code.type = "button";
+      code.className = "action-quiet";
       code.title = slot.id;
       code.addEventListener("click", async () => {
         try {
           await navigator.clipboard.writeText(slot.id);
-          statusLine.textContent = "Código copiado.";
+          showStatus("Código copiado.", "success");
         } catch {
-          statusLine.textContent = "Código de turno: " + slot.id;
+          const manual = element("input");
+          manual.readOnly = true;
+          manual.value = slot.id;
+          manual.setAttribute("aria-label", "Código del turno para copiar manualmente");
+          controls.querySelector("input")?.remove();
+          controls.append(manual);
+          manual.select();
+          showStatus("No se pudo copiar automáticamente. El código está seleccionado.", "info");
         }
       });
       controls.append(code);
     }
   }
   return row;
+}
+
+function renderMetrics(container, entries) {
+  container.replaceChildren(...entries.map(([key, label, value]) => {
+    const item = element("div");
+    item.className = "week-metric";
+    const title = element("dt", label);
+    title.className = "metric-key";
+    title.dataset.summary = key;
+    item.append(title, element("dd", String(value)));
+    return item;
+  }));
+}
+
+function selectDay(day, appointment) {
+  selectedDay = day;
+  for (const item of miniWeek.querySelectorAll("[data-select-day]")) {
+    item.setAttribute("aria-pressed", String(item.dataset.selectDay === day));
+  }
+  for (const column of calendarGrid.querySelectorAll("[data-calendar-day]")) {
+    column.classList.toggle("is-selected", column.dataset.calendarDay === day);
+  }
+  for (const section of list.querySelectorAll("[data-detail-day]")) {
+    section.hidden = section.dataset.detailDay !== day;
+  }
+  if (appointment) {
+    const detail = [...list.querySelectorAll("[data-appointment]")].find(item => item.dataset.appointment === appointment);
+    detail?.focus();
+  }
+}
+
+function minutes(time) {
+  if (!time) return null;
+  const [hour, minute] = time.split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+function timeLabel(minute) {
+  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+}
+
+function openManualBooking(day, time = "") {
+  if (busy || bookingDialog.open) return;
+  bookingForm.elements.day.value = day;
+  bookingForm.elements.time.value = time;
+  const service = bookingForm.elements.service;
+  const submit = bookingForm.querySelector('button[type="submit"]');
+  service.replaceChildren(new Option("Elegí un servicio", ""));
+  submit.disabled = true;
+  openDialog(bookingDialog);
+  run(async () => {
+    const { services } = await request("/catalog");
+    const offered = services.filter(item => item.active && !item.archived && item.show_in_booking &&
+      item.booking_mode === "appointment" && Number.isInteger(item.duration_minutes));
+    service.append(...offered.map(item => new Option(`${item.name} · ${item.duration_minutes} min`, item.id)));
+    submit.disabled = !offered.length;
+  }).then(saved => {
+    if (saved && submit.disabled && bookingDialog.open) showStatus("No hay servicios visibles en las turneras con duración configurada.");
+  });
+}
+
+function renderCalendar() {
+  const allDay = slot => slot.status === "blocked" && slot.duration_minutes === 1440;
+  const ranges = weekDays.flatMap(day => [
+    ...(day.closed ? [] : [[minutes(day.open_time), minutes(day.close_time)]]),
+    ...day.rows.filter(slot => !allDay(slot)).map(slot => [
+      minutes(slot.start_time || slot.time), minutes(slot.end_time) || 1440
+    ])
+  ]).filter(([start, end]) => start !== null && end !== null && end > start);
+  const start = ranges.length ? Math.floor(Math.min(...ranges.map(range => range[0])) / 60) * 60 : 0;
+  const end = ranges.length ? Math.ceil(Math.max(...ranges.map(range => range[1])) / 60) * 60 : 0;
+  const span = end - start;
+  const grid = element("div");
+  grid.className = "calendar-grid";
+  const strips = element("div");
+  strips.className = "calendar-all-day";
+  const labelsCol = element("div");
+  labelsCol.className = "calendar-times";
+  labelsCol.setAttribute("aria-hidden", "true");
+  for (let minute = start; minute < end; minute += 60) {
+    labelsCol.append(element("span", String(minute / 60).padStart(2, "0") + ":00"));
+  }
+  grid.append(labelsCol);
+  let hasAllDay = false;
+  strips.append(element("span"));
+  for (const day of weekDays) {
+    const column = element("div");
+    column.className = "calendar-column";
+    column.dataset.calendarDay = day.day;
+    if (span && !day.closed) trackCalendarHover(column, span);
+    if (span && !day.closed) column.addEventListener("dblclick", event => {
+      if (event.target !== column || event.button !== 0) return;
+      const box = column.getBoundingClientRect();
+      const clicked = start + Math.floor(Math.min(span - 5, Math.max(0, (event.clientY - box.top) / box.height * span)) / 5) * 5;
+      calendarGrid.focus({ preventScroll: true });
+      openManualBooking(day.day, timeLabel(clicked));
+    });
+    const strip = element("div");
+    strip.dataset.calendarDay = day.day;
+    for (const slot of day.rows) {
+      const fullDay = allDay(slot);
+      const button = element("button");
+      button.type = "button";
+      button.className = "calendar-event";
+      button.dataset.state = slot.status;
+      const name = slot.service_name_snapshot || "Bloqueo";
+      const hours = fullDay ? "Todo el día" : `${slot.start_time || slot.time}–${slot.end_time}`;
+      button.setAttribute("aria-label", `${weekdayFormat.format(asDate(day.day))}, ${hours}, ${slot.client_name ? slot.client_name + ", " : ""}${name}, ${labels[slot.status]}`);
+      button.title = button.getAttribute("aria-label");
+      button.append(element("small", hours), element("strong", slot.client_name || name), stateBadge(slot.status));
+      button.addEventListener("click", () => selectDay(day.day, slot.id));
+      if (fullDay) {
+        hasAllDay = true;
+        strip.append(button);
+        continue;
+      }
+      const from = minutes(slot.start_time || slot.time);
+      const to = minutes(slot.end_time) || 1440;
+      if (!span || from === null || to <= from) continue;
+      button.style.setProperty("--start", `${(from - start) / span * 100}%`);
+      button.style.setProperty("--length", `${(to - from) / span * 100}%`);
+      button.classList.toggle("is-short", to - from < 45);
+      column.append(button);
+    }
+    column.toggleAttribute("data-closed", day.closed);
+    if (!day.closed && span) {
+      column.style.setProperty("--opens", `${(minutes(day.open_time) - start) / span * 100}%`);
+      column.style.setProperty("--closes", `${(minutes(day.close_time) - start) / span * 100}%`);
+    }
+    strips.append(strip);
+    grid.append(column);
+  }
+  calendarGrid.replaceChildren();
+  if (hasAllDay) calendarGrid.append(strips);
+  if (span) calendarGrid.append(grid);
+  else if (!hasAllDay) calendarGrid.append(element("p", "No hay horarios de atención en esta semana."));
+}
+
+function trackCalendarHover(column, span) {
+  let currentHour = -1;
+  const clear = () => {
+    currentHour = -1;
+    column.classList.remove("has-cell-preview");
+  };
+  column.addEventListener("pointerleave", clear);
+  column.addEventListener("pointermove", event => {
+    if (event.pointerType !== "mouse" || event.target !== column) { clear(); return; }
+    const box = column.getBoundingClientRect();
+    const hour = Math.floor((event.clientY - box.top) / box.height * span / 60);
+    if (hour < 0 || hour * 60 >= span) { clear(); return; }
+    if (hour === currentHour) return;
+    currentHour = hour;
+    column.style.setProperty("--cell-top", `${hour * 60 / span * 100}%`);
+    column.classList.add("has-cell-preview");
+  });
 }
 
 function renderWeekOverview() {
@@ -226,21 +535,18 @@ function renderWeekOverview() {
   });
   const max = Math.max(1, ...days.map(item => item.bookings));
   const today = dayFormat.format(new Date());
-  weekMetrics.replaceChildren(...metrics.map(([key, title]) => {
-    const item = element("div");
-    item.className = "week-metric";
-    const label = element("dt", title);
-    label.className = "metric-key";
-    label.dataset.summary = key;
-    item.append(label, element("dd", String(totals[key])));
-    return item;
-  }));
+  renderMetrics(weekMetrics, [
+    ["week", "Turnos de la semana", totals.confirmed + totals.pending + totals.completed],
+    ...metrics.filter(([key]) => key !== "blocked").map(([key, title]) => [key, title, totals[key]])
+  ]);
+  document.querySelector("[data-block-count]").textContent = `Bloqueos: ${totals.blocked}`;
 
   miniWeek.replaceChildren(...days.map(({ day, summary, closed, bookings }) => {
     const date = asDate(day);
     const item = element("li");
     const button = element("button");
     button.type = "button";
+    button.dataset.selectDay = day;
     const info = [`${weekdayFormat.format(date)} ${dateFormat.format(date)}`,
       bookings === 1 ? "1 turno" : `${bookings} turnos`];
     if (summary.blocked) info.push(summary.blocked === 1 ? "1 bloqueo" : `${summary.blocked} bloqueos`);
@@ -253,7 +559,8 @@ function renderWeekOverview() {
     const count = element("span", bookings ? String(bookings) : summary.blocked ? "B" : "–");
     count.className = "day-count";
     button.append(element("small", weekdayShort.format(date)), element("strong", String(date.getUTCDate())), count);
-    button.addEventListener("click", () => list.querySelector(`[data-day-heading="${day}"]`)?.focus());
+    if (closed) button.classList.add("is-closed");
+    button.addEventListener("click", () => selectDay(day));
     item.append(button);
     return item;
   }));
@@ -290,10 +597,13 @@ function renderWeek(focusSlot, focusDay) {
   list.replaceChildren(...weekDays.map(({ day, rows, closed, open_time, close_time, quick_blocks }) => {
     const column = element("section");
     column.className = "day";
+    column.dataset.detailDay = day;
     const heading = element("h3", dateFormat.format(asDate(day)));
     heading.tabIndex = -1;
     heading.dataset.dayHeading = day;
-    column.append(element("small", weekdayFormat.format(asDate(day))), heading);
+    const caption = element("small", weekdayFormat.format(asDate(day)));
+    caption.className = "day-caption";
+    column.append(caption, heading);
     column.append(element("p", closed ? "Cerrado" : `${open_time}–${close_time}`));
     const slots = [...rows].sort((a, b) => a.time.localeCompare(b.time));
     column.append(...(slots.length ? slots.map(slot => renderSlot(day, slot)) : [element("p", "Sin turnos ni bloqueos.")]));
@@ -338,7 +648,8 @@ function renderWeek(focusSlot, focusDay) {
   }));
   const selected = focusSlot && Array.from(list.querySelectorAll("[data-slot]")).find(input => input.dataset.slot === focusSlot);
   const heading = focusDay && Array.from(list.querySelectorAll("[data-day-heading]")).find(item => item.dataset.dayHeading === focusDay);
-  (selected || heading)?.focus();
+  selectDay(focusDay || selectedDay);
+  (selected && !selected.disabled ? selected : heading)?.focus();
 }
 
 async function loadWeek(focusSlot, focusDay) {
@@ -349,7 +660,11 @@ async function loadWeek(focusSlot, focusDay) {
   if (!manualDate.value || manualDate.value < week || manualDate.value > shift(week, 6)) {
     manualDate.value = weekDays.find(day => day.upcoming.length)?.day || week;
   }
+  const today = dayFormat.format(new Date());
+  if (!weekDays.some(item => item.day === selectedDay)) selectedDay = weekDays.some(item => item.day === today)
+    ? today : weekDays.find(item => item.upcoming.length)?.day || week;
   renderWeekOverview();
+  renderCalendar();
   renderWeek(focusSlot, focusDay);
 }
 
@@ -381,14 +696,21 @@ function catalogVisible(service) {
 
 function makeQuickCatalogForm(type, name, category) {
   const form = element("form");
-  form.className = "catalog-add";
+  form.className = "catalog-editor";
   const serviceName = catalogField(form, "Nombre del " + name, "name", "text", { attributes: { maxlength: "80", required: "" } });
   const price = catalogField(form, "Precio (ARS)", "price", "number", { attributes: { min: "0", max: "999999999", step: "1", inputmode: "numeric", placeholder: "Opcional" } });
   serviceName.label.className = price.label.className = "field";
   const add = element("button", "Agregar " + name);
   add.className = "primary";
   add.type = "submit";
-  form.append(serviceName.label, price.label, add);
+  serviceName.label.classList.add("wide");
+  const actions = element("div");
+  actions.className = "wide dialog-actions";
+  const cancel = element("button", "Cancelar");
+  cancel.type = "button";
+  cancel.dataset.closeDialog = "";
+  actions.append(cancel, add);
+  form.append(serviceName.label, price.label, actions);
   form.addEventListener("submit", event => {
     event.preventDefault();
     const value = serviceName.control.value.trim().replace(/\s+/g, " ");
@@ -408,6 +730,7 @@ function makeQuickCatalogForm(type, name, category) {
         show_in_booking: false, show_on_services: false
       });
       const created = result.services.find(item => item.name === value);
+      quickCatalogDialog.close();
       renderCatalog(result.services, created?.id);
     }, "Borrador creado. Podés publicarlo desde Editar.");
   });
@@ -444,23 +767,69 @@ function makeCatalogRow(service) {
   item.dataset.serviceId = service.id;
   const row = element("div");
   row.className = "catalog-row";
+  const cover = element("div");
+  cover.className = "catalog-cover";
+  cover.dataset.kind = service.service_type;
+  const image = {
+    "tosilab-masaje-portada": "/assets/tosilab-masaje-portada.webp",
+    "tosilab-foto-portada": "/assets/tosilab-foto-portada.webp",
+    "hero-masaje-terapeutico": "/assets/hero-masaje-terapeutico.webp"
+  }[service.image_ref];
+  if (image) {
+    const photo = element("img");
+    photo.src = image;
+    photo.alt = "";
+    photo.loading = "lazy";
+    cover.append(photo);
+  } else {
+    const art = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    art.setAttribute("viewBox", "0 0 24 24");
+    art.setAttribute("aria-hidden", "true");
+    const shape = document.createElementNS(art.namespaceURI, "path");
+    shape.setAttribute("d", service.service_type === "pack"
+      ? "m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"
+      : "M12 2v20M2 12h20M5 5l14 14M19 5 5 19");
+    art.append(shape);
+    cover.append(art);
+  }
   const heading = element("div");
-  heading.append(element("h3", service.name));
-  if (service.duration_minutes) heading.append(element("small", service.duration_minutes + " min"));
-  else if (!service.archived && service.booking_mode === "appointment") heading.append(element("small", "Sin duración · solo consulta"));
+  heading.className = "catalog-copy";
+  const duration = element("span", service.duration_minutes ? service.duration_minutes + " min" : "Sin duración");
+  duration.className = "catalog-duration";
+  const details = element("div");
+  details.className = "catalog-card-details";
+  details.append(element("span", service.category), duration);
+  heading.append(details, element("h3", service.name));
+  if (service.description_short) heading.append(element("p", service.description_short));
+  if (!service.archived && (service.booking_mode === "inquiry" || !service.duration_minutes)) {
+    heading.append(element("small", "Solo consulta"));
+  }
   const visible = catalogVisible(service);
   const badge = element(service.archived ? "small" : "label", service.archived ? "Archivado" : visible ? "Visible" : "Oculto");
   badge.className = "catalog-status";
+  badge.dataset.visibility = service.archived ? "archived" : visible ? "visible" : "hidden";
   const meta = element("div");
   meta.className = "catalog-meta";
-  meta.append(service.archived ? element("small", displayPrice(service)) : makeQuickPrice(service));
+  const price = element("strong", displayPrice(service));
+  price.className = "catalog-display-price";
+  const priceLine = element("div");
+  priceLine.className = "catalog-price-line";
+  priceLine.append(price);
+  if (service.price != null && ["fixed", "from"].includes(service.price_mode)) {
+    priceLine.append(element("small", service.service_type === "pack" ? "ARS / pack"
+      : service.service_type === "massage" ? "ARS / sesión" : "ARS"));
+  }
+  meta.append(priceLine);
+  if (!service.archived && ["fixed", "quote"].includes(service.price_mode)) meta.append(makeQuickPrice(service));
   const edit = element("button", service.archived ? "Restaurar" : "Editar");
   edit.type = "button";
+  edit.className = "catalog-card-action";
   edit.dataset.serviceId = service.id;
   edit.dataset.catalogControl = "edit";
   edit.setAttribute("aria-label", (service.archived ? "Restaurar " : "Editar ") + service.name);
-  row.append(heading, badge, meta, edit);
-  item.append(row);
+  cover.append(badge, edit);
+  row.append(heading, meta);
+  item.append(cover, row);
   if (service.archived) {
     edit.addEventListener("click", () => run(async () => {
       const result = await request("/catalog", { action: "restore", id: service.id });
@@ -470,19 +839,26 @@ function makeCatalogRow(service) {
     return item;
   }
 
-  const editor = makeCatalogEditor(service, () => toggleEditor(false));
-  editor.hidden = true;
-  edit.setAttribute("aria-expanded", "false");
-  function toggleEditor(open, publication = false) {
-    editor.hidden = !open;
-    edit.setAttribute("aria-expanded", String(open));
-    if (!open) edit.focus();
-    else if (publication) {
+  edit.setAttribute("aria-haspopup", "dialog");
+  edit.setAttribute("aria-controls", editCatalogDialog.id);
+  function showEditor(publication = false) {
+    if (busy || editCatalogDialog.open) return;
+    const editor = makeCatalogEditor(service, () => { if (!busy) editCatalogDialog.close(); });
+    duplicate.className = "action-quiet";
+    archive.className = "action-danger";
+    const maintenance = element("div");
+    maintenance.className = "wide catalog-maintenance";
+    maintenance.append(duplicate, archive);
+    editor.querySelector(".catalog-actions").before(maintenance);
+    editCatalogDialog.querySelector("[data-edit-catalog-name]").textContent = service.name;
+    editCatalogDialog.querySelector("[data-edit-catalog-body]").replaceChildren(editor);
+    openDialog(editCatalogDialog);
+    if (publication) {
       editor.elements.active.checked = true;
       editor.elements.show_in_booking.focus();
-    } else editor.elements.name.focus();
+    }
   }
-  edit.addEventListener("click", () => toggleEditor(editor.hidden));
+  edit.addEventListener("click", () => showEditor());
   const checkbox = element("input");
   checkbox.type = "checkbox";
   checkbox.checked = visible;
@@ -493,7 +869,7 @@ function makeCatalogRow(service) {
     const checked = checkbox.checked;
     if (checked && !service.show_in_booking && !service.show_on_services) {
       checkbox.checked = visible;
-      toggleEditor(true, true);
+      showEditor(true);
       return;
     }
     checkbox.disabled = true;
@@ -519,25 +895,32 @@ function makeCatalogRow(service) {
     catalogCategoryFilter.value = catalogStateFilter.value = "";
     const existingIds = new Set(currentCatalog.map(entry => entry.id));
     const created = result.services.find(entry => !existingIds.has(entry.id));
+    editCatalogDialog.close();
     renderCatalog(result.services, created?.id);
   }, "Se creó un borrador oculto."));
   const archive = element("button", "Archivar");
   archive.type = "button";
-  archive.addEventListener("click", () => {
-    if (!window.confirm("¿Archivar «" + service.name + "»? Se conservará el historial y no se podrá reservar.")) return;
+  archive.addEventListener("click", async () => {
+    if (!await confirmAction("Archivar servicio", "«" + service.name + "» dejará de estar disponible para reservas. Se conservará su historial.", "Archivar")) return;
     run(async () => {
       const result = await request("/catalog", { action: "archive", id: service.id });
+      editCatalogDialog.close();
       renderCatalog(result.services);
       catalogStateFilter.focus();
-    }, "Servicio archivado; sus referencias históricas se conservaron.");
+    }, "Servicio archivado; sus referencias históricas se conservaron.", { control: archive });
   });
-  editor.querySelector(".catalog-actions").append(duplicate, archive);
-  item.append(editor);
   return item;
 }
 
 function renderCatalog(services, focusId, focusControl = "edit") {
   currentCatalog = services;
+  const active = services.filter(item => !item.archived);
+  renderMetrics(document.querySelector("[data-catalog-metrics]"), [
+    ["catalog", "En catálogo", active.length],
+    ["confirmed", "Visibles", active.filter(catalogVisible).length],
+    ["pending", "Packs", active.filter(item => item.service_type === "pack").length],
+    ["blocked", "Archivados", services.length - active.length]
+  ]);
   const previousCategory = catalogCategoryFilter.value;
   const categories = [...new Set(services.map(item => item.category))].sort((a, b) => a.localeCompare(b, "es-AR"));
   catalogCategoryFilter.replaceChildren(new Option("Todas", ""), ...categories.map(value => new Option(value, value)));
@@ -551,6 +934,7 @@ function renderCatalog(services, focusId, focusControl = "edit") {
   const showAdd = !catalogCategoryFilter.value && !state;
   catalogList.replaceChildren();
   for (const [type, title, singular] of [["massage", "Masajes", "masaje"], ["pack", "Packs", "pack"], ["other", "Otros servicios", ""]]) {
+    if (catalogKind && type !== catalogKind) continue;
     const matches = filtered.filter(item => type === "other" ? !["massage", "pack"].includes(item.service_type) : item.service_type === type);
     if (!matches.length && (!showAdd || !singular)) continue;
     const section = element("section");
@@ -558,8 +942,24 @@ function renderCatalog(services, focusId, focusControl = "edit") {
     const heading = element("h2", title);
     heading.className = "catalog-group";
     section.append(heading);
-    if (showAdd && singular) section.append(makeQuickCatalogForm(type, singular, title));
-    section.append(...matches.map(makeCatalogRow));
+    if (showAdd && singular) {
+      const add = element("button", "Agregar " + singular);
+      add.type = "button";
+      add.className = "catalog-add-trigger";
+      add.setAttribute("aria-haspopup", "dialog");
+      add.setAttribute("aria-controls", quickCatalogDialog.id);
+      add.addEventListener("click", () => {
+        if (busy) return;
+        quickCatalogDialog.querySelector("h2").textContent = "Agregar " + singular;
+        quickCatalogDialog.querySelector("[data-quick-catalog-body]").replaceChildren(makeQuickCatalogForm(type, singular, title));
+        openDialog(quickCatalogDialog);
+      });
+      section.append(add);
+    }
+    const cards = element("div");
+    cards.className = "catalog-cards";
+    cards.append(...matches.map(makeCatalogRow));
+    section.append(cards);
     if (!matches.length) section.append(element("p", "Todavía no hay opciones."));
     catalogList.append(section);
   }
@@ -605,6 +1005,7 @@ function makeCatalogEditor(service, close) {
   buttons.className = "wide catalog-actions";
   const save = element("button", "Guardar cambios");
   save.type = "submit";
+  save.className = "primary";
   const cancel = element("button", "Cancelar");
   cancel.type = "button";
   cancel.addEventListener("click", close);
@@ -634,29 +1035,75 @@ function makeCatalogEditor(service, close) {
     for (const name of ["active", "show_in_booking", "show_on_services"]) value[name] = booleans[name].checked;
     run(async () => {
       const result = await request("/catalog", { action: "update", ...value });
+      editCatalogDialog.close();
       renderCatalog(result.services, service.id);
     }, "Catálogo actualizado en las páginas públicas.");
   });
   return form;
 }
 
+function syncStatisticsDates() {
+  const custom = statsFilters.elements.period.value === "custom";
+  for (const name of ["from", "to"]) {
+    const field = statsFilters.elements[name];
+    field.disabled = !custom;
+    field.required = custom;
+    field.parentElement.hidden = !custom;
+  }
+}
+
+async function loadStatistics() {
+  const status = statistics.querySelector("[data-statistics-status]");
+  const view = statistics.querySelector("[data-statistics-content]");
+  const submit = statsFilters.querySelector('[type="submit"]');
+  submit.disabled = true;
+  view.setAttribute("aria-busy", "true");
+  status.textContent = "Cargando estadísticas…";
+  try {
+    const query = new URLSearchParams(new FormData(statsFilters));
+    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=1")]);
+    ui.renderStatistics(view, data);
+    status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";
+  } catch (error) {
+    if (error.status === 401 || !login.hidden) throw error;
+    const previous = view.childElementCount ? " Se mantienen visibles los resultados del período anterior seleccionado." : "";
+    status.textContent = (error.connection ? "No hay conexión con el servidor. Volvé a seleccionar Aplicar."
+      : error.status === 403 ? "No tenés autorización para consultar estadísticas."
+      : error.message === "filter" ? "Revisá las fechas: el rango máximo es de 731 días."
+      : error.message === "statistics_range_too_large" ? "Hay demasiados registros. Elegí un período más corto."
+      : "No se pudieron cargar las estadísticas. Volvé a seleccionar Aplicar.") + previous;
+  } finally {
+    submit.disabled = false;
+    view.removeAttribute("aria-busy");
+  }
+}
+
 async function showSection(hash) {
   const catalog = hash === "#servicios";
   const configuration = hash === "#configuracion";
   const history = hash === "#historial";
+  const stats = hash === "#estadisticas";
   if (catalog) renderCatalog((await request("/catalog")).services);
   else if (history) await loadHistory();
   else if (configuration) await loadSettings();
-  else await loadWeek();
-  document.querySelector("#horarios").hidden = catalog || configuration || history;
+  else if (stats && !login.hidden) await loadStatistics();
+  else if (!stats) await loadWeek();
+  document.querySelector("#horarios").hidden = catalog || configuration || history || stats;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
-  document.querySelector("[data-title]").textContent = catalog ? "Servicios y packs" : history ? "Historial de turnos" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  statistics.hidden = !stats;
+  document.querySelector("[data-title]").textContent = catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-panel-location]").textContent = catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  panelTopline.hidden = false;
+  openBlock.hidden = catalog || history || configuration || stats;
+  openBooking.hidden = openBlock.hidden;
+  openCatalog.hidden = !catalog;
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (catalog ? "#servicios" : history ? "#historial" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  if (stats && login.hidden) await loadStatistics();
 }
 
 function historyDate(value) {
@@ -673,12 +1120,21 @@ async function loadHistory() {
   const selected = historyFilters.elements.service.value;
   const services = historyFilters.elements.service;
   const params = new URLSearchParams(new FormData(historyFilters));
+  const hasFilters = [...params.values()].some(Boolean);
   const result = await request("/history?" + params.toString());
+  renderMetrics(document.querySelector("[data-history-metrics]"), [
+    ["history", "Resultados", result.rows.length],
+    ["confirmed", "Completados", result.rows.filter(row => row.status === "completed").length],
+    ["pending", "Pendientes", result.rows.filter(row => row.status === "pending").length],
+    ["blocked", "Cancelados", result.rows.filter(row => row.status === "cancelled").length]
+  ]);
   const unique = new Map(result.services.map(item => [item.id, item.name || "Servicio sin nombre guardado"]));
   services.replaceChildren(new Option("Todos", ""), ...[...unique].map(([id, name]) => new Option(name, id)));
   services.value = unique.has(selected) ? selected : "";
   if (!result.rows.length) {
-    historyResults.replaceChildren(element("p", "No hay registros para esos filtros."));
+    historyResults.replaceChildren(element("p", hasFilters
+      ? "No encontramos turnos con esos filtros. Probá restablecerlos."
+      : "Todavía no hay turnos registrados."));
     historyResults.firstChild.className = "history-empty";
     return;
   }
@@ -686,7 +1142,7 @@ async function loadHistory() {
   table.className = "history-table";
   const head = element("thead");
   const headingRow = element("tr");
-  for (const title of ["Fecha", "Horario", "Servicio", "Duración", "Precio histórico", "Estado", "Creado", "Último cambio"]) {
+  for (const title of ["Fecha", "Horario", "Cliente", "Servicio", "Duración", "Precio histórico", "Estado", "Creado", "Último cambio"]) {
     const cell = element("th", title);
     cell.scope = "col";
     headingRow.append(cell);
@@ -696,9 +1152,19 @@ async function loadHistory() {
   for (const row of result.rows) {
     const tr = element("tr");
     const values = [dateFormat.format(asDate(row.day)), `${row.start_time || row.time}–${row.end_time || "No disponible"}`,
+      row.client_name || "—",
       row.record_type === "block" ? "Bloqueo administrativo" : row.service_name_snapshot || "Servicio sin dato histórico",
       row.duration_minutes == null ? "No disponible" : `${row.duration_minutes} min`, historyPrice(row)];
-    for (const value of values) tr.append(element("td", value));
+    values.forEach((value, index) => {
+      const cell = element("td", value);
+      if (index === 0) {
+        const reference = element("small", row.start_time || row.time);
+        reference.className = "history-reference-time";
+        reference.setAttribute("aria-hidden", "true");
+        cell.append(reference);
+      }
+      tr.append(cell);
+    });
     const stateCell = element("td");
     stateCell.append(stateBadge(row.status, "history-state"));
     tr.append(stateCell, element("td", historyDate(row.created_at)), element("td", historyDate(row.updated_at)));
@@ -707,8 +1173,13 @@ async function loadHistory() {
   table.append(head, body);
   const scroll = element("div");
   scroll.className = "history-scroll";
+  scroll.tabIndex = 0;
+  scroll.setAttribute("aria-label", "Resultados de turnos");
+  scroll.setAttribute("role", "region");
   scroll.append(table);
-  historyResults.replaceChildren(scroll, element("p", `Mostrando ${result.rows.length} registros (máximo 200).`));
+  const hint = element("p", "Deslizá la tabla para ver todas las columnas.");
+  hint.className = "history-scroll-hint";
+  historyResults.replaceChildren(hint, scroll, element("p", `Mostrando ${result.rows.length} registros (máximo 200).`));
 }
 
 function inputField(labelText, name, type, value, attributes = {}) {
@@ -796,6 +1267,7 @@ function renderExceptions(items) {
     row.append(element("strong", item.day), element("span", item.closed ? "Cerrado" : `${item.open_time}–${item.close_time}`));
     const removeButton = element("button", "Quitar");
     removeButton.type = "button";
+    removeButton.className = "action-danger";
     removeButton.addEventListener("click", () => run(async () => {
       const result = await request("/settings", { action: "exceptionDelete", id: item.id });
       renderExceptions(result.exceptions);
@@ -828,8 +1300,7 @@ blockForm.addEventListener("submit", event => {
     await request("", { action: "block", day: blockForm.elements.day.value, start_time: fullDay ? "00:00" : blockForm.elements.start_time.value,
       end_time: fullDay ? "24:00" : blockForm.elements.end_time.value, full_day: fullDay });
     await loadWeek();
-    blockForm.reset();
-    blockForm.elements.full_day.dispatchEvent(new Event("change"));
+    blockDialog.close();
   }, "Bloqueo agregado.");
 });
 blockForm.elements.full_day.addEventListener("change", () => {
@@ -852,7 +1323,7 @@ login.addEventListener("submit", event => {
 signOutButton.addEventListener("click", () => {
   if (busy) return;
   locked();
-  statusLine.textContent = "";
+  showStatus("");
   login.elements.key.focus();
 });
 
@@ -860,7 +1331,7 @@ navigation.addEventListener("click", event => {
   const link = event.target.closest("a");
   if (!link) return;
   event.preventDefault();
-  if (busy) return;
+  if (busy || link.getAttribute("aria-current") === "page") return;
   run(async () => {
     await showSection(link.hash);
     history.replaceState(null, "", link.hash);
@@ -870,6 +1341,88 @@ navigation.addEventListener("click", event => {
 historyFilters.addEventListener("submit", event => {
   event.preventDefault();
   run(loadHistory, "Historial actualizado.");
+});
+
+statsFilters.elements.period.addEventListener("change", syncStatisticsDates);
+statsFilters.addEventListener("submit", event => {
+  event.preventDefault();
+  run(loadStatistics, "", { quiet: true });
+});
+statsFilters.addEventListener("reset", event => {
+  if (!login.hidden) return;
+  event.preventDefault();
+  if (busy) return;
+  statsFilters.elements.period.value = "month";
+  statsFilters.elements.from.value = statsFilters.elements.to.value = "";
+  syncStatisticsDates();
+  run(loadStatistics, "", { quiet: true });
+});
+historyFilters.addEventListener("reset", event => {
+  event.preventDefault();
+  if (busy) return;
+  for (const field of ["from", "to", "service", "status"]) historyFilters.elements[field].value = "";
+  run(loadHistory, "Filtros limpiados.");
+});
+
+openBlock.addEventListener("click", () => {
+  if (selectedDay && !blockDialog.open) blockForm.elements.day.value = selectedDay;
+  openDialog(blockDialog);
+});
+openCatalog.addEventListener("click", () => openDialog(catalogDialog));
+openBooking.addEventListener("click", () => {
+  const day = weekDays.find(item => item.day === selectedDay);
+  openManualBooking(selectedDay || dayFormat.format(new Date()), day?.upcoming[0]);
+});
+bookingDialog.addEventListener("close", () => bookingForm.reset());
+bookingForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const { day, time, service, status, client_name } = Object.fromEntries(new FormData(bookingForm));
+  run(async () => {
+    const saved = await request("", { action: "createBooking", day, time, service, status, client_name });
+    selectedDay = day;
+    week = shift(day, -((asDate(day).getUTCDay() + 6) % 7));
+    bookingDialog.close();
+    await loadWeek(null, day);
+    selectDay(day, saved.id);
+  }, "Turno guardado.");
+});
+renameDialog.addEventListener("close", () => {
+  renameTarget = null;
+  renameForm.reset();
+});
+renameForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!renameTarget) return;
+  const { day, id } = renameTarget;
+  const client_name = renameForm.elements.client_name.value;
+  run(async () => {
+    await request("", { action: "renameBooking", day, id, client_name });
+    renameDialog.close();
+    await loadWeek(null, day);
+    selectDay(day, id);
+  }, "Nombre actualizado.");
+});
+for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog]) {
+  dialog.addEventListener("click", event => {
+    if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
+  });
+  dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+}
+blockDialog.addEventListener("close", () => {
+  blockForm.reset();
+  blockForm.elements.full_day.dispatchEvent(new Event("change"));
+});
+catalogDialog.addEventListener("close", () => {
+  catalogCreateForm.reset();
+  catalogCreateForm.elements.price_mode.dispatchEvent(new Event("change"));
+});
+
+catalogTabs.addEventListener("click", event => {
+  const button = event.target.closest("button[data-kind]");
+  if (!button || busy) return;
+  catalogKind = button.dataset.kind;
+  catalogTabs.querySelectorAll("button").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+  renderCatalog(currentCatalog);
 });
 
 document.querySelectorAll("[data-week]").forEach(button => button.addEventListener("click", () => {
@@ -910,10 +1463,8 @@ catalogCreateForm.addEventListener("submit", event => {
       show_in_booking: false,
       show_on_services: false
     });
-    renderCatalog(result.services);
-    catalogCreateForm.reset();
-    catalogCreateForm.elements.price_mode.dispatchEvent(new Event("change"));
-    catalogCreateForm.elements.name.focus();
+    catalogDialog.close();
+    renderCatalog(result.services, result.services.find(item => item.name === String(formData.get("name")).trim().replace(/\s+/g, " "))?.id);
   }, "Borrador creado. Revisalo y activalo cuando esté listo.");
 });
 

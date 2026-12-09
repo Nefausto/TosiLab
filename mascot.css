@@ -18,10 +18,9 @@
   pointer-events: none;
 }
 [data-mini-tosi-hidden] .mini-tosi-massage-scene { display: none; }
-:is([data-mini-tosi-roaming], [data-mini-tosi-guide-visible]) .mini-tosi-massage-scene,
 [data-mini-tosi-guide-visible] .mini-tosi-dock { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .mini-tosi-massage-scene { animation: mini-tosi-massage-scene 3750ms step-end infinite; }
+  .mini-tosi-massage-scene { animation: mini-tosi-massage-scene 2000ms step-end infinite; }
 }
 @keyframes mini-tosi-massage-scene {
   0% { background-position: 0 0; }
@@ -34,6 +33,7 @@
   33.6%, 100% { background-position: 100% 100%; }
 }
 [data-mascot-social] > a, [data-mascot-review] { position: relative; padding-inline-end: 86px; }
+[data-mascot-social] > a { min-block-size: 82px; padding-inline-end: 92px; }
 .mini-tosi-social-label { visibility: hidden; }
 [data-mini-tosi-actor] > .mini-tosi-social-label { visibility: visible; }
 @keyframes mini-tosi-columns { from { background-position-x: 0; } to { background-position-x: 100%; } }
@@ -127,7 +127,7 @@
 @media (max-width: 600px) {
   .mini-tosi-dock, .mini-tosi-guide { --mini-tosi-size: 56px; gap: 8px; }
   .mini-tosi-massage-scene { inline-size: 110px; }
-  [data-mascot-social] > a, [data-mascot-review] { padding-inline-end: 76px; }
+  [data-mascot-review] { padding-inline-end: 76px; }
   .mini-tosi-social-label { inset-inline-end: 10px; }
   .link:has(> .location-preview) { padding-inline-end: 89px; }
   .location-preview { inline-size: 69px; inset-inline-end: 10px; }

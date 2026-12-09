@@ -255,6 +255,56 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Pruebas: escritorio/móvil, teclado, lector de pantalla, táctil, movimiento reducido, carga lenta, Lighthouse/perfilado y verificación de que la turnera conserva sus respuestas y validaciones.
 - Reversión: mantener desactivación inmediata y retirar por separado cualquier integración que no cumpla criterios.
 
+### TOSI-013 — Integración visual del panel privado
+
+- Estado: implementado y comprobado localmente; sin despliegue. El prototipo aprobado guía el calendario, el historial y el catálogo, con los tokens y el monograma de TosiLab.
+- Conserva la autenticación, las rutas y las reglas existentes. Incluye el bloqueo rápido y manual, las acciones por estado, la actividad semanal, los datos históricos y la edición completa del catálogo. Alta manual de turnos, búsqueda por cliente, borrado, CSV y facturación quedan fuera del alcance.
+- Validación local: 49 regresiones de agenda; flujo integral en Wrangler y comprobaciones de la interfaz en Chrome a 320, 390 y 1440 px con datos ficticios. Safari y lector de pantalla reales pendientes.
+- Reversión: retirar el cambio de interfaz y sus referencias de empaquetado; no se introdujeron migraciones ni cambios de datos.
+
+### TOSI-014 — Alta manual de turnos
+
+- Implementado localmente: doble clic en el calendario y botón «Nuevo turno» para teclado y pantallas táctiles. Fecha y hora se precargan desde la grilla y se pueden editar.
+- Guarda una reserva confirmada o una pendiente de 30 minutos. La operación administrativa reutiliza la validación de intervalos y las instantáneas del catálogo. No se guardan datos personales nuevos ni se generan mensajes.
+- El alta manual pide el nombre del cliente para el calendario y el historial privados. SQLite agrega columnas opcionales al abrir bases antiguas; los registros anteriores no se rellenan. La búsqueda por cliente, CSV, borrado e ingresos quedan fuera del alcance.
+
+### TOSI-015 — Sistema visual de formularios
+
+- Completado localmente: campos, filtros, diálogos, acciones y estados interactivos unificados en `agenda-panel.css` con los tokens del panel. Controles y validaciones nativos preservados.
+- Comprobado con 51 regresiones, Wrangler local y Chrome en 320/390/768/1024/1440 px. Pendientes: Safari con teclado virtual, lector de pantalla y medición Lighthouse válida.
+
+### TOSI-016 — Estadísticas privadas
+
+- Fase 1: implementada en local. Cuatro KPI, filtros inclusivos, comparación equivalente, gráficos SVG, tablas y cobertura de datos. Solo lectura de turnos e historial; sin migración ni despliegue. Ver [contrato, fórmulas y reversión](ESTADISTICAS.md).
+- Validación local: 56 pruebas Node, Chrome y Wrangler con SQLite aislada. Quedan pendientes lector de pantalla y Safari en dispositivo real.
+- Fases posteriores, propuestas independientes (ninguna iniciada):
+
+| Propuesta | Datos necesarios | Cambio técnico eventual |
+| --- | --- | --- |
+| Identidad estable de clientes | Identificador opaco, consentimiento y regla de deduplicación | Entidad privada, vinculación voluntaria de reservas y controles de retención |
+| Historial individual | ID estable, sesiones vinculadas | Consulta privada paginada y permisos explícitos |
+| Fidelización y recurrencia | ID estable, sesiones y ventana observable | Cohortes agregadas; excluir clientes sin seguimiento suficiente |
+| Origen de clientes | Atribución opcional y fecha | Campo con vocabulario controlado y agregación, sin usar HMAC para atribución |
+| Embudo de turnera | Eventos mínimos por etapa y expiración | Telemetría agregada y deduplicada con retención acotada |
+| Pagos y señas | Importe cobrado, fecha, estado y referencia de turno | Registro de movimientos separado de las instantáneas de precio |
+| Gastos y comisiones | Importe, concepto, fecha y tipo | Registro administrativo separado y conciliación |
+| Vouchers | Identificador, saldo, vigencia y canjes | Emisión y canje transaccional con historial |
+| Objetivos comerciales | Indicador y valor objetivo por período | Configuración, comparaciones y permisos privados |
+| Historial de disponibilidad | Vigencia y cambios de horario, excepciones y bloqueos | Versionar cambios de disponibilidad; no reconstruir el pasado con horarios actuales |
+| Ocupación efectiva | Disponibilidad histórica y minutos de sesiones en el mismo período | Consultas de intervalos agendables y cobertura del denominador |
+| Rentabilidad por servicio | Cobros y costos atribuibles por servicio | Reglas de asignación de costos; separar estimaciones de movimientos reales |
+| Punto de equilibrio | Costos fijos, costos variables e ingresos realizados | Indicador por período con supuestos explícitos y datos conciliados |
+
+### TOSI-017 — Pulido visual y de experiencia de usuario
+
+- Las seis mejoras aprobadas se implementaron y verificaron en local. TOSI-016 conserva sus métricas y endpoint; no hubo cambios de backend ni publicación.
+- Validación: cinco anchos hasta 320 px, flujos de error y recuperación, navegación por teclado, 56 regresiones Node, Wrangler y comparación de carga. Pendientes: Safari en dispositivo físico, teclado virtual real y lector de pantalla; Lighthouse del login no entregó una medición válida. Ver [UI-PULIDO.md](docs/UI-PULIDO.md).
+
+### TOSI-018 — Integración con Google Calendar
+
+- Implementación y migración aditiva verificadas en local. Solo confirmados y cambios relevantes; las cancelaciones y ausencias eliminan, los completados se conservan. Sin eventos históricos retroactivos ni despliegue.
+- Pendientes: validar Apps Script y calendario de prueba con autorización expresa. La deduplicación externa y la conciliación durable ante reinicios requieren alcance adicional. Ver [contrato, pruebas y propuestas](docs/GOOGLE-CALENDAR.md).
+
 ## Reglas para futuras tareas
 
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
