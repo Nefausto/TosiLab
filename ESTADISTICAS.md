@@ -27,3 +27,9 @@ Pruebas: `node --test agenda.test.cjs` usa SQLite en memoria y reloj controlado.
 - Wrangler local con Chrome instalado: agenda, Estadísticas, SQLite y restauración aislada aprobados. Se interceptó WhatsApp sin comunicaciones externas.
 - Chrome a 320, 390 y 1440 px: filtros, teclado, estado vacío, recuperación de error de red y limpieza al salir. Axe no informó infracciones automáticas en la vista auditada; no reemplaza revisión con lector de pantalla ni Safari en dispositivo real.
 - Línea base de archivos sin compresión (mismo worktree): Agenda HTML + JS + CSS pasó de 118.654 a 126.615 bytes, +7.961 bytes. El módulo de 14.199 bytes se pide solo al abrir Estadísticas; se verificó que no se descarga al abrir Agenda. Apertura local en Chrome: 91–214 ms en una pasada por ancho. La vista no existía antes y no hay una comparación válida de latencia ni de Lighthouse.
+
+## Métricas de clientes (TOSI-019)
+
+El bloque privado «Clientes» agrega altas, clientes únicos atendidos, recurrencia observada, sesiones por cliente, días entre visitas, retención, valor histórico, cobertura y distribución de servicios. Solo se atribuyen sesiones completadas no futuras con vínculo explícito. Una recurrencia observada requiere más de una sesión o un antecedente retenido. La retención usa el período anterior equivalente y su cohorte de clientes atendidos; se informa la cantidad sobre la que se calcula. El valor histórico no representa ingresos; se limita a precios fijos conocidos y sesiones marcadas gratis.
+
+Las altas se cuentan por fecha local de ficha y excluyen las fichas absorbidas por fusión. Cancelaciones, ausencias y turnos sin vínculo no se cuentan como clientes atendidos. El endpoint no devuelve identificadores ni datos personales y no reconstruye datos purgados. Ver [hoja de ruta maestra](docs/MASTER-ROADMAP.md).

@@ -220,6 +220,9 @@ async function verify(cli, browserType) {
         start_at_ms = start_at_ms - ?, end_at_ms = end_at_ms - ? WHERE day = ? AND service_id = ?`)
         .run(past, offset, offset, offset, offset, archived, service);
       assert.equal(changed.changes, 3);
+      const fixture = db.prepare("UPDATE appointment_history SET client_id = ? WHERE day = ? AND service_id = ? AND status = 'completed' RETURNING id")
+        .get(qaClient.client.id, past, service);
+      assert.ok(fixture.id);
       assert.equal(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get().busy, 0);
     });
     baseline = calendarState(state);
@@ -236,6 +239,9 @@ async function verify(cli, browserType) {
     assert.equal(statistics.counts.cancelled, 1);
     assert.equal(statistics.counts.no_show, 1);
     assert.equal(statistics.attendance.value, 50);
+    assert.equal(statistics.clients.attended, 1);
+    assert.equal(statistics.clients.linkCoverage.value, 100);
+    assert.equal(statistics.clients.recurring, 0);
     assert.deepEqual(calendarState(state), baseline, "statistics must not mutate retained reservations or catalog");
     assert.ok((await api(availability)).available.includes("09:00"));
     if (process.env.TOSILAB_QA_MODE === "recovery") {
@@ -551,9 +557,12 @@ async function verify(cli, browserType) {
     await picker.getByRole("button", { name: /Demo QA/ }).click();
     await confirmMerge.getByRole("button", { name: "Fusionar fichas" }).click();
     await profile.getByRole("heading", { name: "Demo QA", exact: true }).waitFor();
-    assert.deepEqual((await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true })).history.map(row => row.id).sort(), [id, linkedId].sort());
+    assert.deepEqual((await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true })).history.map(row => row.id).sort(),
+      [id, ...baseline.appointment_history.filter(row => row.client_id === qaClient.client.id).map(row => row.id)].sort());
     await admin.getByRole("link", { name: "Estadísticas", exact: true }).click();
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
+    await admin.locator("#estadisticas").getByRole("heading", { name: "Clientes", exact: true }).waitFor();
+    await admin.locator("#estadisticas").getByText("Clientes únicos atendidos", { exact: false }).first().waitFor();
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
 
     for (const route of ["/masajes#turnos", "/enlaces"]) {

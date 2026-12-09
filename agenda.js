@@ -562,7 +562,7 @@ function createAgenda(database, adminKey, options = {}) {
       if (authState.unauthorized) return json(response, 401, { error: "unauthorized" });
     }
     if (adminStatistics) {
-      const clock = { ...partsAt(requestNow), now: requestNow };
+      const clock = { ...partsAt(requestNow), now: requestNow, dayStart: day => localTimeToEpoch(day, 0) };
       const period = parsePeriod(url.searchParams, clock.day);
       if (!period) return json(response, 400, { error: "filter" });
       const result = readStatistics(database, period, clock, historyRetentionMs);

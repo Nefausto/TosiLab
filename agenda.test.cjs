@@ -222,6 +222,68 @@ test("expiration retains a linked booking; block and inactive client links are r
   assert.equal((await call(path + "?profile=1&id=" + person.id, null, true)).counts.total, 1);
 });
 
+test("client statistics distinguish attended clients, retained cohorts and price coverage without exposing identities", async () => {
+  const { call, db, add, statistics, now } = statisticsFixture();
+  const create = async first_name => (await call("admin/clients",
+    { action: "create", first_name, last_name: "Privado", communication_consent: false }, true)).client;
+  const [a, b, c, d] = await Promise.all(["Cliente A", "Cliente B", "Cliente C", "Cliente D"].map(create));
+  db.prepare("UPDATE agenda_clients SET created_at = ? WHERE id = ?").run(Date.parse("2026-12-07T02:59:59Z"), a.id);
+  db.prepare("UPDATE agenda_clients SET created_at = ? WHERE id = ?").run(Date.parse("2026-12-07T03:00:00Z"), b.id);
+  db.prepare("UPDATE agenda_clients SET created_at = ? WHERE id = ?").run(now + 1, c.id);
+  const seat = (day, client, extra = {}, table) => add({
+    day, client_id: client?.id ?? null, start_at_ms: Date.parse(day + "T13:00:00Z"),
+    service_price_snapshot: 12000, ...extra
+  }, table);
+  seat("2026-12-05", a);
+  seat("2026-12-06", c);
+  seat("2026-12-02", b);
+  seat("2026-12-07", a);
+  seat("2026-12-09", a, { service_price_mode_snapshot: "free", service_price_snapshot: null });
+  seat("2026-12-08", b, { id: "terminal-only", service_price_mode_snapshot: "quote", service_price_snapshot: null });
+  seat("2026-12-08", b, { id: "terminal-only", status: "confirmed" }, "appointments");
+  seat("2026-12-08", null);
+  seat("2026-12-08", d, { status: "cancelled" });
+  seat("2026-12-09", d, { start_at_ms: now + 1000 });
+  const response = await statistics("period=custom&from=2026-12-07&to=2026-12-09");
+  assert.deepEqual(response.clients, {
+    registrations: 2, attended: 2, recurring: 2, linked: 3, completed: 4,
+    linkCoverage: { value: 75, count: 4 }, sessionsPerClient: 1.5, returnDays: { value: 2, count: 1 },
+    retention: { value: 50, count: 2, returned: 1, from: "2026-12-04", to: "2026-12-06" },
+    historicalValue: { value: 12000, count: 2, eligible: 3 }, averageKnownValue: { value: 12000, count: 1 },
+    serviceKnown: 3, serviceCount: 1, services: [{ name: "Servicio retirado", sessions: 3 }]
+  });
+  const publicJson = JSON.stringify(response);
+  for (const person of [a, b, c, d]) {
+    assert.ok(!publicJson.includes(person.id));
+    assert.ok(!publicJson.includes(person.first_name));
+  }
+  const empty = await statistics("period=custom&from=2025-01-01&to=2025-01-03");
+  assert.equal(empty.clients.attended, 0);
+  assert.equal(empty.clients.sessionsPerClient, null);
+  assert.equal(empty.clients.retention, null);
+  assert.equal(empty.clients.historicalValue.value, null);
+  const noCohort = await statistics("period=custom&from=2026-01-01&to=2026-01-03");
+  assert.equal(noCohort.clients.retention.value, null);
+  assert.equal(noCohort.clients.retention.count, 0);
+  assert.equal((await call("admin/statistics")).status, 401);
+});
+
+test("client recurrence spans multiple bounded SQL batches", async () => {
+  const { call, add, statistics } = statisticsFixture();
+  for (let i = 0; i < 41; i++) {
+    const { client: record } = await call("admin/clients", {
+      action: "create", first_name: "Prueba", last_name: "Lote " + i, communication_consent: false
+    }, true);
+    add({ client_id: record.id, day: "2026-12-08" });
+    add({ client_id: record.id, day: "2026-12-05", start_at_ms: Date.parse("2026-12-05T13:00:00Z") });
+  }
+  const result = await statistics("period=custom&from=2026-12-08&to=2026-12-08");
+  assert.equal(result.clients.attended, 41);
+  assert.equal(result.clients.recurring, 41);
+  assert.equal(result.clients.sessionsPerClient, 1);
+  assert.equal(result.clients.returnDays.value, null);
+});
+
 test("statistics keeps historical snapshots, monetary coverage and exact denominators", async () => {
   const { db, add, statistics, now } = statisticsFixture();
   add({ id: "repeated" });

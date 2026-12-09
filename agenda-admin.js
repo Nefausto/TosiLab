@@ -1073,7 +1073,7 @@ async function loadStatistics() {
   status.textContent = "Cargando estadísticas…";
   try {
     const query = new URLSearchParams(new FormData(statsFilters));
-    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=1")]);
+    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=2")]);
     ui.renderStatistics(view, data);
     status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";
   } catch (error) {

@@ -114,6 +114,30 @@ function signed(value, suffix) {
   return value == null ? "Sin comparación" : (value > 0 ? "+" : "") + number.format(value) + suffix;
 }
 
+function clientsGroup(clients) {
+  const retention = clients.retention;
+  const view = group("Clientes", node("p", "Solo se mide actividad asociada explícitamente a una ficha. El historial retenido y los turnos sin ficha limitan la comparación."),
+    metricGrid([
+      ["Fichas nuevas", present(clients.registrations), "Altas en el período, incluidas las fichas archivadas, sin contar fichas absorbidas por una fusión."],
+      ["Clientes únicos atendidos", present(clients.attended), "Fichas distintas con al menos una sesión completada no futura en el período."],
+      ["Clientes recurrentes observados", present(clients.recurring), "Clientes atendidos con dos sesiones completadas en el período o con otra sesión anterior conservada."],
+      ["Sesiones por cliente", present(clients.sessionsPerClient), "Sesiones completadas vinculadas divididas por las fichas distintas atendidas."],
+      ["Tiempo medio entre sesiones", present(clients.returnDays.value, n => number.format(n) + " días"), "Promedio de días entre sesiones consecutivas de la misma ficha dentro del período.",
+        clients.returnDays.count + " intervalos registrados"],
+      ["Retención observada", percent(retention?.value), "Clientes atendidos en el período anterior equivalente que volvieron en los mismos días transcurridos del período actual.",
+        retention ? retention.returned + " de " + retention.count + " · " + range(retention) : "Sin período comparable dentro de la retención"],
+      ["Valor histórico vinculado", money(clients.historicalValue.value), "Suma de los precios conocidos de sesiones completadas vinculadas. No representa cobros.", coverage(clients.historicalValue)],
+      ["Valor histórico por cliente", money(clients.averageKnownValue.value), "Importe histórico conocido dividido por clientes con alguna sesión a precio conocido. No representa cobros.",
+        clients.averageKnownValue.count + " de " + clients.attended + " fichas atendidas"],
+      ["Sesiones con ficha", percent(clients.linkCoverage.value), "Sesiones completadas no futuras con ficha vinculada divididas por todas las completadas no futuras.",
+        clients.linked + " de " + clients.completed]
+    ]));
+  if (clients.services.length) view.append(table(["Servicio", "Sesiones con ficha", "% de sesiones con servicio identificado"],
+    clients.services.map(service => [service.name, present(service.sessions), percent(100 * service.sessions / clients.serviceKnown)]),
+    (clients.serviceCount > clients.services.length ? "20 servicios principales · " : "") + "Servicios utilizados por clientes vinculados"));
+  return view;
+}
+
 export function renderStatistics(view, data) {
   const { counts, quality, comparison, money: amounts } = data;
   const rangeLine = node("p", "Período: " + range(data.range) + " · Actualizado: " + timestamp.format(data.generatedAt), "statistics-range");
@@ -182,5 +206,5 @@ export function renderStatistics(view, data) {
   ]), node("p", "Exclusiones: " + Object.entries({ duplicates: "duplicados", blocks: "bloqueos", expired: "vencidos", retention: "fuera de retención", invalid: "inválidos" })
     .map(([key, label]) => quality.excluded[key] + " " + label).join(" · ") + "."),
   node("p", "Los registros finalizados se conservan " + quality.retentionDays + " días desde su última modificación si esa fecha existe. No se pueden reconstruir los registros ya depurados; el histórico no equivale a toda la actividad del negocio."));
-  view.replaceChildren(rangeLine, primary, economy, activity, trends, previous, qualityView);
+  view.replaceChildren(rangeLine, primary, economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []), trends, previous, qualityView);
 }

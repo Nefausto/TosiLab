@@ -63,4 +63,17 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - Crear y confirmar un turno admiten ficha opcional. Agenda e Historial permiten vincular, cambiar o quitar una ficha en un turno existente. La fusión requiere seleccionar destino y confirmar la operación; cancelar la confirmación preserva los vínculos. Cerrar sesión limpia los datos de las fichas del DOM.
 - Pruebas: 69/69 Node, sintaxis y diff; Chromium con Wrangler local pasó alta/edición, selector en Agenda, vínculo desde Historial, cancelación y confirmación de fusión, restauración de SQLite y cierre de sesión. Sin desbordamiento horizontal del documento en 320/390/768/1024/1440 px; revisadas capturas de 390 y 1440 px con datos ficticios. Revisados apertura con Enter, foco inicial, Escape y retorno al disparador. Pasó Calendar simulado; lector de pantalla y Safari físico no se evaluaron.
 - Archivos: `agenda.html`, `agenda-admin.js`, `agenda-panel.css`, `agenda-clients-ui.js`, proyección privada de `agenda-clients.js`, build de assets y QA. Sin migraciones adicionales ni dependencias nuevas.
-- Siguiente paso: calcular métricas de Clientes en Estadísticas con cobertura explícita y sin exportar identificadores personales. TOSI-019 queda abierto. Los importes efectivamente registrados y los vouchers se integrarán cuando existan sus módulos.
+- Checkpoint UI: `9c0dc49`. Los importes efectivamente registrados y los vouchers se integrarán cuando existan sus módulos.
+
+## TOSI-019 — Estadísticas y verificación local
+
+**Implementado localmente; pendiente de validación externa.** Se amplió el endpoint privado y la vista existentes, sin nueva migración. La respuesta agregada no devuelve nombres, contactos ni identificadores de clientes.
+
+- Alta cuenta la fecha de ficha en la zona de Agenda y excluye fichas absorbidas. Una persona atendida requiere una ficha vinculada y una sesión completada no futura. Recurrencia requiere otra sesión del mismo período o evidencia anterior que todavía esté retenida. No se infiere identidad por nombre.
+- El promedio entre sesiones mide días civiles consecutivos de la misma ficha en el período. Retención usa la cohorte atendida del período anterior equivalente y solo días transcurridos comparables; si no hay cohorte, no muestra 0 %. El valor histórico por cliente usa precios conocidos y su denominador explícito, sin tratarlo como cobro. Distribución por servicio incluye solo sesiones vinculadas con servicio identificado.
+- Verificación: 71/71 Node, incluidos límites de fechas, múltiples lotes de consulta, precios desconocidos/gratis, deduplicación, denominadores vacíos y ausencia de IDs o nombres en la salida. Wrangler/Chrome aprobó la consulta con una sesión vinculada y la vista privada, además de los flujos públicos, SQLite y restauración. Calendar pasó con webhook simulado. Sin uso de datos o servicios reales.
+- Archivos: `agenda-statistics.js`, `agenda-statistics-ui.js`, `agenda.js`, `agenda-admin.js`, `agenda.html`, `agenda.test.cjs`, `qa-agenda.cjs` y documentación. Safari físico y lector de pantalla siguen pendientes. Pagos, saldo y vouchers dependen de TOSI-021/022.
+
+## TOSI-020 — Próximo corte
+
+**En análisis.** Registrar por separado el descubrimiento declarado de un cliente, el canal de una reserva y la atribución técnica. Las correcciones conservarán versiones previas sin reescribir turnos o métricas históricas. La captura técnica solo admitirá datos de campaña configurados, nunca la URL completa, un referer crudo o identificadores de terceros. Reservar sin atribución deberá funcionar igual; los costos reales esperan Finanzas.

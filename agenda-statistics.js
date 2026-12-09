@@ -188,10 +188,77 @@ function compare(current, previous, period, coverageStart) {
   return { ...period, metrics: Object.fromEntries(metrics) };
 }
 
+function summarizeClients(database, rows, previous, period, clock, retentionMs) {
+  const until = period.to < clock.day ? period.to : clock.day;
+  const fromMs = period.from < "1900-01-01" ? 0 : clock.dayStart(period.from);
+  const toMs = until === clock.day ? clock.now + 1 : clock.dayStart(add(until, 1));
+  const [registration] = fromMs != null && toMs != null ? database.prepare(`SELECT COUNT(*) AS count FROM agenda_clients
+    WHERE merged_into IS NULL AND created_at >= ? AND created_at < ? AND created_at <= ?`).all(fromMs, toMs, clock.now) : [];
+  const people = new Map(), byService = new Map(), pricedPeople = new Set();
+  let completed = 0, linked = 0, knownPrice = 0, value = 0, serviceKnown = 0, intervals = 0, intervalDays = 0;
+  for (const row of rows) {
+    if (row.future || row.status !== "completed") continue;
+    completed++;
+    if (row.client_id == null) continue;
+    linked++;
+    const visits = people.get(row.client_id) || [];
+    visits.push(row.day);
+    people.set(row.client_id, visits);
+    if (row.price !== null) { knownPrice++; value += row.price; pricedPeople.add(row.client_id); }
+    if (row.service_id && row.service_name_snapshot) {
+      serviceKnown++;
+      const service = byService.get(row.service_id) || { name: "", latest: "", sessions: 0 };
+      const when = row.day + row.time;
+      if (when > service.latest || (when === service.latest && row.service_name_snapshot < service.name)) {
+        service.name = row.service_name_snapshot;
+        service.latest = when;
+      }
+      service.sessions++;
+      byService.set(row.service_id, service);
+    }
+  }
+  let recurring = 0;
+  const singletons = [];
+  for (const [id, visits] of people) {
+    if (visits.length > 1) {
+      recurring++;
+      visits.sort();
+      intervals += visits.length - 1;
+      intervalDays += days(visits[0], visits.at(-1)) - 1;
+    } else singletons.push(id);
+  }
+  // Batch the bounded set of linked clients to avoid one storage call per person.
+  if (period.period !== "all") for (let offset = 0; offset < singletons.length; offset += 40) {
+    const ids = singletons.slice(offset, offset + 40);
+    const slots = ids.map(() => "?").join(", ");
+    const [prior] = database.prepare(`SELECT COUNT(DISTINCT client_id) AS count FROM (
+      SELECT client_id, day, time FROM appointment_history WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
+        AND record_type = 'booking' AND (updated_at IS NULL OR updated_at > ?)
+      UNION ALL SELECT client_id, day, time FROM appointments a WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
+        AND record_type = 'booking' AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
+      ) WHERE strftime('%Y-%m-%d', day, '+0 days') = day AND time GLOB '[0-2][0-9]:[0-5][0-9]' AND time < '24:00'`)
+      .all(...ids, period.from, clock.now - retentionMs, ...ids, period.from);
+    recurring += prior.count;
+  }
+  const comparison = period.comparison && period.comparison.from >= add(clock.day, 1 - retentionMs / dayMs) ? period.comparison : null;
+  const base = new Set(comparison ? previous.filter(row => row.client_id != null && row.status === "completed" && !row.future).map(row => row.client_id) : []);
+  const retained = new Set(comparison ? rows.filter(row => base.has(row.client_id) && row.status === "completed" &&
+    !row.future && row.day <= comparison.through).map(row => row.client_id) : []);
+  const services = [...byService.values()].map(({ latest, ...service }) => service)
+    .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name, "es-AR"));
+  return { registrations: registration?.count ?? null, attended: people.size, recurring,
+    linked, completed, linkCoverage: percent(linked, completed), sessionsPerClient: ratio(linked, people.size),
+    returnDays: { value: ratio(intervalDays, intervals), count: intervals },
+    retention: comparison ? { ...percent(retained.size, base.size), returned: retained.size, from: comparison.from, to: comparison.to } : null,
+    historicalValue: total(value, knownPrice, linked),
+    averageKnownValue: { value: ratio(value, pricedPeople.size), count: pricedPeople.size },
+    serviceKnown, serviceCount: services.length, services: services.slice(0, 20) };
+}
+
 function readStatistics(database, period, clock, retentionMs) {
   const earliest = period.comparison?.from ?? period.from;
   const fields = `day, time, status, record_type, expires, created_at, updated_at, service_id,
-    service_name_snapshot, service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, start_at_ms, end_at_ms`;
+    service_name_snapshot, service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, start_at_ms, end_at_ms, client_id`;
   // Prefer the terminal record even if its counterpart is outside the requested dates.
   const raw = database.prepare(`SELECT ${fields}, 0 AS archived,
       EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id) AS duplicate
@@ -218,6 +285,7 @@ function readStatistics(database, period, clock, retentionMs) {
   const compared = period.comparison && compare(summarize(current.filter(row => row.day <= period.comparison.through), false),
     summarize(previous, false), period.comparison, add(clock.day, -retentionDays + 1));
   return { version: 1, period: period.period, range, generatedAt: clock.now, ...summary,
+    clients: summarizeClients(database, current, previous, period, clock, retentionMs),
     quality: { ...summary.quality, excluded, excludedCount: Object.values(excluded).reduce((a, b) => a + b, 0), retentionDays },
     comparison: compared || null };
 }

@@ -7,6 +7,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-019, primer bloque local: fichas privadas con alta, edición, búsqueda, archivo y aviso de duplicados; migración aditiva `clients-v6`. 67/67 pruebas Node y verificación Chrome/Wrangler y Calendar simulado. Pendientes interfaz, asociación a turnos, perfil y fusión.
 - TOSI-019, segundo bloque local: vínculo explícito de agenda e historial, fusión auditable y consulta del perfil; migración aditiva `client-links-v7`. 69/69 pruebas Node, restauración y regresiones Wrangler/Chrome y Calendar simulado. No cambia la API pública; la interfaz de clientes sigue pendiente.
 - TOSI-019, tercer bloque local: directorio privado, edición y archivo de fichas, perfil con historial, fusión explícita y selección desde Agenda e Historial. Chrome local verificó el recorrido y la limpieza al cerrar sesión; sin desbordamiento horizontal del documento a 320/390/768/1024/1440 px.
+- TOSI-019: métricas agregadas de fichas, recurrencia, retención y cobertura añadidas a Estadísticas, sin IDs personales, sin nueva migración y sin despliegue. 71/71 pruebas y regresiones Wrangler/Chrome, restauración de SQLite y Calendar simulado aprobadas.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.
