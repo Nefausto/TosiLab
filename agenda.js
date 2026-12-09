@@ -3,6 +3,7 @@ const { parsePeriod, readStatistics } = require("./agenda-statistics.js");
 const { createCalendarSync } = require("./agenda-calendar.js");
 const { createClients, migrateClients } = require("./agenda-clients.js");
 const { createAttribution, migrateAttribution } = require("./agenda-attribution.js");
+const { createFinance, migrateFinance } = require("./agenda-finance.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -430,7 +431,9 @@ function createAgenda(database, adminKey, options = {}) {
   const transact = callback => transactionSync(database, callback);
   migrateClients(database, transact, now());
   migrateAttribution(database, transact, now());
+  migrateFinance(database, transact, now());
   const attribution = createAttribution(database, transact);
+  const finance = createFinance(database, transact);
   const clients = createClients(database, transact);
   const syncCalendar = createCalendarSync(database, options.calendar);
   const calendarName = syncCalendar && database.prepare("SELECT client_name FROM appointments WHERE id = ? AND day = ? AND status = 'confirmed'");
@@ -540,7 +543,8 @@ function createAgenda(database, adminKey, options = {}) {
     const adminStatistics = url.pathname === "/api/agenda/admin/statistics";
     const adminClients = url.pathname === "/api/agenda/admin/clients";
     const adminAttribution = url.pathname === "/api/agenda/admin/attribution";
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution;
+    const adminFinance = url.pathname === "/api/agenda/admin/finance";
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -589,6 +593,11 @@ function createAgenda(database, adminKey, options = {}) {
     }
     if (adminAttribution) {
       const result = get ? attribution.read(url.searchParams) : attribution.write(input, requestNow);
+      return json(response, result.status, result.body);
+    }
+    if (adminFinance) {
+      const today = partsAt(requestNow).day;
+      const result = get ? finance.read(url.searchParams, today) : finance.write(input, requestNow, today);
       return json(response, result.status, result.body);
     }
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });

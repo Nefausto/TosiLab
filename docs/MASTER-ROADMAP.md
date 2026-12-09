@@ -92,6 +92,10 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - **Verificación:** 75/75 Node; Chrome/Wrangler verificó corrección de origen y canal, lectura de la coincidencia UTM y alta, edición y archivo de campañas. Comprobados ancho del documento en 320/390/768/1024/1440 px, SQLite, restauración y Calendar simulado. No se usaron clientes, gastos ni campañas reales. Lectores de pantalla y dispositivos físicos siguen sin validación.
 - **Pendiente dependiente:** conciliar cobros, costos y retorno luego de TOSI-021. Este bloque no presenta gasto, pagos ni rendimiento de anuncios como hechos si no existen movimientos contabilizados.
 
-## TOSI-021 — Próximo corte
+## TOSI-021 — Primer bloque: caja y saldos
 
-**En análisis.** Finanzas se apoyará en un registro de movimientos separados del precio histórico de la agenda. Importes enteros en centavos; entrada, salida, descuento y reembolso tendrán efectos distintos. Los acuerdos requerirán aplicación explícita e instantánea de sus condiciones. Crear/cerrar un turno no cobrará ni pagará nada, y un gasto registrado no equivaldrá a gasto pagado.
+**En implementación.** `finance-v9` agrega cuentas de turnos y movimientos financieros en centavos enteros, sin derivar cobros de las sesiones completadas. La API privada registra cargos, pagos completos o parciales, señas, saldos, descuentos y reembolsos; separa registro, pago, devolución y anulación parcial de gastos. Una cuenta conserva su precio histórico, servicio y duración. Los movimientos se corrigen con nuevas entradas y se protegen contra concurrencia y reintentos. El detalle y las reglas de caja están en [FINANZAS.md](FINANZAS.md).
+
+- Node: 78/78, incluidas entradas ficticias con centavos, reenvío duplicado, cobros concurrentes que excederían el saldo, reversos parciales, gasto de campaña, control de acceso e integridad referencial. La migración se repite sin generar cargos retroactivos. Wrangler/Chrome verificó el gasto de campaña, su pago ficticio reintentado y el saldo de caja después de restaurar SQLite. Calendar simulado pasó.
+- Archivos: `agenda-finance.js`, `agenda.js`, `agenda.test.cjs`, `qa-agenda.cjs` y documentación. Sin cambios en la turnera pública ni despliegue.
+- Siguiente paso: acuerdos configurables y su aplicación con instantánea; interfaz, indicadores de resultado y conciliación de campaña. Pagos de vouchers y redención esperan TOSI-022.

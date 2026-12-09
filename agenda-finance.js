@@ -1,0 +1,200 @@
+const { createHash } = require("node:crypto");
+
+const version = "finance-v9";
+const maxMinor = 99999999900;
+const methods = ["cash", "transfer", "mercado_pago", "other"];
+const categories = ["rental", "session_commission", "referral_commission", "advertising", "supplies", "oils_creams",
+  "laundry", "cleaning", "equipment", "maintenance", "transport", "digital_services", "training", "other"];
+const expenseClasses = ["fixed", "variable", "extraordinary", "recurring"];
+const incoming = ["payment", "partial_payment", "deposit", "balance_payment"];
+const baseFields = ["action", "kind", "id", "day", "amount_minor", "reference"];
+const operations = {
+  charge: ["booking_id"], payment: ["booking_id", "method"], partial_payment: ["booking_id", "method"],
+  deposit: ["booking_id", "method"], balance_payment: ["booking_id", "method"], discount: ["booking_id"],
+  refund: ["parent_id", "method"], other_income: ["client_id", "method"],
+  expense: ["booking_id", "category", "expense_class", "campaign_id"],
+  expense_payment: ["parent_id", "method"], expense_refund: ["parent_id", "method"], expense_void: ["parent_id"]
+};
+const invalid = { status: 400, body: { error: "finance_input" } };
+const missing = { status: 404, body: { error: "finance_target_not_found" } };
+const conflict = { status: 409, body: { error: "finance_balance_conflict" } };
+const opaqueId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+const operationId = value => typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
+const amount = value => Number.isSafeInteger(value) && value > 0 && value <= maxMinor;
+function day(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\d$/.test(value) || value < "1900-01-01") return false;
+  const ms = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+const reference = value => value == null || (typeof value === "string" && /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(value));
+const success = (body, status = 200) => ({ status, body });
+
+function migrateFinance(database, transact, now) {
+  transact(() => {
+    if (database.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(version).length) return;
+    database.exec(`CREATE TABLE IF NOT EXISTS agenda_finance_accounts (
+      booking_id TEXT PRIMARY KEY NOT NULL, client_id TEXT REFERENCES agenda_clients(id),
+      session_day TEXT NOT NULL, service_id TEXT, service_name TEXT, duration_minutes INTEGER,
+      historical_minor INTEGER CHECK (historical_minor IS NULL OR historical_minor >= 0),
+      amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0), recorded_at INTEGER NOT NULL
+    )`);
+    database.exec(`CREATE TABLE IF NOT EXISTS agenda_finance_movements (
+      id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL,
+      amount_minor INTEGER NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 99999999900),
+      method TEXT CHECK (method IS NULL OR method IN ('cash', 'transfer', 'mercado_pago', 'other')),
+      booking_id TEXT, client_id TEXT REFERENCES agenda_clients(id), voucher_id TEXT,
+      category TEXT, expense_class TEXT, campaign_id TEXT REFERENCES agenda_campaigns(id),
+      parent_id TEXT REFERENCES agenda_finance_movements(id), reference TEXT, created_at INTEGER NOT NULL,
+      request_hash TEXT NOT NULL
+    )`);
+    database.exec("CREATE INDEX IF NOT EXISTS finance_movements_by_day ON agenda_finance_movements(day, id)");
+    database.exec("CREATE INDEX IF NOT EXISTS finance_movements_by_parent ON agenda_finance_movements(parent_id)");
+    database.exec("CREATE INDEX IF NOT EXISTS finance_movements_by_booking ON agenda_finance_movements(booking_id) WHERE booking_id IS NOT NULL");
+    database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(version, now);
+  });
+}
+
+function createFinance(database, transact) {
+  const columns = "id, day, kind, amount_minor, method, booking_id, client_id, voucher_id, category, expense_class, campaign_id, parent_id, reference, created_at";
+  const get = database.prepare(`SELECT ${columns} FROM agenda_finance_movements WHERE id = ?`);
+  const original = database.prepare("SELECT request_hash FROM agenda_finance_movements WHERE id = ?");
+  const insert = database.prepare(`INSERT INTO agenda_finance_movements(${columns}, request_hash)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const accountRow = database.prepare("SELECT * FROM agenda_finance_accounts WHERE booking_id = ?");
+  const balanceRows = database.prepare(`SELECT
+    COALESCE(SUM(CASE WHEN kind IN ('payment','partial_payment','deposit','balance_payment') THEN amount_minor ELSE 0 END), 0) AS paid_minor,
+    COALESCE(SUM(CASE WHEN kind = 'refund' THEN amount_minor ELSE 0 END), 0) AS refunded_minor,
+    COALESCE(SUM(CASE WHEN kind = 'discount' THEN amount_minor ELSE 0 END), 0) AS discount_minor
+    FROM agenda_finance_movements WHERE booking_id = ?`);
+  const bookingFields = "day AS session_day, client_id, service_id, service_name_snapshot AS service_name, service_duration_snapshot AS duration_minutes, service_price_snapshot, service_price_mode_snapshot, status";
+  const bookingRow = database.prepare(`SELECT ${bookingFields} FROM appointment_history WHERE id = ? AND record_type = 'booking'
+    UNION ALL SELECT ${bookingFields} FROM appointments WHERE id = ? AND record_type = 'booking' LIMIT 1`);
+  const putAccount = database.prepare(`INSERT INTO agenda_finance_accounts
+    (booking_id, client_id, session_day, service_id, service_name, duration_minutes, historical_minor, amount_minor, recorded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const subTotal = database.prepare(`SELECT COALESCE(SUM(amount_minor), 0) AS total FROM agenda_finance_movements
+    WHERE parent_id = ? AND kind = ?`);
+  const paidExpense = database.prepare(`SELECT COALESCE(SUM(p.amount_minor), 0) AS paid, COALESCE(SUM(
+    (SELECT COALESCE(SUM(r.amount_minor), 0) FROM agenda_finance_movements r WHERE r.parent_id = p.id AND r.kind = 'expense_refund')), 0) AS refunded
+    FROM agenda_finance_movements p WHERE p.parent_id = ? AND p.kind = 'expense_payment'`);
+  const readClient = database.prepare("SELECT 1 FROM agenda_clients WHERE id = ?");
+  const readCampaign = database.prepare("SELECT 1 FROM agenda_campaigns WHERE id = ?");
+
+  function historical(booking) {
+    if (!booking) return null;
+    if (booking.service_price_mode_snapshot === "free") return 0;
+    const value = booking.service_price_snapshot;
+    return booking.service_price_mode_snapshot === "fixed" && Number.isSafeInteger(value) && value >= 0 && value <= maxMinor / 100
+      ? value * 100 : null;
+  }
+  function bookingState(id) {
+    const account = accountRow.all(id)[0];
+    if (!account) return null;
+    const totals = balanceRows.all(id)[0];
+    return { ...account, ...totals, remaining_minor: account.amount_minor - totals.paid_minor + totals.refunded_minor - totals.discount_minor };
+  }
+  function insertAccount(id, row, agreed, now) {
+    putAccount.run(id, row.client_id, row.session_day, row.service_id, row.service_name, row.duration_minutes,
+      historical(row), agreed, now);
+  }
+  function expenseBalance(expense) {
+    const { paid, refunded } = paidExpense.all(expense.id)[0];
+    return expense.amount_minor - subTotal.all(expense.id, "expense_void")[0].total - paid + refunded;
+  }
+  function result(id, status = 200) {
+    const movement = get.all(id)[0];
+    return success({ movement, account: movement.booking_id ? bookingState(movement.booking_id) : null }, status);
+  }
+  function write(input, now, today) {
+    if (!input || typeof input !== "object" || Array.isArray(input) || input.action !== "record" ||
+        typeof input.kind !== "string" || !Object.hasOwn(operations, input.kind)) return invalid;
+    const { id, kind, day: when, amount_minor: minor, method, booking_id, client_id, category, expense_class,
+      campaign_id, parent_id, reference: ref } = input;
+    const keys = [...baseFields, ...operations[kind]];
+    const hasMethod = operations[kind].includes("method");
+    if (Object.keys(input).some(key => !keys.includes(key)) || !operationId(id) || !day(when) || when > today ||
+        !amount(minor) || !reference(ref) || (hasMethod && !methods.includes(method)) ||
+        [booking_id, client_id, campaign_id, parent_id].some(value => value != null && !opaqueId(value))) return invalid;
+    if (operations[kind].includes("parent_id") && parent_id == null) return invalid;
+    if (kind === "expense" && (!categories.includes(category) || !expenseClasses.includes(expense_class) ||
+        (campaign_id != null && category !== "advertising"))) return invalid;
+    if ((kind === "charge" || kind === "discount" || incoming.includes(kind)) && booking_id == null) return invalid;
+    const hash = createHash("sha256").update(JSON.stringify(keys.map(key => input[key] ?? null))).digest("hex");
+    return transact(() => {
+      const prior = original.all(id)[0];
+      if (prior) return prior.request_hash === hash ? result(id) : conflict;
+      let bookingId = booking_id ?? null, clientId = client_id ?? null;
+      let movementCategory = category ?? null, movementClass = expense_class ?? null, campaignId = campaign_id ?? null;
+      const matchedBooking = bookingId ? bookingRow.all(bookingId, bookingId)[0] : null;
+      if (bookingId && !matchedBooking && !accountRow.all(bookingId).length) return missing;
+      if (clientId && !readClient.all(clientId).length) return missing;
+      if (campaignId && !readCampaign.all(campaignId).length) return missing;
+      if (bookingId) clientId = matchedBooking?.client_id ?? accountRow.all(bookingId)[0]?.client_id ?? null;
+      if (kind === "charge" || kind === "discount" || incoming.includes(kind)) {
+        const state = bookingState(bookingId);
+        const billable = matchedBooking && ["pending", "confirmed", "completed"].includes(matchedBooking.status);
+        if (kind === "charge") {
+          if (state || !billable) return conflict;
+          insertAccount(bookingId, matchedBooking, minor, now);
+        } else {
+          if (!billable) return conflict;
+          const agreed = state?.remaining_minor ?? historical(matchedBooking);
+          if (agreed == null || minor > agreed || (["payment", "balance_payment"].includes(kind) && minor !== agreed) ||
+              (["partial_payment", "deposit"].includes(kind) && minor >= agreed)) return conflict;
+          if (!state) insertAccount(bookingId, matchedBooking, agreed, now);
+        }
+      }
+      if (parent_id) {
+        const parent = get.all(parent_id)[0];
+        if (!parent) return missing;
+        if (when < parent.day) return conflict;
+        bookingId = parent.booking_id;
+        clientId = parent.client_id;
+        campaignId = parent.campaign_id;
+        movementCategory = parent.category;
+        movementClass = parent.expense_class;
+        if (kind === "refund" || kind === "expense_refund") {
+          const eligible = kind === "refund" ? [...incoming, "other_income"].includes(parent.kind) : parent.kind === "expense_payment";
+          if (!eligible || minor > parent.amount_minor - subTotal.all(parent.id, kind)[0].total) return conflict;
+        } else if (kind === "expense_payment" || kind === "expense_void") {
+          if (parent.kind !== "expense" || minor > expenseBalance(parent)) return conflict;
+        }
+      }
+      insert.run(id, when, kind, minor, method ?? null, bookingId, clientId, null, movementCategory, movementClass,
+        campaignId, parent_id ?? null, ref ?? null, now, hash);
+      return result(id, 201);
+    });
+  }
+
+  function read(params, today) {
+    if ([...params.keys()].some(key => !["booking", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
+    const id = params.get("booking");
+    if (id !== null) {
+      if (!opaqueId(id) || params.size !== 1) return invalid;
+      const row = bookingRow.all(id, id)[0], account = bookingState(id);
+      if (!row && !account) return missing;
+      return success({ account, historical_minor: account ? account.historical_minor : historical(row),
+        movements: database.prepare(`SELECT ${columns} FROM agenda_finance_movements WHERE booking_id = ? ORDER BY day DESC, id`).all(id) });
+    }
+    const from = params.get("from") ?? today.slice(0, 7) + "-01";
+    const to = params.get("to") ?? today;
+    if (!day(from) || !day(to) || from > to || to > today || (Date.parse(to) - Date.parse(from)) / 86400000 > 730) return invalid;
+    const rows = database.prepare(`SELECT ${columns} FROM agenda_finance_movements
+      WHERE day BETWEEN ? AND ? ORDER BY day DESC, id LIMIT 20001`).all(from, to);
+    if (rows.length > 20000) return { status: 422, body: { error: "finance_range_too_large" } };
+    const sums = { received_minor: 0, refunded_minor: 0, registered_expenses_minor: 0, paid_expenses_minor: 0, expense_refunds_minor: 0,
+      voided_expenses_minor: 0, discounts_minor: 0 };
+    for (const row of rows) {
+      const group = [...incoming, "other_income"].includes(row.kind) ? "received_minor"
+        : ({ refund: "refunded_minor", expense: "registered_expenses_minor", expense_payment: "paid_expenses_minor",
+          expense_refund: "expense_refunds_minor", expense_void: "voided_expenses_minor", discount: "discounts_minor" })[row.kind];
+      if (group) sums[group] += row.amount_minor;
+    }
+    sums.cash_minor = sums.received_minor - sums.refunded_minor - sums.paid_expenses_minor + sums.expense_refunds_minor;
+    return success({ from, to, totals: sums, movements: rows, options: { methods, categories, expense_classes: expenseClasses } });
+  }
+
+  return { read, write };
+}
+
+module.exports = { createFinance, migrateFinance };

@@ -222,6 +222,86 @@ test("expiration retains a linked booking; block and inactive client links are r
   assert.equal((await call(path + "?profile=1&id=" + person.id, null, true)).counts.total, 1);
 });
 
+function financeFixture() {
+  const f = statisticsFixture();
+  let sequence = 0;
+  const next = (kind, fields) => ({ action: "record", id: "faca0000-0000-4000-8000-" + String(++sequence).padStart(12, "0"),
+    day: "2026-12-09", kind, ...fields });
+  const submit = (input, auth = true) => f.call("admin/finance", input, auth);
+  return { ...f, next, submit };
+}
+
+test("finance keeps completed sessions unpaid until an explicit movement and uses exact, idempotent balances", async () => {
+  const { call, add, db, next, submit } = financeFixture();
+  const path = "admin/finance";
+  add({ id: "finance-booking", service_price_snapshot: 35000 });
+  assert.equal((await call(path)).status, 401);
+  assert.equal((await call(path + "?booking=finance-booking", null, true)).account, null);
+  assert.deepEqual((await call(path, null, true)).movements, []);
+  const deposit = next("deposit", { booking_id: "finance-booking", amount_minor: 1234567, method: "cash" });
+  assert.equal((await submit(deposit, false)).status, 401);
+  assert.equal((await submit({ ...deposit, amount_minor: 12.5 })).status, 400);
+  assert.equal((await submit({ ...deposit, day: "2026-12-10" })).status, 400);
+  const first = await Promise.all([submit(deposit), submit(deposit)]);
+  assert.deepEqual(first.map(reply => reply.status).sort(), [200, 201]);
+  assert.equal(first[0].account.amount_minor, 3500000);
+  assert.equal(first[0].account.remaining_minor, 2265433);
+  assert.equal((await submit({ ...deposit, amount_minor: 1234568 })).status, 409);
+  assert.equal((await submit(next("discount", { booking_id: "finance-booking", amount_minor: 5433 }))).status, 201);
+  const final = next("balance_payment", { booking_id: "finance-booking", amount_minor: 2260000, method: "transfer" });
+  const competing = next("balance_payment", { booking_id: "finance-booking", amount_minor: 2260000, method: "transfer" });
+  const balances = await Promise.all([submit(final), submit(competing)]);
+  assert.deepEqual(balances.map(reply => reply.status).sort(), [201, 409]);
+  const refund = await submit(next("refund", { parent_id: deposit.id, amount_minor: 678, method: "cash" }));
+  assert.equal(refund.account.remaining_minor, 678);
+  assert.equal((await submit(next("refund", { parent_id: deposit.id, amount_minor: 1234567, method: "cash" }))).status, 409);
+  const snapshot = await call(path, null, true);
+  assert.equal(snapshot.headers["Cache-Control"], "no-store");
+  assert.equal(snapshot.movements.length, 4);
+  assert.equal(snapshot.totals.cash_minor, 3493889);
+  assert.equal(snapshot.totals.discounts_minor, 5433);
+  assert.equal(db.prepare("SELECT service_price_snapshot FROM appointment_history WHERE id='finance-booking'").get().service_price_snapshot, 35000);
+  assert.doesNotMatch(JSON.stringify(snapshot), /request_hash/);
+  assert.doesNotMatch(JSON.stringify(await call("catalog")), /remaining_minor|paid_minor/);
+});
+
+test("finance separates registered expenses, payments, refunds and corrections", async () => {
+  const { call, next, submit, db } = financeFixture();
+  const { campaign } = await call("admin/attribution", { action: "campaign_create", name: "Fin QA", channel: "instagram",
+    utm_source: "ig", utm_medium: "social", utm_campaign: "finqa" }, true);
+  const expense = next("expense", { category: "advertising", expense_class: "variable", campaign_id: campaign.id, amount_minor: 12345 });
+  assert.equal((await submit({ ...expense, category: "supplies" })).status, 400);
+  assert.equal((await submit({ ...expense, reference: "un dato personal" })).status, 400);
+  assert.equal((await submit(expense)).status, 201);
+  const payment = next("expense_payment", { parent_id: expense.id, amount_minor: 10000, method: "mercado_pago" });
+  assert.equal((await submit(payment)).movement.campaign_id, campaign.id);
+  assert.equal((await submit(next("expense_void", { parent_id: expense.id, amount_minor: 2346 }))).status, 409);
+  assert.equal((await submit(next("expense_refund", { parent_id: payment.id, amount_minor: 995, method: "transfer" }))).status, 201);
+  assert.equal((await submit(next("expense_void", { parent_id: expense.id, amount_minor: 3000 }))).status, 201);
+  const read = await call("admin/finance", null, true);
+  assert.deepEqual(read.totals, { received_minor: 0, refunded_minor: 0, registered_expenses_minor: 12345,
+    paid_expenses_minor: 10000, expense_refunds_minor: 995, voided_expenses_minor: 3000, discounts_minor: 0, cash_minor: -9005 });
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("finance preserves unknown prices, manual charges and existing data across migration", async () => {
+  const { call, add, next, submit, db } = financeFixture();
+  add({ id: "finance-legacy", service_price_mode_snapshot: "quote", service_price_snapshot: null });
+  db.exec("DROP TABLE agenda_finance_movements; DROP TABLE agenda_finance_accounts; DELETE FROM schema_migrations WHERE version='finance-v9'");
+  client(db);
+  const path = "admin/finance?booking=finance-legacy";
+  assert.equal((await call(path, null, true)).historical_minor, null);
+  assert.equal((await submit(next("payment", { booking_id: "finance-legacy", amount_minor: 100100, method: "cash" }))).status, 409);
+  assert.equal((await submit(next("charge", { booking_id: "finance-legacy", amount_minor: 100100 }))).account.remaining_minor, 100100);
+  assert.equal((await submit(next("charge", { booking_id: "finance-legacy", amount_minor: 100100 }))).status, 409);
+  assert.equal((await submit(next("payment", { booking_id: "finance-legacy", amount_minor: 100100, method: "cash" }))).status, 201);
+  const reopened = await client(db)(path, null, true);
+  assert.equal(reopened.account.remaining_minor, 0);
+  assert.equal(reopened.account.historical_minor, null);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-v9'").get().count, 1);
+});
+
 test("declared discovery and operator corrections keep optimistic, private attribution history", async () => {
   const { call, db, add } = statisticsFixture();
   const path = "admin/attribution";
