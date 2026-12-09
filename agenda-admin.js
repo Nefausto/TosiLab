@@ -602,7 +602,10 @@ function renderWeekOverview() {
       bookings === 1 ? "1 turno" : `${bookings} turnos`];
     if (summary.blocked) info.push(summary.blocked === 1 ? "1 bloqueo" : `${summary.blocked} bloqueos`);
     if (closed) info.push("Cerrado");
-    button.setAttribute("aria-label", info.join(", "));
+    const description = element("span", info.join(", "));
+    description.id = "mini-week-description-" + day;
+    description.className = "visually-hidden";
+    button.setAttribute("aria-describedby", description.id);
     button.title = info.join(" · ");
     button.toggleAttribute("data-booked", bookings > 0);
     button.toggleAttribute("data-blocked", summary.blocked > 0);
@@ -612,7 +615,7 @@ function renderWeekOverview() {
     button.append(element("small", weekdayShort.format(date)), element("strong", String(date.getUTCDate())), count);
     if (closed) button.classList.add("is-closed");
     button.addEventListener("click", () => selectDay(day));
-    item.append(button);
+    item.append(button, description);
     return item;
   }));
 
@@ -1113,8 +1116,10 @@ async function loadStatistics() {
   status.textContent = "Cargando estadísticas…";
   try {
     const query = new URLSearchParams(new FormData(statsFilters));
-    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=8")]);
-    ui.renderStatistics(view, data);
+    const [data, ui, finance] = await Promise.all([
+      request("/statistics?" + query), import("/agenda-statistics-ui.js?v=9"), import("/agenda-finance-report-ui.js?v=3")
+    ]);
+    ui.renderStatistics(view, data, finance.financeReportView);
     currentStatistics = data;
     statsExport.hidden = false;
     status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";

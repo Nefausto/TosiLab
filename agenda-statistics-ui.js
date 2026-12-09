@@ -1,5 +1,3 @@
-import { financeReportView } from "./agenda-finance-report-ui.js?v=3";
-
 const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "UTC" });
@@ -208,7 +206,7 @@ function followupsGroup(report) {
     node("p", "El seguimiento se registra manualmente. Una tarea completada no confirma que se haya enviado un mensaje."));
 }
 
-export function renderStatistics(view, data) {
+export function renderStatistics(view, data, financeReportView) {
   const { counts, quality, comparison, money: amounts } = data;
   const rangeLine = node("p", "Período: " + range(data.range) + " · Actualizado: " + timestamp.format(data.generatedAt), "statistics-range");
   const primary = metricGrid([
