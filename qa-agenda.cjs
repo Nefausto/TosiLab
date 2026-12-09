@@ -37,7 +37,7 @@ function calendarState(state) {
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     db.exec("BEGIN");
     try {
-      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions", "agenda_finance_accounts", "agenda_finance_movements", "agenda_finance_agreements", "agenda_finance_agreement_versions", "agenda_finance_agreement_applications", "agenda_vouchers", "agenda_voucher_events", "agenda_followups", "agenda_followup_templates"]
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions", "agenda_finance_accounts", "agenda_finance_movements", "agenda_finance_agreements", "agenda_finance_agreement_versions", "agenda_finance_agreement_applications", "agenda_vouchers", "agenda_voucher_events", "agenda_followups", "agenda_followup_templates", "agenda_goals", "agenda_planning_baseline"]
         .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY ${{
           agenda_attributions: "subject_type, subject_id, dimension, revision", agenda_finance_agreement_versions: "agreement_id, revision"
         }[table] || "rowid"}`).all()]));
@@ -92,7 +92,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "agenda-funnel.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "agenda-funnel.js", "agenda-planning.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -158,9 +158,21 @@ async function verify(cli, browserType) {
     await api("admin/funnel", { status: localFunnel ? 401 : 404 });
     const funnelReport = await api("admin/funnel?period=all", { admin: true, status: funnelStatus });
     if (localFunnel) assert.equal(funnelReport.sessions, 1);
+    await api("admin/planning", { status: 401 });
+    const model = { sessions_week: 5, rent_minor: 1000000, fixed_minor: 100000, ads_minor: 100000,
+      mix: [{ weight: 1, minutes: 60, price_minor: 4000000, variable_minor: 500000, commission_bps: 1000 }] };
+    await api("admin/planning", { admin: true, payload: { action: "save_baseline", inputs: model, revision: 0 } });
+    const planningModel = await api("admin/planning", { admin: true, payload: {
+      action: "simulate", inputs: { ...model, ads_minor: 200000 }
+    } });
+    assert.equal(planningModel.difference.result_minor, -100000);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
     date.setUTCDate(date.getUTCDate() + 7 - ((date.getUTCDay() + 6) % 7));
     day = date.toISOString().slice(0, 10);
+    const planningGoal = await api("admin/planning", { admin: true, status: 201, payload: {
+      action: "save_goal", kind: "completed", cadence: "month", day, target: 10, revision: 0
+    } });
+    assert.equal(planningGoal.goal.target, 10);
     const week = "admin?week=" + day;
     assert.equal("days" in await api(week, { status: 401 }), false);
     assert.equal("clients" in await api("admin/clients", { status: 401 }), false);
@@ -1005,6 +1017,9 @@ async function verify(cli, browserType) {
     assert.deepEqual(restoredExpense.agreement, agreementExpense.application);
     assert.equal(restoredExpense.remaining_minor, 24567);
     assert.deepEqual(await api("admin/vouchers?id=" + voucherFixture.voucher.id, { admin: true }), voucherFixture);
+    const restoredPlan = await api("admin/planning?period=all", { admin: true });
+    assert.equal(restoredPlan.goals[0].target, 10);
+    assert.equal(restoredPlan.baseline.revision, 1);
     if (localFunnel) assert.equal((await api("admin/funnel?period=all", { admin: true })).sessions, 1);
   } finally { await stop(); }
   assert.deepEqual(calendarState(restored), baseline);

@@ -6,6 +6,7 @@ const { createAttribution, migrateAttribution } = require("./agenda-attribution.
 const { createFinance, migrateFinance } = require("./agenda-finance.js");
 const { createFollowups, migrateFollowups } = require("./agenda-followups.js");
 const { initFunnel, createFunnel, isLoopback } = require("./agenda-funnel.js");
+const { migratePlanning, createPlanning, observedGoals, validId: validGoalId } = require("./agenda-planning.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -443,6 +444,14 @@ function createAgenda(database, adminKey, options = {}) {
   } catch {
     // Analytics must not prevent Agenda from starting.
   }
+  migratePlanning(database, transact, now());
+  const planning = createPlanning(database, transact, validDay, (from, to, clock) => {
+    const period = parsePeriod(new URLSearchParams({ period: "custom", from, to }), clock.day);
+    let funnelData;
+    if (clock.localFunnel) try { funnelData = clock.localFunnel.report(from, to); } catch {}
+    return observedGoals(period && readStatistics(database, period, clock, historyRetentionMs),
+      finance.report(from, to, clock, historyRetentionMs), funnelData, from > partsAt(clock.now - historyRetentionMs).day);
+  });
   const attribution = createAttribution(database, transact);
   const finance = createFinance(database, transact);
   const clients = createClients(database, transact, partsAt, validDay);
@@ -557,6 +566,7 @@ function createAgenda(database, adminKey, options = {}) {
     const adminFinance = url.pathname === "/api/agenda/admin/finance";
     const adminVouchers = url.pathname === "/api/agenda/admin/vouchers";
     const adminFollowups = url.pathname === "/api/agenda/admin/followups";
+    const adminPlanning = url.pathname === "/api/agenda/admin/planning";
     const adminFunnel = url.pathname === "/api/agenda/admin/funnel";
     const browserFunnel = url.pathname === "/api/agenda/funnel";
     const localFunnel = isLoopback(url.hostname) ? funnel : null;
@@ -572,7 +582,7 @@ function createAgenda(database, adminKey, options = {}) {
         return json(response, result.status, result.body);
       } catch { return json(response, 503, { error: "funnel_unavailable" }); }
     }
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel;
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -651,6 +661,23 @@ function createAgenda(database, adminKey, options = {}) {
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });
     if (adminFollowups) {
       const result = get ? followups.read(url.searchParams) : followups.write(input, requestNow, partsAt(requestNow).day);
+      return json(response, result.status, result.body);
+    }
+    if (adminPlanning) {
+      const clock = { ...partsAt(requestNow), now: requestNow, localFunnel, dayStart: day => localTimeToEpoch(day, 0),
+        dayStartAfter: day => localTimeToEpoch(day, 1440) };
+      let result;
+      if (!get) result = planning.write(input, clock);
+      else if (url.searchParams.size === 1 && url.searchParams.has("goal")) result = planning.detail(url.searchParams.get("goal"), clock);
+      else {
+        const params = new URLSearchParams(url.searchParams);
+        const cursor = params.get("after");
+        if (params.getAll("after").length > 1 || (cursor !== null && !validGoalId(cursor))) return json(response, 400, { error: "filter" });
+        params.delete("after");
+        const period = parsePeriod(params, clock.day);
+        if (!period) return json(response, 400, { error: "filter" });
+        result = planning.listing(period, cursor, clock);
+      }
       return json(response, result.status, result.body);
     }
     if (adminHistory) {

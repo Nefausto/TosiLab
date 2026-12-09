@@ -77,6 +77,82 @@ function statisticsFixture() {
   return { db, call, add, statistics, now };
 }
 
+test("planning goals share real denominators, calendar periods, revisions and observed progress", async () => {
+  const { db, call, add, now } = statisticsFixture();
+  const path = "admin/planning";
+  const set = (kind, cadence, target, day = "2026-12-09", revision = 0) =>
+    call(path, { action: "save_goal", kind, cadence, day, target, revision }, true);
+  assert.equal((await call(path)).status, 401);
+  assert.deepEqual((await call(path, null, true)).goals, []);
+  const { goal } = await set("completed", "week", 5);
+  assert.deepEqual([goal.starts_on, goal.ends_on], ["2026-12-07", "2026-12-13"]);
+  assert.deepEqual((await set("new_client", "quarter", 10)).goal.starts_on, "2026-10-01");
+  assert.deepEqual((await set("recurring", "year", 20)).goal.ends_on, "2026-12-31");
+  await set("earned", "month", 20000000);
+  await set("conversion", "month", 5000);
+  await set("occupancy", "month", 8000);
+  const record = { day: "2026-12-08", start_at_ms: Date.parse("2026-12-08T13:00:00Z") };
+  add(record);
+  add({ ...record, id: "unknown-snapshot", service_price_mode_snapshot: "quote", service_price_snapshot: null });
+  add({ ...record, day: "2026-12-11", start_at_ms: Date.parse("2026-12-11T13:00:00Z") });
+  const report = await call(path + "?period=month", null, true);
+  const get = kind => report.goals.find(row => row.kind === kind).progress;
+  assert.deepEqual([get("completed").value, get("completed").achieved_percent, get("completed").days_left,
+    get("completed").remaining, get("completed").pace], [2, 40, 4, 3, .75]);
+  assert.equal(get("earned").quality, "incomplete");
+  assert.equal(get("earned").remaining, null);
+  assert.deepEqual(get("earned").coverage, { known: 1, eligible: 2 });
+  assert.equal(get("occupancy").value, null);
+  assert.equal(get("conversion").reason, "no_local_funnel_sessions");
+  assert.equal(get("recurring").quality, "observed");
+  const timeline = await call(path + "?goal=" + goal.id, null, true);
+  assert.deepEqual(timeline.goal.evolution.map(row => [row.day, row.value]),
+    [["2026-12-07", 0], ["2026-12-08", 2], ["2026-12-09", 2]]);
+  assert.deepEqual((await Promise.all([set("completed", "week", 7, goal.starts_on, 1), set("completed", "week", 8, goal.starts_on, 1)]))
+    .map(row => row.status).sort(), [200, 409]);
+  assert.equal((await set("conversion", "month", 10001)).status, 400);
+  client(db, { now: () => now });
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='planning-v14'").get().count, 1);
+  assert.equal((await call(path + "?period=custom&from=2026-11-01&to=2026-11-30", null, true)).goals.length, 2);
+});
+
+test("planning scenarios use weighted margins without writing real finances, services or appointments", async () => {
+  const { db, call, add } = statisticsFixture();
+  const path = "admin/planning";
+  const scenario = { sessions_week: 12, rent_minor: 10000000, fixed_minor: 1000000, ads_minor: 500000, mix: [
+    { weight: 1, minutes: 60, price_minor: 4500000, variable_minor: 500000, commission_bps: 1000 },
+    { weight: 1, minutes: 30, price_minor: 3500000, variable_minor: 500000, commission_bps: 0 }
+  ] };
+  for (const day of ["2026-11-10", "2026-11-17", "2026-11-24", "2026-12-01"]) {
+    for (const time of ["10:00", "11:00", "12:00"]) add({ day, time, start_at_ms: Date.parse(day + "T15:00:00Z") });
+  }
+  const snapshot = () => Object.fromEntries(["booking_catalog", "appointments", "appointment_history", "agenda_finance_movements"]
+    .map(table => [table, db.prepare("SELECT * FROM " + table).all()]));
+  const before = snapshot();
+  const calculate = inputs => call(path, { action: "simulate", inputs }, true);
+  const testModel = await calculate(scenario);
+  assert.equal(testModel.status, 200);
+  assert.equal(testModel.reference, null);
+  assert.deepEqual(testModel.model, {
+    sessions_month: 52, billing_minor: 208000000, costs_minor: 49200000, result_minor: 158800000,
+    fixed_minor: 11500000, variable_minor: 26000000, commission_minor: 11700000, price_per_session_minor: 4000000,
+    variable_per_session_minor: 500000, commission_per_session_minor: 225000, contribution_minor: 3275000, hours_month: 39,
+    break_even_sessions: 4, break_even_hours: 3, break_even_status: "calculated"
+  });
+  assert.equal(testModel.projection.sessions_week, 3);
+  assert.equal(testModel.projection.sessions_month, 13);
+  assert.equal((await call(path, { action: "save_baseline", inputs: scenario, revision: 0 }, true)).baseline.revision, 1);
+  assert.equal((await call(path, { action: "save_baseline", inputs: scenario, revision: 0 }, true)).status, 409);
+  const compared = await calculate({ ...scenario, ads_minor: 1500000 });
+  assert.equal(compared.difference.result_minor, -1000000);
+  const loss = await calculate({ ...scenario, mix: [{ ...scenario.mix[0], commission_bps: 10000 }] });
+  assert.equal(loss.model.break_even_sessions, null);
+  assert.equal(loss.model.break_even_status, "not_reachable");
+  assert.equal((await calculate({ ...scenario, mix: [{ ...scenario.mix[0], weight: 0 }] })).status, 400);
+  assert.deepEqual(snapshot(), before);
+  assert.deepEqual(db.prepare("PRAGMA integrity_check").all().map(Object.values), [["ok"]]);
+});
+
 test("private follow-ups keep dated tasks and enforce transitions without changing appointments", async () => {
   const { db, call, now, add } = statisticsFixture();
   const path = "admin/followups";
