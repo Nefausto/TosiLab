@@ -396,6 +396,7 @@
 
   function positionSprite({ action, size, left, top, flip, anchorX }) {
     canvas.hidden = false;
+    document.documentElement.dataset.miniTosiRoaming = "";
     canvas.style.left = left + "px";
     canvas.style.top = top + "px";
     canvas.style.setProperty("--mini-tosi-size", size + "px");
@@ -409,7 +410,10 @@
     if (!roaming) { nextTouchCard(); return; }
     const position = placement(roaming.target, roaming.name);
     if (position) positionSprite(position);
-    else canvas.hidden = true;
+    else {
+      canvas.hidden = true;
+      delete document.documentElement.dataset.miniTosiRoaming;
+    }
   }
 
   function react(target, name) {
@@ -422,7 +426,6 @@
     park(document.body);
     roaming = { target, name };
     target.setAttribute("data-mini-tosi-actor", "");
-    document.documentElement.dataset.miniTosiRoaming = "";
     canvas.classList.add("mini-tosi-roaming");
     positionSprite(position);
     if (!pressTarget) { play(action, { flip, done: rest }); return true; }

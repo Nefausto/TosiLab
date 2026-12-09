@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-08 — Comprobación final de Mini Tosi (TOSI-010C/D)
+- Se restaura la visibilidad de la escena de masaje al salir de pantalla la tarjeta animada, sin reiniciar la reacción. No cambia la lógica de agenda.
+- Chrome de escritorio y móvil emulado, Firefox y WebKit de escritorio: contacto con controles, reacciones individuales, orden de guía y movimiento reducido. Con animaciones apagadas o sprites bloqueados, una retención ficticia y una salida interceptada por envío, tras tres aperturas. `node --test agenda.test.cjs`: 49/49.
+- Muestra de 2,4 s en Chrome local, con recursos ya cargados: 289 fotogramas y ningún intervalo mayor a 50 ms en ambas condiciones; 185 ms de trabajo del hilo principal con la animación frente a 117 ms sin ella. Una pasada inicial con animación tuvo cinco intervalos largos; la muestra no sustituye una prueba en un teléfono real.
+
 ## 2026-12-08 — Mini Tosi y controles de la página (local)
 - TOSI-010C/D: un personaje recorre los enlaces y simula presionar WhatsApp y «Visitar TosiLab» sin activarlos. La guía se queda dentro del formulario y no retrasa la salida a WhatsApp.
 - Chrome de escritorio y móvil emulado, Firefox y WebKit de escritorio; comprobación del formulario sin recursos de la mascota. 49 pruebas Node aprobadas. Sin cambios en la lógica de agenda ni despliegue.
