@@ -335,6 +335,24 @@ async function verify(cli, browserType) {
     assert.equal(statistics.clients.recurring, 0);
     assert.deepEqual(calendarState(state), baseline, "statistics must not mutate retained reservations or catalog");
     assert.ok((await api(availability)).available.includes("09:00"));
+    if (process.env.TOSILAB_QA_MODE === "commercial") {
+      await require("./qa-commercial.cjs").runCommercial({
+        base, key, today: financeDay, day, service, dir,
+        bytes: () => fs.readdirSync(state, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
+          .reduce((sum, file) => sum + fs.statSync(path.join(state, file)).size, 0),
+        async editOffline(task) {
+          await stop();
+          withCalendar(state, false, task);
+          await start(state);
+        },
+        async auditOffline(task) {
+          await stop();
+          return withCalendar(state, true, task);
+        },
+        restart: async () => { await stop(); await start(state); }
+      });
+      return;
+    }
     if (process.env.TOSILAB_QA_MODE === "recovery") {
       await require("./qa-recovery.cjs").auditRecovery({
         api, read: () => calendarState(state), day, service, inquiry: fixtureIds[1],

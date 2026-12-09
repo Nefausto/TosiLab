@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('operations', 'expiry', 'recovery')]
+  [ValidateSet('operations', 'expiry', 'recovery', 'commercial')]
   [string] $Mode = 'operations',
   [ValidateSet('QUICK', 'INTENSIVE', 'SOAK', 'DAILY')]
   [string] $Profile = 'QUICK',

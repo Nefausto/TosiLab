@@ -25,6 +25,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-025, base local: metas por calendario, progreso, escenarios ponderados, punto de equilibrio y proyección con muestra mínima. Migración aditiva `planning-v14`, 93/93 pruebas Node. El simulador no modifica tarifas, agenda ni caja.
 - TOSI-025, panel local: alta y edición de metas, evolución acumulada y simulador con mezcla de sesiones y comparación contra referencia. Integrado al período de Estadísticas, sin cambios de esquema ni despliegue.
 - Fase E, integración local: Fidelización y recuento de metas se agregan al informe compartido; CSV de totales sin registros privados y menú organizado sin rutas nuevas. 94/94 pruebas Node.
+- Fase E, estabilidad local: 294 solicitudes, 4.800 sesiones sintéticas y cuatro reinicios en Wrangler. Conciliación sin duplicados ni solapamientos; restaurada la operación interrumpida de forma controlada. No sustituye corridas prolongadas.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

@@ -18,3 +18,9 @@ Casos adicionales por completar según [resultados](QA-RESULTS.md). Mini Tosi de
 La reproducción, el control de duración y la parada están en [AGENDA.md](../AGENDA.md#entorno-aislado-para-la-prueba-integral-tosi-012). Las comparaciones a nivel de navegador no sustituyen comprobar reservas y snapshots en SQLite.
 
 El simulador operativo combina jornada habitual, día ocupado, edición de catálogo y horarios, reintentos, datos inválidos y reinicio con turnos vivos. Los perfiles rápidos y prolongados usan el mismo verificador. La prueba real de 30 minutos corre aparte, para no disparar la limpieza con lecturas HTTP. Preproducción: [diseño sin provisionar](QA-STAGING.md).
+
+## Estabilidad comercial de la fase E
+
+Desde el worktree de integración: `powershell -File .\qa-run.ps1 -Mode commercial`. Si Wrangler y Playwright fijados ya están en PATH, usar `$env:TOSILAB_QA_MODE='commercial'; node qa-agenda.cjs`. Es una base nueva y sintética creada por el arnés; no pasar una base existente. El informe `commercial-results.json` queda en el directorio temporal de artefactos indicado en la consola.
+
+El perfil crea 4.800 sesiones históricas ficticias, ejecuta 12 tandas y concilia el resultado de las reservas, fichas, cobros y canjes. Simula el cuerpo de respuesta descartado después del cobro y un fallo de SQLite entre el alta de la cuenta y el asiento. Reinicia el runtime, verifica reintentos y lee SQLite cerrado. Límites: 120 s de trabajo, 6 s por solicitud, 64 MiB de SQLite/WAL, 256 MiB libres, 512 MiB RSS del ejecutor y parada ante 3 tandas consecutivas con p95 estadístico > 1.200 ms. El volumen fijo también acota las trazas. No es INTENSIVE, SOAK ni DAILY.
