@@ -107,6 +107,69 @@ test("private follow-ups keep dated tasks and enforce transitions without changi
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
 
+test("local funnel counts sessions once and takes commercial outcomes only from the agenda", async () => {
+  const db = new DatabaseSync(":memory:");
+  let now = Date.parse("2026-12-09T15:00:00Z");
+  const call = client(db, { localFunnel: true, now: () => now });
+  const first = "11111111-1111-4111-8111-111111111111";
+  const second = "22222222-2222-4222-8222-222222222222";
+  const campaign = ["instagram", "social", "prueba-local"];
+  await call("admin/attribution", { action: "campaign_create", name: "Campaña de prueba", channel: "instagram",
+    utm_source: campaign[0], utm_medium: campaign[1], utm_campaign: campaign[2] }, true);
+  const intake = (session, events, extras) => call("funnel", { session, page: "links", events, ...extras });
+  assert.equal((await intake(first, ["visit"], { campaign })).status, 200);
+  assert.equal((await intake(first, ["visit", "booking_open", "request_start"], { page: "massage" })).status, 200);
+  assert.equal((await intake(second, ["visit", "whatsapp_click"])).status, 200);
+  assert.equal((await intake(second, ["confirmed"])).status, 400);
+  assert.equal((await intake(second, ["visit"], { client_name: "Ficticio" })).status, 400);
+  const day = controlledDay(now);
+  const input = { day, time: "09:00", service: "cuerpo-completo", attempt_id: "f".repeat(32), funnel_session: first };
+  const booking = await call("hold", input);
+  assert.equal(booking.status, 201);
+  assert.equal((await call("hold", { ...input, funnel_session: second })).status, 200);
+  assert.equal((await call("admin", { day, id: booking.id, action: "confirm" }, true)).status, 200);
+  assert.equal((await call("admin", { day, id: booking.id, action: "complete" }, true)).status, 200);
+  assert.equal((await call("admin/funnel?period=month")).status, 401);
+  const result = await call("admin/funnel?period=month", null, true);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers["Cache-Control"], "no-store");
+  assert.equal(result.sessions, 2);
+  assert.equal(result.totals.whatsapp_click, 1);
+  assert.deepEqual(result.steps.map(row => row.reached), [2, 1, 1, 1, 1, 1]);
+  assert.deepEqual(result.steps.slice(1).map(row => row.conversion), [.5, 1, 1, 1, 1]);
+  assert.equal(result.entry[0].entry, "links");
+  assert.equal(result.campaigns.find(row => row.campaign).confirmed, 1);
+  assert.equal(result.days[0].day, "2026-12-09");
+  assert.ok(!JSON.stringify(result).includes(first));
+  const atRest = ["sessions", "events", "bookings"].flatMap(table => db.prepare("SELECT * FROM agenda_funnel_" + table).all());
+  assert.ok(![first, second, booking.id, "prueba-local", "client_name", "origin_key"].some(value => JSON.stringify(atRest).includes(value)));
+  now += 31 * 60000;
+  assert.equal((await intake(first, ["visit"])).error, "session_expired");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_funnel_bookings").get().count, 1);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("funnel defaults to no schema and analytics errors do not affect committed holds or confirmations", async () => {
+  const defaultDb = new DatabaseSync(":memory:");
+  const disabled = client(defaultDb);
+  assert.equal((await disabled("funnel", { event: "visit" })).status, 404);
+  assert.equal((await disabled("admin/funnel", null, true)).status, 404);
+  assert.equal(defaultDb.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name LIKE 'agenda_funnel_%'").get().count, 0);
+  const db = new DatabaseSync(":memory:");
+  const now = Date.parse("2026-12-09T15:00:00Z");
+  const call = client(db, { localFunnel: true, now: () => now });
+  const session = "33333333-3333-4333-8333-333333333333";
+  await call("funnel", { session, page: "massage", events: ["visit", "booking_open", "request_start"] });
+  db.exec(`CREATE TRIGGER qa_fail_funnel_event BEFORE INSERT ON agenda_funnel_events
+    WHEN NEW.kind = 'hold_created' BEGIN SELECT RAISE(ABORT, 'synthetic funnel failure'); END`);
+  const day = controlledDay(now);
+  const booked = await call("hold", { day, time: "09:00", service: "cuerpo-completo", funnel_session: session });
+  assert.equal(booked.status, 201);
+  assert.equal((await call("admin", { day, id: booked.id, action: "confirm" }, true)).status, 200);
+  assert.equal(db.prepare("SELECT status FROM appointments WHERE id = ?").get(booked.id).status, "confirmed");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_funnel_bookings").get().count, 0);
+});
+
 test("WhatsApp drafts require current consent and never persist the resolved message", async () => {
   const { db, call } = statisticsFixture();
   const path = "admin/followups";

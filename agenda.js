@@ -5,6 +5,7 @@ const { createClients, migrateClients } = require("./agenda-clients.js");
 const { createAttribution, migrateAttribution } = require("./agenda-attribution.js");
 const { createFinance, migrateFinance } = require("./agenda-finance.js");
 const { createFollowups, migrateFollowups } = require("./agenda-followups.js");
+const { initFunnel, createFunnel, isLoopback } = require("./agenda-funnel.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -435,6 +436,13 @@ function createAgenda(database, adminKey, options = {}) {
   migrateFinance(database, transact, now());
   migrateFollowups(database, transact, now());
   const followups = createFollowups(database, transact, validDay);
+  let funnel;
+  if (options.localFunnel === true) try {
+    initFunnel(database, transact, now());
+    funnel = createFunnel(database, transact, partsAt);
+  } catch {
+    // Analytics must not prevent Agenda from starting.
+  }
   const attribution = createAttribution(database, transact);
   const finance = createFinance(database, transact);
   const clients = createClients(database, transact, partsAt, validDay);
@@ -549,12 +557,26 @@ function createAgenda(database, adminKey, options = {}) {
     const adminFinance = url.pathname === "/api/agenda/admin/finance";
     const adminVouchers = url.pathname === "/api/agenda/admin/vouchers";
     const adminFollowups = url.pathname === "/api/agenda/admin/followups";
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups;
+    const adminFunnel = url.pathname === "/api/agenda/admin/funnel";
+    const browserFunnel = url.pathname === "/api/agenda/funnel";
+    const localFunnel = isLoopback(url.hostname) ? funnel : null;
+    if ((adminFunnel || browserFunnel) && !localFunnel) return json(response, 404, { error: "not_found" });
+    if (browserFunnel) {
+      if (request.method !== "POST") return json(response, 405, { error: "method" });
+      let payload;
+      try { payload = await readBody(request); }
+      catch { return json(response, 400, { error: "input" }); }
+      try {
+        const result = localFunnel.ingest(payload, now());
+        return json(response, result.status, result.body);
+      } catch { return json(response, 503, { error: "funnel_unavailable" }); }
+    }
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
     const get = request.method === "GET";
-    if ((get && hold) || (!get && (request.method !== "POST" || availability || publicCatalog || adminStatistics))) {
+    if ((get && hold) || (!get && (request.method !== "POST" || availability || publicCatalog || adminStatistics || adminFunnel))) {
       return json(response, 405, { error: "method" });
     }
     const protectedOrigin = hold || adminOperation;
@@ -562,7 +584,7 @@ function createAgenda(database, adminKey, options = {}) {
       return json(response, 503, { error: "rate_limit_unavailable" });
     }
     const requestNow = now();
-    if (!adminStatistics) cleanExpiredState(database, requestNow, limits);
+    if (!adminStatistics && !adminFunnel) cleanExpiredState(database, requestNow, limits);
     if (adminOperation) {
       const authState = transactionSync(database, () => {
         const recent = attemptRows.all("admin", originKey, requestNow - limits.adminWindowMs);
@@ -587,6 +609,12 @@ function createAgenda(database, adminKey, options = {}) {
       const result = readStatistics(database, period, clock, historyRetentionMs);
       return result ? json(response, 200, { ...result, financial: finance.report(period.from, period.to, clock, historyRetentionMs) })
         : json(response, 422, { error: "statistics_range_too_large" });
+    }
+    if (adminFunnel) {
+      const period = parsePeriod(url.searchParams, partsAt(requestNow).day);
+      if (!period) return json(response, 400, { error: "filter" });
+      try { return json(response, 200, localFunnel.report(period.from, period.to)); }
+      catch { return json(response, 503, { error: "funnel_unavailable" }); }
     }
     let input;
     try {
@@ -901,6 +929,10 @@ function createAgenda(database, adminKey, options = {}) {
       });
       if (transition === "invalid_client") return json(response, 409, { error: "client_conflict" });
       if (transition && action !== "unblock") syncCalendar?.(id, action === "confirm" ? "confirmed" : "changed");
+      if (localFunnel && transition && (action === "confirm" || action === "complete")) {
+        try { localFunnel.outcome(id, action === "confirm" ? "confirmed" : "completed", requestNow); }
+        catch { /* The booking has already been committed. */ }
+      }
       return json(response, transition ? 200 : 409, { ok: transition });
     }
 
@@ -983,6 +1015,10 @@ function createAgenda(database, adminKey, options = {}) {
     if (outcome.retryAt) return rateLimited(response, outcome.retryAt, requestNow);
     if (outcome.conflict || outcome.unavailable) return json(response, 409, { error: "unavailable" });
     if (outcome.invalidSlot) return json(response, 400, { error: "slot" });
+    if (hold && localFunnel && !outcome.recovered) {
+      try { localFunnel.hold(bookingId, input.funnel_session, requestNow); }
+      catch { /* The booking has already been committed. */ }
+    }
     if (manualBooking && input.status === "confirmed") syncCalendar?.(bookingId, "confirmed");
     return json(response, outcome.recovered ? 200 : 201, { ...outcome, holdMinutes });
   };

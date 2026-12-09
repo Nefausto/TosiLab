@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import agenda from "./agenda.js";
 import calendar from "./agenda-calendar.js";
+import funnel from "./agenda-funnel.js";
 import originContext from "./origin-context.js";
 
 export class BookingCalendar extends DurableObject {
@@ -24,6 +25,7 @@ export class BookingCalendar extends DurableObject {
       ...this.database
     }, "Bearer " + env.TOSILAB_AGENDA_KEY, {
       originHmacConfigured: Boolean(env.TOSILAB_RATE_LIMIT_HMAC_KEY),
+      localFunnel: env.TOSILAB_FUNNEL_LOCAL === "1",
       calendar: calendar.calendarOptions(env, task => ctx.waitUntil(task)),
       limits: this.limits
     });
@@ -78,6 +80,12 @@ export default {
   fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/agenda/")) {
+      if (url.pathname === "/api/agenda/funnel" || url.pathname === "/api/agenda/admin/funnel") {
+        if (env.TOSILAB_FUNNEL_LOCAL !== "1" || !funnel.isLoopback(url.hostname)) {
+          return Response.json({ error: "not_found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+        }
+        if (url.pathname === "/api/agenda/funnel") return env.CALENDAR.getByName("tosilab").fetch(request);
+      }
       const trustedRequest = originContext.withTrustedOrigin(request, env.TOSILAB_RATE_LIMIT_HMAC_KEY);
       return env.CALENDAR.getByName("tosilab").fetch(trustedRequest);
     }

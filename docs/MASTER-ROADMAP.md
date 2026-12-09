@@ -20,7 +20,7 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 | TOSI-021 / C | Pendiente | Agenda e instantáneas. Cobros parciales, devoluciones, gastos y comisiones por movimientos con importes enteros en centavos; conciliar por período. |
 | TOSI-022 / C | Pendiente | TOSI-021. Señas imputadas al saldo sin doble conteo; vouchers con código único, estado y redención atómica; impresión nativa. |
 | TOSI-023 / D | Funcionalidades locales | Panel, métricas y plantillas sujetos a consentimiento vigente. Pendiente definir conservación definitiva antes de publicar. |
-| TOSI-024 / D | Pendiente | Evidencia separada de TOSI-020. Eventos mínimos locales y agregados, sin datos ingresados, IP, huella ni efecto sobre la reserva; sin activar seguimiento productivo. |
+| TOSI-024 / D | En implementación local | Registro y agregados TOSI-024 separados de TOSI-020. Faltan conexión de turneras, tablero y verificación de rendimiento. |
 | TOSI-025 / D | Pendiente | TOSI-021 y TOSI-016. Objetivos manuales, períodos comparables y escenarios sin alterar movimientos; equilibrio solo con margen positivo. |
 | Consolidación / E | Pendiente | Estadísticas integradas, regresión completa, teclado, movimiento reducido, anchos 320/390/768/1024/1440, rendimiento comparable y estabilidad con recuperación. |
 
@@ -152,3 +152,12 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - Wrangler/Chromium verificó el filtro individual, su reinicio, los indicadores en Estadísticas, la regresión de las turneras y la restauración aislada de SQLite. No hay cambio de esquema en este bloque.
 - Pendiente: aprobar una política de conservación antes de adoptar una purga. No se borra automáticamente ningún registro de seguimiento en esta etapa.
 - Ideas para evaluación futura: beneficios por recurrencia, referidos, promociones, paquetes de sesiones y beneficios para clientes frecuentes. No se habilitaron descuentos ni cambios de precios.
+
+## TOSI-024 — Embudo local
+
+- Prototipo de analítica de primera parte, separado de la atribución comercial y apagado por defecto. La toma y el informe exigen `TOSILAB_FUNNEL_LOCAL=1` en Wrangler local y una URL de loopback. No se modificó `wrangler.jsonc` ni se habilitó seguimiento externo.
+- `local-funnel-v13` solo se aplica en una base ejecutada con el modo local activo. Los eventos admiten identificador aleatorio de prueba, página, etapa y, opcionalmente, etiquetas con formato restringido. Solo se guarda la coincidencia con campañas internas conocidas; se ignoran etiquetas desconocidas. No se guardan IP, textos de formularios ni identificadores de turnos en claro. Los hashes son enlaces seudónimos locales, no una garantía de anonimato y no usan el HMAC de seguridad.
+- Una fila por sesión y etapa. Para la tasa, una sesión cuenta en un paso solo cuando también se registraron los anteriores. El abandono significa «siguiente paso no observado», no abandono definitivo. El clic de WhatsApp es una señal técnica aparte, no una conversación, una venta ni una confirmación. Las altas, confirmaciones y finalizaciones vienen de escrituras de agenda satisfactorias, no del cliente.
+- El modo local limita el conjunto a 10.000 sesiones, cuatro reservas enlazadas por sesión, 30 minutos sin actividad u 8 horas de sesión total y hasta 90 días para observar resultados. Son límites de la prueba, no una política de conservación productiva. Usar almacenamiento local independiente para reiniciar. No activar en producción sin acordar consentimiento, conservación, controles de acceso y validación de rendimiento/privacidad.
+- 91/91 pruebas Node: apagado por defecto, deduplicación, campañas, cortes, separación de clic y confirmación, privacidad del informe y fallo de analítica sin fallo de reserva. Pendiente instrumentar las pantallas públicas y mostrar los agregados en Estadísticas.
+- Wrangler/Chromium con `TOSILAB_QA_FUNNEL=1` comprobó que la toma local deduplica dos visitas y el informe exige autorización. La misma corrida pasó la regresión de reservas, Calendar interceptado y restauración de la agenda aislada.

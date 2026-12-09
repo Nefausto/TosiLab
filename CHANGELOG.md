@@ -20,6 +20,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-023, base local: tareas privadas con fecha y estado, plantillas de WhatsApp editables y borradores sujetos a consentimiento vigente. Migración aditiva `followups-v12`; 88/88 pruebas Node. Sin envíos ni despliegue.
 - TOSI-023, panel local: seguimiento en la ficha de Clientes, filtros por estado, postergación, resolución y revisión de borradores. Copiar es una acción manual; no abre WhatsApp ni envía mensajes.
 - TOSI-023, indicadores locales: primera visita y primera vuelta observadas, mediana, próximas visitas vinculadas, ausencia de nueva visita a 30/60/90 días y frecuencia individual filtrable. 89/89 pruebas Node, sin migración nueva.
+- TOSI-024, primer bloque local: API de embudo y resultados verificados de agenda, sin IP ni datos de formularios en las tablas. Apagado por defecto y limitado a loopback; 91/91 pruebas Node. Pendiente conectar turneras y tablero.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

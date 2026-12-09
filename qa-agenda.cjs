@@ -92,7 +92,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "agenda-funnel.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -105,6 +105,7 @@ async function verify(cli, browserType) {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const ip = "192.0.2.10";
+  const localFunnel = process.env.TOSILAB_QA_FUNNEL === "1";
   const env = { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" };
   for (const name of Object.keys(env)) {
     if (/^(CLOUDFLARE_|CF_API_|TOSILAB_|GCAL_WEBHOOK_)/i.test(name)) delete env[name];
@@ -114,7 +115,8 @@ async function verify(cli, browserType) {
   async function start(storage) {
     assert.ok(!running(), "previous local Worker stopped");
     server = spawn(process.execPath, [cli, "dev", "--local", "--ip", "127.0.0.1", "--port", String(port),
-      "--persist-to", storage, "--var", "TOSILAB_AGENDA_KEY:" + key, "--var", "TOSILAB_RATE_LIMIT_HMAC_KEY:" + hmac],
+      "--persist-to", storage, "--var", "TOSILAB_AGENDA_KEY:" + key, "--var", "TOSILAB_RATE_LIMIT_HMAC_KEY:" + hmac,
+      ...(localFunnel ? ["--var", "TOSILAB_FUNNEL_LOCAL:1"] : [])],
     { cwd: dir, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     for (const stream of [server.stdout, server.stderr]) {
       stream.setEncoding("utf8");
@@ -149,6 +151,13 @@ async function verify(cli, browserType) {
   let uiAgreementId, uiVoucherId;
   try {
     await start(state);
+    const funnelStatus = localFunnel ? 200 : 404;
+    const funnelSample = { page: "links", session: "44444444-4444-4444-8444-444444444444", events: ["visit"] };
+    await api("funnel", { status: funnelStatus, payload: funnelSample });
+    await api("funnel", { status: funnelStatus, payload: funnelSample });
+    await api("admin/funnel", { status: localFunnel ? 401 : 404 });
+    const funnelReport = await api("admin/funnel?period=all", { admin: true, status: funnelStatus });
+    if (localFunnel) assert.equal(funnelReport.sessions, 1);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
     date.setUTCDate(date.getUTCDate() + 7 - ((date.getUTCDay() + 6) % 7));
     day = date.toISOString().slice(0, 10);

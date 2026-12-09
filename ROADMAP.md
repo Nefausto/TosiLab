@@ -317,7 +317,7 @@ La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criteri
 | TOSI-021 | Finanzas, pagos, gastos y comisiones | Muy alta | Implementado localmente; movimientos de vouchers dependen de TOSI-022 |
 | TOSI-022 | Vouchers y señas | Alta | Implementado localmente; validación externa pendiente |
 | TOSI-023 | Fidelización y seguimiento | Alta | Funcionalidades implementadas localmente; pendiente aprobar la política de conservación |
-| TOSI-024 | Conversión web | Alta | Pendiente |
+| TOSI-024 | Conversión web | Alta | En implementación local: registro y agregados; faltan turneras y tablero |
 | TOSI-025 | Objetivos y punto de equilibrio | Media | Pendiente |
 
 ## Reglas para futuras tareas
