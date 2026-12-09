@@ -1,5 +1,7 @@
 # TOSI-018: Google Calendar
 
+**Producción (2026-12-09, 08:32:43 UTC):** versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f` al 100 %. `calendar-event-v5` consta aplicada una sola vez y ambas columnas existen. SQLite pasó `quick_check`; el respaldo previo privado pasó `integrity_check`. Los secretos ya configurados se conservaron. No se verificó el webhook real con un turno: ese paso requiere la prueba controlada descrita abajo.
+
 Sincronización unidireccional TosiLab → Google Calendar. SQLite decide horarios, disponibilidad y estados. El navegador no llama a Google; tampoco se importan cambios hechos en Calendar. El calendario de destino debe ser privado: título, descripción y fechas pueden contener el nombre del cliente de un turno manual y su valor histórico. No se envían teléfonos, notas, motivos de consulta, datos de salud ni origen.
 
 ## Flujo y esquema

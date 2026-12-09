@@ -304,6 +304,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 - Implementación y migración aditiva verificadas en local. Solo confirmados y cambios relevantes; las cancelaciones y ausencias eliminan, los completados se conservan. Sin eventos históricos retroactivos ni despliegue.
 - Pendientes: validar Apps Script y calendario de prueba con autorización expresa. La deduplicación externa y la conciliación durable ante reinicios requieren alcance adicional. Ver [contrato, pruebas y propuestas](docs/GOOGLE-CALENDAR.md).
+- Publicación 2026-12-09: código y migración productivos verificados al 100 % con los secretos existentes. Sigue pendiente la validación de punta a punta con un calendario de prueba; el despliegue no generó eventos de prueba.
 
 ## Reglas para futuras tareas
 

@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-09 — Publicación integral de TosiLab
+- Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.
+- Migración de Calendar e integridad de SQLite verificadas; se conservaron los secretos configurados. No se ejecutaron reservas ni llamadas al Apps Script real como prueba. Ver Bitácora en [README.md](README.md).
+
 ## 2026-12-09 — Pulido del recorte de reseñas (TOSI-010)
 - Se retiraron los restos del fondo en los bordes y la línea debajo del personaje. Se conserva la animación y no cambia el enlace.
 
