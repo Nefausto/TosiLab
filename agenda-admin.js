@@ -1171,7 +1171,7 @@ planningPanel.addEventListener("toggle", () => {
 
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);
-  clientsModule ??= import("/agenda-clients-ui.js?v=6").then(module =>
+  clientsModule ??= import("/agenda-clients-ui.js?v=7").then(module =>
     clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton })
   ).catch(error => { clientsModule = null; throw error; });
   return clientsModule;
@@ -1214,7 +1214,7 @@ function voucherButton(label, action, target) {
   return control;
 }
 
-function financeButton(label, action, id, status) {
+function financeButton(label, action, id, status, onClose) {
   const control = element("button", label);
   control.type = "button";
   control.className = "action-quiet";
@@ -1224,7 +1224,12 @@ function financeButton(label, action, id, status) {
     if (busy || !authorization) return;
     try {
       const ui = await financeUI();
-      if (!busy && authorization) await ui[action](id, status);
+      if (!busy && authorization) {
+        await ui[action](id, status);
+        if (onClose && financeEditor.open) financeEditor.addEventListener("close", () => {
+          if (authorization) void onClose().catch(() => showStatus("No se pudo actualizar el resumen de pagos.", "error"));
+        }, { once: true });
+      }
     } catch {
       showStatus("No se pudo abrir Finanzas. Volvé a intentar.", "error");
     }

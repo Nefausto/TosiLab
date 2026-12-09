@@ -803,7 +803,27 @@ async function verify(cli, browserType) {
     const related = await api("admin/clients?id=" + uiClientId + "&profile=1", { admin: true });
     assert.equal(related.history[0].id, id);
     assert.equal(related.counts.completed, 1);
+    assert.equal(related.finance.accounted, 1);
+    assert.equal(related.finance.paid_minor, 1234);
+    assert.equal(related.finance.refunded_minor, 234);
+    assert.equal(related.finance.pending_minor, pricing.price * 100 - 1000);
     await admin.getByRole("link", { name: "Clientes", exact: true }).click();
+    await admin.locator("[data-client-list]").getByRole("button", { name: /Persona UI Ficticia/ }).click();
+    const profileFinance = profile.locator(".client-finance-summary");
+    await profileFinance.getByText(/Importe acordado en 1 de 1/).waitFor();
+    await admin.setViewportSize({ width: 320, height: 848 });
+    assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth), 320);
+    await profile.getByRole("button", { name: /Ver pagos:/ }).click();
+    await financeEditor.getByRole("heading", { name: "Finanzas del turno", exact: true }).waitFor();
+    const profileRefresh = admin.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith("/admin/clients") && url.searchParams.get("id") === uiClientId &&
+        url.searchParams.get("profile") === "1" && response.ok();
+    });
+    await admin.keyboard.press("Escape");
+    await profileRefresh;
+    await profileFinance.getByText(/Importe acordado en 1 de 1/).waitFor();
+    await admin.setViewportSize(mobileViewport);
     await profile.getByRole("button", { name: "Fusionar ficha" }).click();
     await picker.getByRole("button", { name: /Demo QA/ }).click();
     const confirmMerge = admin.getByRole("dialog", { name: "Confirmar fusión" });

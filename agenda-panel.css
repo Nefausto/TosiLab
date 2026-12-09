@@ -237,6 +237,9 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .clients-profile > :not(h2) { margin: 12px 16px; overflow-wrap: anywhere; }
 .clients-profile .history-scroll { margin-inline: 0; }
 .clients-profile .history-table { min-width: 35rem; }
+.client-finance-summary h3 { margin-block: 0 8px; }
+.client-finance-summary .panel-metrics { margin-block: 0 8px; }
+.client-finance-summary .week-metric dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .client-association { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .client-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .client-followups { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }

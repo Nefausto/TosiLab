@@ -15,7 +15,7 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 
 | ID / fase | Estado inicial | Dependencias y resultado verificable |
 | --- | --- | --- |
-| TOSI-019 / B | Parcial en revisión final | Fichas, historial, vínculo, recurrencia y vouchers disponibles; falta mostrar pagos registrados y saldo agregado en la ficha. No deducir identidad por nombre. |
+| TOSI-019 / B | Implementado localmente | Fichas, historial, vínculo, recurrencia, vouchers, pagos y saldos; queda la validación externa. No deducir identidad por nombre. |
 | TOSI-020 / B | Pendiente | TOSI-019. Separar descubrimiento, canal de reserva y evidencia declarada o técnica; guardar valores opcionales e históricos sin adivinarlos. |
 | TOSI-021 / C | Pendiente | Agenda e instantáneas. Cobros parciales, devoluciones, gastos y comisiones por movimientos con importes enteros en centavos; conciliar por período. |
 | TOSI-022 / C | Pendiente | TOSI-021. Señas imputadas al saldo sin doble conteo; vouchers con código único, estado y redención atómica; impresión nativa. |
@@ -187,3 +187,4 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - Comparación reproducible registrada en [QA-RESULTS.md](QA-RESULTS.md); el p50 de Estadísticas fue 388 ms frente a 295 ms en la base previa a los módulos, con una solicitud adicional. El login quedó en 424 ms de primer pintado frente a 416 ms. Lighthouse siguió sin captura válida (`NO_FCP`), no se usa su puntuación para juzgar el candidato.
 - Tras ampliar el enlace de la turnera a 44 px, axe pasó 52 combinaciones de ruta/diálogo a 390 y 1440 px sin infracciones detectadas ni desbordamiento horizontal. Las comprobaciones incompletas se conservan para revisión manual con lector de pantalla y dispositivo real.
 - La revisión de alcance detectó un pendiente de TOSI-019: la ficha tiene valor histórico, vouchers y acceso a tareas, pero los cobros y saldos se consultan por turno. Próximo cambio: integrar el resumen de pagos y saldos en la ficha, reutilizando el libro de movimientos existente y sin sumar canjes a caja.
+- Cierre local del pendiente TOSI-019: la ficha reúne cobros, devoluciones y saldos de turnos vinculados, con cobertura explícita e importes de turnos cerrados separados para revisión. El detalle abre la cuenta del turno y al cerrarse refresca el resumen. Sin cambios de esquema. Node: 96/96; Wrangler/Chrome verificó los importes, el detalle y el refresco, incluidos 320 px, integridad SQLite y restauración con datos ficticios.

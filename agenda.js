@@ -642,6 +642,9 @@ function createAgenda(database, adminKey, options = {}) {
     }
     if (adminClients) {
       const result = get ? clients.list(url.searchParams, requestNow) : clients.write(input, requestNow);
+      if (get && result.status === 200 && result.body.history && !url.searchParams.has("after")) {
+        result.body.finance = finance.clientSummary(result.body.client.id);
+      }
       return json(response, result.status, result.body);
     }
     if (adminAttribution) {

@@ -26,6 +26,7 @@ Restaurar y comprobar las tablas junto con Agenda, Clientes y Captación como un
 
 - **Finanzas:** elegir rango, consultar caja, abrir el detalle de un gasto, registrar otro ingreso y administrar acuerdos. Un gasto puede pagarse, recibir un reintegro del pago o anularse por la parte impaga. El formulario de publicidad admite una campaña, sin forzarla.
 - **Agenda e Historial:** «Finanzas del turno» permite consultar el histórico y la cuenta, registrar importes, señas, descuentos y cobros, reembolsar un pago y aplicar un acuerdo a una sesión completada. Desde Clientes se puede asociar otro ingreso a una ficha.
+- **Clientes:** «Pagos y saldos» reúne cobros brutos, devoluciones, cobros netos y saldo de turnos conservados unidos explícitamente a la ficha, sin limitarse a la primera página del historial. Los canjes reducen el saldo sin mover caja; los saldos positivos de turnos cerrados no completados quedan separados para revisar. «Otros ingresos vinculados» incluye solo los registrados para esa ficha o sus fichas fusionadas. Una reserva sin cuenta no se presenta como deuda.
 - Las operaciones no llaman a un proveedor. Se acepta coma o punto decimal sin separadores de miles y la conversión se hace con enteros. Si se pierde la respuesta al guardar, el mismo formulario conserva el identificador y los datos del intento; si se lo cierra, revisar el registro antes de volver a cargar el movimiento. El navegador no persiste movimientos ni la sesión al cerrar sesión.
 
 ## Indicadores y conciliación

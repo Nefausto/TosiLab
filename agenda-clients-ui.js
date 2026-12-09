@@ -16,6 +16,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
   const unlink = picker.querySelector("[data-client-unlink]");
   let editTarget, chooseTarget, directoryPage, pickerPage;
   const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
+  const cents = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
   const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
   const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
   const name = client => [client.first_name, client.last_name].join(" ");
@@ -94,7 +95,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     pickerPage = await list(applied, after, pickerResults, pickerStatus, selectClient, selection.excludedId);
     pickerMore.hidden = !pickerPage.after;
   }
-  function showHistory(holder, rows) {
+  function showHistory(holder, rows, refreshFinance) {
     const tbody = holder.querySelector("tbody");
     for (const item of rows) {
       const tr = element("tr");
@@ -103,9 +104,37 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
         element("td", historyPrice(item)));
       const state = element("td");
       state.append(stateBadge(item.status, "history-state"));
-      tr.append(state);
+      const actions = element("td");
+      const details = financeButton("Ver pagos", "booking", item.id, item.status, refreshFinance);
+      details.setAttribute("aria-label", "Ver pagos: " + summary(item));
+      actions.append(details);
+      tr.append(state, actions);
       tbody.append(tr);
     }
+  }
+  function financeSection(data) {
+    const section = element("section");
+    section.className = "client-finance-summary";
+    section.setAttribute("aria-label", "Pagos y saldos de la ficha");
+    section.append(element("h3", "Pagos y saldos"));
+    const grid = element("dl");
+    grid.className = "panel-metrics";
+    const show = amount => Number.isSafeInteger(amount) ? cents.format(amount / 100) : "Sin registro";
+    const net = data.paid_minor == null || data.refunded_minor == null ? null : data.paid_minor - data.refunded_minor;
+    for (const [label, minor] of [
+      ["Cobros de turnos", data.paid_minor], ["Devoluciones", data.refunded_minor],
+      ["Cobros netos", net], ["Crédito aplicado por vouchers", data.voucher_minor],
+      ["Saldo pendiente registrado", data.pending_minor], ["Importes a revisar", data.review_minor],
+      ["Otros ingresos asociados", data.other_income_minor]
+    ]) {
+      const cell = element("div");
+      cell.className = "week-metric";
+      cell.append(element("dt", label), element("dd", show(minor)));
+      grid.append(cell);
+    }
+    section.append(grid, element("p", `Importe acordado en ${data.accounted} de ${data.bookings} turnos vinculados conservados.` +
+      (data.review_count ? ` ${data.review_count} turnos cerrados con importe a revisar; no se cuentan como saldo pendiente.` : "")));
+    return section;
   }
   function frequencySection(id, initial) {
     const section = element("details");
@@ -163,6 +192,16 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     const heading = element("h2", name(client));
     heading.tabIndex = -1;
     profile.replaceChildren(heading);
+    let financial = data.finance ? financeSection(data.finance) : null;
+    async function refreshFinance() {
+      if (view.hidden || !financial?.isConnected) return;
+      const current = financial;
+      const result = await request(path);
+      if (!current.isConnected || view.hidden || !result.finance) return;
+      const next = financeSection(result.finance);
+      current.replaceWith(next);
+      financial = next;
+    }
     const contacts = element("p", [client.phone, client.email].filter(Boolean).join(" · ") || "Sin datos de contacto");
     const status = client.merged_into ? "Fusionada" : client.archived_at !== null ? "Archivada" : "Activa";
     profile.append(element("p", `${status} · Alta: ${date.format(client.created_at)} · ${client.communication_consent_at == null ? "Sin consentimiento de comunicación" : "Con consentimiento de comunicación"}`), contacts);
@@ -193,7 +232,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       })));
     }
     actions.append(attributionButton("Origen del cliente", "client", id));
-    if (!client.archived_at) actions.append(financeButton("Registrar otro ingreso", "income", id));
+    if (!client.archived_at) actions.append(financeButton("Registrar otro ingreso", "income", id, undefined, refreshFinance));
     actions.append(voucherButton("Vouchers de la ficha", "client", id));
     if (!client.archived_at) actions.append(voucherButton("Emitir voucher para esta ficha", "issueFor", client));
     profile.append(actions);
@@ -223,6 +262,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       metrics.append(metric);
     }
     profile.append(metrics, element("p", `Precio histórico disponible en ${counts.known_price_count} de ${counts.completed} sesiones completadas.`));
+    if (financial) profile.append(financial);
     profile.append(frequencySection(id, data.frequency));
     if (data.services.length) {
       const services = element("ul");
@@ -242,7 +282,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       table.className = "history-table";
       const head = element("thead");
       const tr = element("tr");
-      for (const title of ["Fecha y hora", "Servicio", "Duración", "Precio histórico", "Estado"]) {
+      for (const title of ["Fecha y hora", "Servicio", "Duración", "Precio histórico", "Estado", "Finanzas"]) {
         const th = element("th", title);
         th.scope = "col";
         tr.append(th);
@@ -250,12 +290,12 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       head.append(tr);
       table.append(head, element("tbody"));
       scroll.append(table);
-      showHistory(table, data.history);
+      showHistory(table, data.history, refreshFinance);
       profile.append(scroll);
       let page = data.next;
       const next = button("Ver más turnos", control => run(async () => {
         const result = await request(path + "&after=" + encodeURIComponent(page));
-        showHistory(table, result.history);
+        showHistory(table, result.history, refreshFinance);
         page = result.next;
         next.hidden = !page;
         if (!page) scroll.focus();

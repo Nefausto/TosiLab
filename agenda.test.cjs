@@ -547,6 +547,51 @@ function voucherFixture() {
   return { ...f, payload, write };
 }
 
+test("client finance summaries follow explicit links without treating vouchers as cash or closed balances as due", async () => {
+  const { call, add, db, write, next, submit } = voucherFixture();
+  const clients = "admin/clients";
+  const create = async first_name => (await call(clients, { action: "create", first_name, last_name: "QA",
+    communication_consent: false }, true)).client;
+  const [source, target] = await Promise.all([create("Origen"), create("Destino")]);
+  const profile = (person, page = "") => call(clients + "?id=" + person.id + "&profile=1" + page, null, true);
+  assert.deepEqual((await profile(source)).finance, {
+    bookings: 0, accounted: 0, paid_minor: null, refunded_minor: null, voucher_minor: null, pending_minor: null,
+    review_minor: null, review_count: 0, other_income_minor: null
+  });
+  add({ id: "covered", day: "2026-11-01", start_at_ms: Date.parse("2026-11-01T13:00:00Z"),
+    client_id: source.id, service_price_snapshot: 35000 });
+  for (let i = 0; i < 32; i++) add({ id: "inc-" + i, client_id: source.id, service_price_snapshot: null,
+    service_price_mode_snapshot: "quote" });
+  const deposit = next("deposit", { booking_id: "covered", amount_minor: 1000000, method: "cash" });
+  assert.equal((await submit(deposit)).status, 201);
+  assert.equal((await submit(next("refund", { parent_id: deposit.id, amount_minor: 100000, method: "cash" }))).status, 201);
+  const { voucher } = await write("issue", { kind: "amount", face_minor: 200000,
+    buyer_name: "Compra QA", beneficiary_name: "Beneficio QA" });
+  assert.equal((await write("payment", { voucher_id: voucher.id, amount_minor: 200000, method: "cash" })).status, 201);
+  assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: "covered", amount_minor: 200000 })).status, 201);
+  assert.equal((await submit(next("other_income", { client_id: source.id, amount_minor: 25000, method: "cash" }))).status, 201);
+  const closed = await call("admin", { action: "createBooking", day: "2026-12-11", time: "10:00",
+    service: "cuerpo-completo", status: "confirmed", client_name: "Reserva QA", client_id: source.id }, true);
+  assert.equal(closed.status, 201);
+  assert.equal((await submit(next("deposit", { booking_id: closed.id, amount_minor: 500000, method: "cash" }))).status, 201);
+  assert.equal((await call("admin", { action: "cancel", id: closed.id, day: "2026-12-11" }, true)).status, 200);
+  const before = await profile(source);
+  assert.ok(before.next && !before.history.some(row => row.id === "covered"));
+  assert.deepEqual(before.finance, { bookings: 34, accounted: 2, paid_minor: 1500000, refunded_minor: 100000,
+    voucher_minor: 200000, pending_minor: 2400000, review_minor: 4000000, review_count: 1, other_income_minor: 25000 });
+  assert.equal((await profile(source, "&after=" + before.next)).finance, undefined);
+  assert.equal((await call(clients + "?profile=1&id=" + source.id)).status, 401);
+  assert.equal((await call(clients, { action: "link", id: "covered", client_id: null, expected_client_id: source.id }, true)).status, 200);
+  assert.equal((await profile(source)).finance.paid_minor, 500000);
+  assert.equal((await call(clients, { action: "link", id: "covered", client_id: target.id, expected_client_id: null }, true)).status, 200);
+  assert.equal((await profile(target)).finance.paid_minor, 1000000);
+  assert.equal(db.prepare("SELECT client_id FROM agenda_finance_accounts WHERE booking_id='covered'").get().client_id, source.id);
+  assert.equal((await call(clients, { action: "merge", id: source.id, revision: 1, target_id: target.id, target_revision: 1 }, true)).status, 200);
+  assert.deepEqual((await profile(target)).finance, before.finance);
+  assert.equal((await profile(source)).finance.other_income_minor, null);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
 test("voucher sales move cash exactly once and concurrent partial redemptions cannot exceed the paid voucher", async () => {
   const { call, add, db, write, payload } = voucherFixture();
   const path = "admin/vouchers";

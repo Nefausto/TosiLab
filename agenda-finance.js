@@ -10,6 +10,12 @@ const categories = ["rental", "session_commission", "referral_commission", "adve
   "laundry", "cleaning", "equipment", "maintenance", "transport", "digital_services", "training", "other"];
 const expenseClasses = ["fixed", "variable", "extraordinary", "recurring"];
 const incoming = ["payment", "partial_payment", "deposit", "balance_payment"];
+const bookedBalance = `COALESCE(SUM(CASE WHEN m.kind IN ('${incoming.join("','")}') THEN m.amount_minor ELSE 0 END), 0) AS paid_minor,
+    COALESCE(SUM(CASE WHEN m.kind = 'refund' THEN m.amount_minor ELSE 0 END), 0) AS refunded_minor,
+    COALESCE(SUM(CASE WHEN m.kind IN ('discount','voucher_adjustment') THEN m.amount_minor
+      WHEN m.kind = 'voucher_adjustment_reverse' THEN -m.amount_minor END), 0) AS discount_minor,
+    COALESCE(SUM(CASE WHEN m.kind = 'voucher_redeem' THEN m.amount_minor
+      WHEN m.kind = 'voucher_reverse' THEN -m.amount_minor END), 0) AS voucher_minor`;
 const baseFields = ["action", "kind", "id", "day", "amount_minor", "reference"];
 const operations = {
   charge: ["booking_id"], payment: ["booking_id", "method"], partial_payment: ["booking_id", "method"],
@@ -66,12 +72,35 @@ function createFinance(database, transact) {
   const insert = database.prepare(`INSERT INTO agenda_finance_movements(${columns}, request_hash)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const accountRow = database.prepare("SELECT * FROM agenda_finance_accounts WHERE booking_id = ?");
-  const balanceRows = database.prepare(`SELECT
-    COALESCE(SUM(CASE WHEN kind IN ('payment','partial_payment','deposit','balance_payment') THEN amount_minor ELSE 0 END), 0) AS paid_minor,
-    COALESCE(SUM(CASE WHEN kind = 'refund' THEN amount_minor ELSE 0 END), 0) AS refunded_minor,
-    COALESCE(SUM(CASE WHEN kind IN ('discount','voucher_adjustment') THEN amount_minor WHEN kind = 'voucher_adjustment_reverse' THEN -amount_minor ELSE 0 END), 0) AS discount_minor,
-    COALESCE(SUM(CASE WHEN kind = 'voucher_redeem' THEN amount_minor WHEN kind = 'voucher_reverse' THEN -amount_minor ELSE 0 END), 0) AS voucher_minor
-    FROM agenda_finance_movements WHERE booking_id = ?`);
+  const balanceRows = database.prepare(`SELECT ${bookedBalance} FROM agenda_finance_movements m WHERE m.booking_id = ?`);
+  const clientBalances = database.prepare(`WITH linked AS (
+    SELECT h.id, h.status FROM appointment_history h WHERE h.client_id = ? AND h.record_type = 'booking'
+    UNION ALL
+    SELECT a.id, a.status FROM appointments a WHERE a.client_id = ? AND a.record_type = 'booking'
+      AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
+  ), amounts AS (
+    SELECT l.id, l.status, f.amount_minor, ${bookedBalance}
+    FROM linked l LEFT JOIN agenda_finance_accounts f ON f.booking_id = l.id
+      LEFT JOIN agenda_finance_movements m ON m.booking_id = f.booking_id
+    GROUP BY l.id, l.status, f.amount_minor
+  ), remaining AS (
+    SELECT *, MAX(0, amount_minor - paid_minor + refunded_minor - discount_minor - voucher_minor) AS balance
+    FROM amounts
+  )
+  SELECT COUNT(*) AS bookings, COUNT(amount_minor) AS accounted,
+    SUM(CASE WHEN amount_minor IS NOT NULL THEN paid_minor END) AS paid_minor,
+    SUM(CASE WHEN amount_minor IS NOT NULL THEN refunded_minor END) AS refunded_minor,
+    SUM(CASE WHEN amount_minor IS NOT NULL THEN voucher_minor END) AS voucher_minor,
+    SUM(CASE WHEN status IN ('pending','confirmed','completed') THEN balance END) AS pending_minor,
+    SUM(CASE WHEN status NOT IN ('pending','confirmed','completed') THEN balance END) AS review_minor,
+    COUNT(CASE WHEN status NOT IN ('pending','confirmed','completed') AND balance > 0 THEN 1 END) AS review_count
+  FROM remaining`);
+  const clientIncome = database.prepare(`WITH RECURSIVE family(id) AS (
+    SELECT id FROM agenda_clients WHERE id = ? AND merged_into IS NULL
+    UNION SELECT c.id FROM agenda_clients c JOIN family f ON c.merged_into = f.id
+  )
+  SELECT SUM(m.amount_minor) AS amount FROM agenda_finance_movements m
+  WHERE m.kind = 'other_income' AND m.booking_id IS NULL AND m.client_id IN (SELECT id FROM family)`);
   const bookingFields = "day AS session_day, client_id, service_id, service_name_snapshot AS service_name, service_duration_snapshot AS duration_minutes, service_price_snapshot, service_price_mode_snapshot, status";
   const bookingRow = database.prepare(`SELECT ${bookingFields} FROM appointment_history WHERE id = ? AND record_type = 'booking'
     UNION ALL SELECT ${bookingFields} FROM appointments WHERE id = ? AND record_type = 'booking' LIMIT 1`);
@@ -100,6 +129,11 @@ function createFinance(database, transact) {
     if (!account) return null;
     const totals = balanceRows.all(id)[0];
     return { ...account, ...totals, remaining_minor: account.amount_minor - totals.paid_minor + totals.refunded_minor - totals.discount_minor - totals.voucher_minor };
+  }
+  function clientSummary(id) {
+    // Current explicit booking links take precedence over historical finance snapshots.
+    const [totals] = clientBalances.all(id, id);
+    return { ...totals, other_income_minor: clientIncome.all(id)[0].amount };
   }
   function insertAccount(id, row, agreed, now) {
     putAccount.run(id, row.client_id, row.session_day, row.service_id, row.service_name, row.duration_minutes,
@@ -226,7 +260,7 @@ function createFinance(database, transact) {
       options: { methods, categories, expense_classes: expenseClasses } });
   }
 
-  return { read, write, vouchers, report: (from, to, clock, retentionMs) => readFinanceReport(database, from, to, clock, retentionMs) };
+  return { read, write, vouchers, clientSummary, report: (from, to, clock, retentionMs) => readFinanceReport(database, from, to, clock, retentionMs) };
 }
 
 module.exports = { createFinance, migrateFinance };
