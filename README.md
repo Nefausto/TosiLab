@@ -16,6 +16,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Mini Tosi en Masajes (Cloudflare):** activo al 100 % en `58ea2a11-f05f-4995-95e1-23eef4098bf2`, desde `d34b6bd`. La escena de masaje queda junto al enlace de consulta y no aparece el personaje suelto debajo de los horarios. La guía del formulario se conserva. Se verificaron Chrome a 320/390/1440 px y los hashes de los archivos públicos por HTTPS. Versión anterior: `ad1dca58-bb30-47ef-891a-364847f61d81`. Sin migraciones ni cambios de secretos.
+
 - **Mini Tosi (local):** pulido del recorte de «Experiencias de quienes vinieron»: sin halo claro ni línea bajo las manos, con los 30 fotogramas originales. Sin despliegue.
 
 - **TOSI-018 (local):** sincronización unidireccional de turnos confirmados. SQLite guarda primero; el ID externo se conserva en el historial. Webhook simulado, sin secretos reales ni despliegue.
