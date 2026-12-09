@@ -92,12 +92,12 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -643,6 +643,7 @@ async function verify(cli, browserType) {
     await picker.locator("[name=q]").fill("555-0198");
     await picker.getByRole("button", { name: "Buscar", exact: true }).click();
     await picker.getByRole("button", { name: /Persona UI Ficticia/ }).click();
+    await picker.waitFor({ state: "hidden" });
     await results.getByRole("button", { name: "Cambiar ficha", exact: true }).waitFor();
     const related = await api("admin/clients?id=" + uiClientId + "&profile=1", { admin: true });
     assert.equal(related.history[0].id, id);
@@ -688,7 +689,10 @@ async function verify(cli, browserType) {
     await admin.setViewportSize(captureSize);
     await admin.getByRole("link", { name: "Finanzas", exact: true }).click();
     const finance = admin.locator("#finanzas");
-    await finance.getByText("Resultado de caja").waitFor();
+    await finance.getByText("Resultado de caja", { exact: true }).first().waitFor();
+    const report = finance.locator("[data-finance-report]");
+    await report.getByRole("heading", { name: "Resultado económico y caja" }).waitFor();
+    assert.ok(await report.locator("svg rect").count() > 0);
     await finance.getByRole("button", { name: "Nuevo acuerdo" }).click();
     await financeEditor.getByLabel("Nombre").fill("Acuerdo creado desde Finanzas");
     await financeEditor.getByLabel("Tipo de acuerdo").selectOption("custom_fixed");
@@ -704,6 +708,8 @@ async function verify(cli, browserType) {
     const uiExpense = financeAfter.movements.find(row => row.amount_minor === 2005 && row.kind === "expense");
     assert.equal((await api("admin/finance?expense=" + uiExpense.id, { admin: true })).agreement.agreement_id, uiAgreementId);
     assert.equal(financeAfter.totals.cash_minor, financeFixture.totals.cash_minor + 1000);
+    assert.equal(financeAfter.report.totals.cash_minor, financeAfter.totals.cash_minor);
+    assert.equal(financeAfter.report.campaigns.find(row => row.name === "Campaña ficticia QA").net_income_minor, 1000);
     uiFinanceIds.add(uiExpense.id);
     const financeSize = admin.viewportSize();
     for (const width of [320, 390, 768, 1024, 1440]) {

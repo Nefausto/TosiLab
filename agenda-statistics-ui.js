@@ -1,3 +1,5 @@
+import { financeReportView } from "./agenda-finance-report-ui.js?v=1";
+
 const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "UTC" });
@@ -220,5 +222,6 @@ export function renderStatistics(view, data) {
     .map(([key, label]) => quality.excluded[key] + " " + label).join(" · ") + "."),
   node("p", "Los registros finalizados se conservan " + quality.retentionDays + " días desde su última modificación si esa fecha existe. No se pueden reconstruir los registros ya depurados; el histórico no equivale a toda la actividad del negocio."));
   view.replaceChildren(rangeLine, primary, economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []),
-    ...(data.acquisition ? [acquisitionGroup(data.acquisition)] : []), trends, previous, qualityView);
+    ...(data.acquisition ? [acquisitionGroup(data.acquisition)] : []),
+    ...(Object.hasOwn(data, "financial") ? [financeReportView(data.financial)] : []), trends, previous, qualityView);
 }

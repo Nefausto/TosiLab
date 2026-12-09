@@ -302,6 +302,56 @@ test("finance preserves unknown prices, manual charges and existing data across 
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-v9'").get().count, 1);
 });
 
+test("finance report reconciles cash, earned estimates, direct costs and campaign receipts without guessing", async () => {
+  const { call, add, next, submit } = financeFixture();
+  const finance = "admin/finance";
+  const record = (kind, fields) => submit(next(kind, fields));
+  const { client: person } = await call("admin/clients", { action: "create", first_name: "Privado", last_name: "QA", communication_consent: false }, true);
+  const { campaign } = await call("admin/attribution", { action: "campaign_create", name: "Campaña prueba",
+    channel: "instagram", utm_source: "ig", utm_medium: "social", utm_campaign: "finanzas" }, true);
+  add({ id: "fin-report-a", client_id: person.id, service_price_snapshot: 800, service_duration_snapshot: 90 });
+  add({ id: "fin-report-b", service_price_snapshot: 400, service_duration_snapshot: null });
+  add({ id: "fin-report-c", service_price_snapshot: null, service_price_mode_snapshot: "quote" });
+  const source = { action: "record", type: "booking", id: "fin-report-a", evidence: "operator", dimension: "campaign" };
+  await call("admin/attribution", { ...source, revision: 0, campaign_id: campaign.id }, true);
+  await record("charge", { booking_id: "fin-report-a", amount_minor: 100050, day: "2026-11-30" });
+  await record("discount", { booking_id: "fin-report-a", amount_minor: 50, day: "2026-12-01" });
+  await record("deposit", { booking_id: "fin-report-a", amount_minor: 20000, day: "2026-11-30", method: "cash" });
+  const { movement: booked } = await record("balance_payment", { booking_id: "fin-report-a", amount_minor: 80000, method: "transfer" });
+  assert.equal(booked.campaign_id, campaign.id);
+  const expense = await record("expense", { booking_id: "fin-report-a", category: "session_commission", expense_class: "variable", amount_minor: 15000 });
+  await record("expense_payment", { parent_id: expense.movement.id, amount_minor: 10000, method: "transfer" });
+  const advertising = await record("expense", { category: "advertising", expense_class: "variable", campaign_id: campaign.id, amount_minor: 2000 });
+  await record("expense_payment", { parent_id: advertising.movement.id, amount_minor: 1000, method: "transfer" });
+  const refund = await record("refund", { parent_id: booked.id, amount_minor: 500, method: "cash" });
+  const { report } = await call(finance + "?from=2026-12-01&to=2026-12-09", null, true);
+  assert.equal(report.totals.cash_minor, 68500);
+  assert.equal(report.totals.revenue_minor, 140000);
+  assert.equal(report.estimated_minor, 123000);
+  assert.equal(report.totals.known_revenue_sessions, 2);
+  assert.equal(report.totals.completed_sessions, 3);
+  assert.equal(report.totals.outstanding_minor, 500);
+  assert.equal(report.totals.unregistered_minor, 40000);
+  assert.equal(report.totals.unallocated_expense_minor, 2000);
+  assert.equal(report.ticket_minor, 70000);
+  assert.equal(report.hourly_minor, 66667);
+  assert.equal(report.average_margin_minor, 85000);
+  assert.equal(report.services[0].margin_sessions, 1);
+  assert.equal(refund.movement.campaign_id, campaign.id);
+  const [matched] = report.campaigns;
+  assert.equal(matched.acquisition_cost_minor, 1000);
+  assert.equal(matched.cash_return_percent, 7850);
+  await call("admin/attribution", { ...source, revision: 1, campaign_id: null }, true);
+  const revised = await call(finance + "?from=2026-11-30", null, true);
+  assert.equal(revised.report.monthly.length, 2);
+  assert.equal(revised.report.campaigns[0].net_income_minor, 99500);
+  assert.equal(revised.report.campaigns[0].acquisition_cost_minor, null);
+  assert.ok(!JSON.stringify(revised.report).includes(person.id));
+  assert.doesNotMatch(JSON.stringify(revised.report), /fin-report-a|request_hash/);
+  const stats = await call("admin/statistics?period=custom&from=2026-11-30&to=2026-12-09", null, true);
+  assert.deepEqual(stats.financial, revised.report);
+});
+
 test("finance applies revisioned agreements once per booking, snapshots rounded terms and never pays them automatically", async () => {
   const { call, add, next, submit, db } = financeFixture();
   const { id: agreement } = next("unused", {});

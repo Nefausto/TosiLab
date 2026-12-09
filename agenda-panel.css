@@ -232,6 +232,12 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .finance-movements .history-table { min-width: 29rem; font-variant-numeric: tabular-nums; }
 .finance-movements .history-table td { vertical-align: middle; }
 .finance-movements .history-table td:nth-child(3) { white-space: nowrap; }
+[data-finance-report] { min-width: 0; }
+.finance-report-table table { min-width: 32rem; font-variant-numeric: tabular-nums; }
+.finance-report-table tbody th { text-align: start; overflow-wrap: anywhere; }
+.finance-report .statistics-chart .cash-bar { fill: var(--teal-dark); }
+.finance-report .statistics-chart .economic-bar { fill: var(--gold); }
+.finance-timeline svg { min-height: 90px; }
 [data-finance-agreements] .client-profile-actions button { width: auto; }
 [data-finance-agreements] li > p { margin-block: 4px 8px; }
 @media (max-width: 520px) {

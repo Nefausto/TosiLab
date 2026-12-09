@@ -1,5 +1,6 @@
+import { financeReportView, money } from "./agenda-finance-report-ui.js?v=1";
+
 const path = "/finance";
-const number = new Intl.NumberFormat("es-AR", { useGrouping: true, maximumFractionDigits: 0 });
 const names = {
   charge: "Registrar importe acordado", payment: "Registrar pago completo", partial_payment: "Registrar pago parcial",
   deposit: "Registrar seña", balance_payment: "Registrar pago de saldo", discount: "Registrar descuento",
@@ -24,12 +25,6 @@ const movementNames = {
 const canCharge = new Set(["pending", "confirmed", "completed"]);
 const formatDay = day => day.split("-").reverse().join("/");
 const decimal = minor => (BigInt(minor) / 100n).toString() + "," + (BigInt(minor) % 100n).toString().padStart(2, "0");
-const money = minor => {
-  if (minor == null) return "Sin dato";
-  const value = BigInt(minor);
-  const absolute = value < 0n ? -value : value;
-  return (value < 0n ? "−" : "") + "$ " + number.format(absolute / 100n) + "," + String(absolute % 100n).padStart(2, "0");
-};
 function minorOf(text) {
   const match = /^(\d{1,9})(?:[.,](\d{1,2}))?$/.exec(text.trim());
   return match ? Number(BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))) : null;
@@ -41,6 +36,7 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
   const metrics = view.querySelector("[data-finance-metrics]");
   const list = view.querySelector("[data-finance-movements]");
   const agreementList = view.querySelector("[data-finance-agreements]");
+  const report = view.querySelector("[data-finance-report]");
   const dialog = document.querySelector("#finance-editor");
   const title = dialog.querySelector("h2");
   const content = dialog.querySelector("[data-finance-content]");
@@ -391,6 +387,7 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
       ? [button("Ver gasto", () => start(() => showExpense(row.id)))]
       : row.kind === "other_income" ? [button("Reembolsar", () => start(() => movementEditor("refund", { parent: row.id })))] : []));
     drawAgreements();
+    report.replaceChildren(financeReportView(data.report));
   }
   view.querySelector("[data-finance-expense]").addEventListener("click", () => start(() => movementEditor("expense")));
   view.querySelector("[data-finance-income]").addEventListener("click", () => start(() => movementEditor("other_income")));
@@ -404,6 +401,7 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
       metrics.replaceChildren();
       list.replaceChildren();
       agreementList.replaceChildren();
+      report.replaceChildren();
       content.replaceChildren();
     } };
 }

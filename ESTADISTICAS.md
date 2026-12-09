@@ -36,4 +36,8 @@ Las altas se cuentan por fecha local de ficha y excluyen las fichas absorbidas p
 
 ## Captación (TOSI-020)
 
-El bloque `acquisition` agrupa fichas nuevas, atendidas y recurrentes por origen de descubrimiento; reserva, sesión completada no futura y valor histórico conocido por canal de reserva o por campaña. Usa el registro vigente en cada dimensión, incluida una corrección explícita, sin borrar las revisiones anteriores. Reserva por turnera y descubrimiento no son sinónimos. «Sin registro» y «Desconocido» explícito son grupos distintos. El valor sigue siendo nominal e histórico, no cobrado. Los indicadores de costo y retorno esperan movimientos de Finanzas.
+El bloque `acquisition` agrupa fichas nuevas, atendidas y recurrentes por origen de descubrimiento; reserva, sesión completada no futura y valor histórico conocido por canal de reserva o por campaña. Usa el registro vigente en cada dimensión, incluida una corrección explícita, sin borrar las revisiones anteriores. Reserva por turnera y descubrimiento no son sinónimos. «Sin registro» y «Desconocido» explícito son grupos distintos. El valor sigue siendo nominal e histórico, no cobrado; los cobros y costos se informan por separado.
+
+## Resultado económico y caja (TOSI-021)
+
+El bloque `financial` usa el mismo informe que Finanzas y distingue caja, ingreso estimado de sesiones, saldo registrado, gasto directo y estimación de resultado. La conciliación publicitaria usa únicamente movimientos con campaña explícita y muestra «Sin datos» en costo o retorno cuando la base no se puede sostener. Ver [definiciones y cobertura](docs/FINANZAS.md).

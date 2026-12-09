@@ -575,11 +575,13 @@ function createAgenda(database, adminKey, options = {}) {
       if (authState.unauthorized) return json(response, 401, { error: "unauthorized" });
     }
     if (adminStatistics) {
-      const clock = { ...partsAt(requestNow), now: requestNow, dayStart: day => localTimeToEpoch(day, 0) };
+      const clock = { ...partsAt(requestNow), now: requestNow, dayStart: day => localTimeToEpoch(day, 0),
+        dayStartAfter: day => localTimeToEpoch(day, 1440) };
       const period = parsePeriod(url.searchParams, clock.day);
       if (!period) return json(response, 400, { error: "filter" });
       const result = readStatistics(database, period, clock, historyRetentionMs);
-      return result ? json(response, 200, result) : json(response, 422, { error: "statistics_range_too_large" });
+      return result ? json(response, 200, { ...result, financial: finance.report(period.from, period.to, clock, historyRetentionMs) })
+        : json(response, 422, { error: "statistics_range_too_large" });
     }
     let input;
     try {
@@ -596,8 +598,9 @@ function createAgenda(database, adminKey, options = {}) {
       return json(response, result.status, result.body);
     }
     if (adminFinance) {
-      const today = partsAt(requestNow).day;
-      const result = get ? finance.read(url.searchParams, today) : finance.write(input, requestNow, today);
+      const clock = { ...partsAt(requestNow), now: requestNow, dayStart: day => localTimeToEpoch(day, 0),
+        dayStartAfter: day => localTimeToEpoch(day, 1440) };
+      const result = get ? finance.read(url.searchParams, clock, historyRetentionMs) : finance.write(input, requestNow, clock.day);
       return json(response, result.status, result.body);
     }
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });

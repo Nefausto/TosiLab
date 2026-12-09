@@ -1,5 +1,6 @@
 const { createHash } = require("node:crypto");
 const { createFinanceAgreements, migrateFinanceAgreements } = require("./agenda-finance-agreements.js");
+const { readFinanceReport } = require("./agenda-finance-report.js");
 
 const version = "finance-v9";
 const maxMinor = 99999999900;
@@ -81,6 +82,8 @@ function createFinance(database, transact) {
     FROM agenda_finance_movements p WHERE p.parent_id = ? AND p.kind = 'expense_payment'`);
   const readClient = database.prepare("SELECT 1 FROM agenda_clients WHERE id = ?");
   const readCampaign = database.prepare("SELECT 1 FROM agenda_campaigns WHERE id = ?");
+  const bookingCampaign = database.prepare(`SELECT campaign_id FROM agenda_attributions
+    WHERE subject_type = 'booking' AND subject_id = ? AND dimension = 'campaign' ORDER BY revision DESC LIMIT 1`);
 
   function historical(booking) {
     if (!booking) return null;
@@ -151,6 +154,7 @@ function createFinance(database, transact) {
           if (!state) insertAccount(bookingId, matchedBooking, agreed, now);
         }
       }
+      if (incoming.includes(kind)) campaignId = bookingCampaign.all(bookingId)[0]?.campaign_id ?? null;
       if (parent_id) {
         const parent = get.all(parent_id)[0];
         if (!parent) return missing;
@@ -173,7 +177,8 @@ function createFinance(database, transact) {
     });
   }
 
-  function read(params, today) {
+  function read(params, clock, retentionMs) {
+    const today = clock.day;
     if ([...params.keys()].some(key => !["booking", "agreements", "expense", "options", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
     if (params.has("options")) return params.size === 1 && params.get("options") === "1"
       ? success({ today, methods, categories, expense_classes: expenseClasses }) : invalid;
@@ -211,10 +216,11 @@ function createFinance(database, transact) {
       if (group) sums[group] += row.amount_minor;
     }
     sums.cash_minor = sums.received_minor - sums.refunded_minor - sums.paid_expenses_minor + sums.expense_refunds_minor;
-    return success({ from, to, totals: sums, movements: rows, options: { methods, categories, expense_classes: expenseClasses } });
+    return success({ from, to, totals: sums, movements: rows, report: readFinanceReport(database, from, to, clock, retentionMs),
+      options: { methods, categories, expense_classes: expenseClasses } });
   }
 
-  return { read, write };
+  return { read, write, report: (from, to, clock, retentionMs) => readFinanceReport(database, from, to, clock, retentionMs) };
 }
 
 module.exports = { createFinance, migrateFinance };

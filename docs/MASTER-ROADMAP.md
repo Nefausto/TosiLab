@@ -111,4 +111,12 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 
 - El panel privado lista movimientos y caja por rango, permite registrar gastos, otro ingreso y acuerdos, y conserva los flujos de reintegro y corrección. Agenda e Historial incorporan «Finanzas del turno»; Clientes permite asociar otro ingreso a una ficha. Separa en pantalla cobro neto, gastos registrados, pagos de gastos y caja. Los diálogos conservan el ID al reintentar la misma operación tras pérdida de respuesta. Sin nueva migración.
 - Verificación local: 80/80 Node. Chrome/Wrangler registró una seña con centavos, provocó una respuesta perdida después de confirmar el guardado y constató un solo movimiento tras el reenvío. También verificó reembolso parcial, aplicación de un acuerdo sin modificar caja, limpieza al cerrar sesión, restauración aislada y ajuste del documento a 320/390/768/1024/1440 px. Calendar simulado pasó. No se verificaron lectores de pantalla ni dispositivos físicos en este bloque.
-- Siguiente paso: incorporar indicadores económicos y de costos/cobros por campaña con bases explícitas. Pagos de vouchers y redención esperan TOSI-022. No publicar ni ejecutar operaciones reales.
+- Checkpoint de interfaz: `296eb6e`.
+
+## TOSI-021 — Informes económicos y campañas
+
+**Implementado localmente.** Finanzas y Estadísticas comparten el informe: caja neta, resultado económico estimado, saldos de sesiones registradas, ticket, valor por hora, costo directo, margen parcial, evolución mensual, categorías y peso del alquiler/comisiones. Los importes desconocidos quedan sin base o con cobertura explícita. No se inventa distribución de gastos generales.
+
+- Cobros de turnos nuevos en el libro capturan la campaña vigente al guardarlos. Reembolsos conservan la campaña del cobro original; no se recalifica dinero anterior. Se calcula costo de adquisición y retorno de caja únicamente cuando existen movimientos publicitarios y evidencia vinculada. No se afirma rentabilidad completa ni causalidad. La guía está en [FINANZAS.md](FINANZAS.md).
+- Node: 81/81. Comprueba seña frente a ingreso devengado, reembolso, saldo, costo directo, gastos impagos, redondeo y atribución preservada tras correcciones. Chrome/Wrangler pasó lectura y conciliación del informe, serie gráfica, cinco anchos de pantalla, restauración de SQLite y Calendar simulado. Sin nueva migración o comunicación con proveedores. La validación externa y la retención financiera siguen pendientes.
+- Siguiente módulo: TOSI-022, vouchers con saldo y redención transaccional, emisión separada del cobro y continuidad de señas y saldos sin doble registro de caja.
