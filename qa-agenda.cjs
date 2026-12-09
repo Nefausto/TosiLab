@@ -37,7 +37,7 @@ function calendarState(state) {
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     db.exec("BEGIN");
     try {
-      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions", "agenda_finance_accounts", "agenda_finance_movements", "agenda_finance_agreements", "agenda_finance_agreement_versions", "agenda_finance_agreement_applications", "agenda_vouchers", "agenda_voucher_events"]
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions", "agenda_finance_accounts", "agenda_finance_movements", "agenda_finance_agreements", "agenda_finance_agreement_versions", "agenda_finance_agreement_applications", "agenda_vouchers", "agenda_voucher_events", "agenda_followups", "agenda_followup_templates"]
         .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY ${{
           agenda_attributions: "subject_type, subject_id, dimension, revision", agenda_finance_agreement_versions: "agreement_id, revision"
         }[table] || "rowid"}`).all()]));
@@ -92,7 +92,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -161,6 +161,20 @@ async function verify(cli, browserType) {
     const matches = await api("admin/clients", { admin: true, payload: { action: "search", q: "demo" } });
     assert.equal(matches.clients[0].id, qaClient.client.id);
     assert.equal(qaClient.client.communication_consent_at, null);
+    const followupPath = "admin/followups";
+    await api(followupPath, { status: 401 });
+    const followup = (await api(followupPath, { admin: true, status: 201, payload: {
+      action: "create", client_id: qaClient.client.id, kind: "manual", due_on: day
+    } })).task;
+    const taskUpdate = { action: "resolve", id: followup.id, revision: 1, status: "completed" };
+    assert.equal((await api(followupPath, { admin: true, payload: taskUpdate })).task.status, "completed");
+    await api(followupPath, { admin: true, status: 409, payload: taskUpdate });
+    await api(followupPath, { admin: true, payload: {
+      action: "save_template", kind: "thanks", body: "Gracias, {{nombre}}.", revision: 0
+    } });
+    await api(followupPath, { admin: true, status: 403, payload: {
+      action: "draft", client_id: qaClient.client.id, kind: "thanks"
+    } });
     const attributionPath = "admin/attribution";
     assert.equal("campaigns" in await api(attributionPath, { status: 401 }), false);
     qaCampaign = (await api(attributionPath, { admin: true, status: 201, payload: {

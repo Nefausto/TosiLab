@@ -4,6 +4,7 @@ const { createCalendarSync } = require("./agenda-calendar.js");
 const { createClients, migrateClients } = require("./agenda-clients.js");
 const { createAttribution, migrateAttribution } = require("./agenda-attribution.js");
 const { createFinance, migrateFinance } = require("./agenda-finance.js");
+const { createFollowups, migrateFollowups } = require("./agenda-followups.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -432,6 +433,8 @@ function createAgenda(database, adminKey, options = {}) {
   migrateClients(database, transact, now());
   migrateAttribution(database, transact, now());
   migrateFinance(database, transact, now());
+  migrateFollowups(database, transact, now());
+  const followups = createFollowups(database, transact, validDay);
   const attribution = createAttribution(database, transact);
   const finance = createFinance(database, transact);
   const clients = createClients(database, transact);
@@ -545,7 +548,8 @@ function createAgenda(database, adminKey, options = {}) {
     const adminAttribution = url.pathname === "/api/agenda/admin/attribution";
     const adminFinance = url.pathname === "/api/agenda/admin/finance";
     const adminVouchers = url.pathname === "/api/agenda/admin/vouchers";
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers;
+    const adminFollowups = url.pathname === "/api/agenda/admin/followups";
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -610,6 +614,10 @@ function createAgenda(database, adminKey, options = {}) {
       return json(response, result.status, result.body);
     }
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });
+    if (adminFollowups) {
+      const result = get ? followups.read(url.searchParams) : followups.write(input, requestNow, partsAt(requestNow).day);
+      return json(response, result.status, result.body);
+    }
     if (adminHistory) {
       if (!get) return json(response, 405, { error: "method" });
       const from = url.searchParams.get("from") || "";

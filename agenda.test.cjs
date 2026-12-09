@@ -77,6 +77,61 @@ function statisticsFixture() {
   return { db, call, add, statistics, now };
 }
 
+test("private follow-ups keep dated tasks and enforce transitions without changing appointments", async () => {
+  const { db, call, now, add } = statisticsFixture();
+  const path = "admin/followups";
+  const write = values => call(path, values, true);
+  const { client: person } = await call("admin/clients", { action: "create", first_name: "QA",
+    last_name: "Ficticio", communication_consent: false }, true);
+  add({ client_id: person.id });
+  const before = db.prepare("SELECT * FROM appointment_history").all();
+  const create = { action: "create", client_id: person.id, due_on: "2026-12-09", kind: "post_session" };
+  assert.equal((await call(path, create)).status, 401);
+  assert.equal((await write({ ...create, due_on: "2026-12-08" })).status, 400);
+  assert.equal((await write({ ...create, notes: "not stored" })).status, 400);
+  const { status, task } = await write(create);
+  assert.equal(status, 201);
+  assert.equal(task.created_at, now);
+  const list = await call(path + "?state=pending&client=" + person.id, null, true);
+  assert.equal(list.headers["Cache-Control"], "no-store");
+  assert.equal(list.tasks[0].can_contact, 0);
+  const postpone = { action: "resolve", id: task.id, revision: 1, status: "postponed", due_on: "2026-12-10" };
+  assert.deepEqual((await Promise.all([write(postpone), write(postpone)])).map(x => x.status).sort(), [200, 409]);
+  const complete = await write({ ...postpone, revision: 2, status: "completed" });
+  assert.deepEqual([complete.task.due_on, complete.task.status, complete.task.resolved_at], ["2026-12-10", "completed", now]);
+  assert.equal((await write({ ...postpone, revision: 3 })).status, 409);
+  client(db, { now: () => now });
+  assert.equal((await call(path + "?state=completed", null, true)).tasks[0].id, task.id);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version = 'followups-v12'").get().count, 1);
+  assert.deepEqual(db.prepare("SELECT * FROM appointment_history").all(), before);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("WhatsApp drafts require current consent and never persist the resolved message", async () => {
+  const { db, call } = statisticsFixture();
+  const path = "admin/followups";
+  const write = values => call(path, values, true);
+  const values = { first_name: "Demo", last_name: "Ficticio", phone: "+1 (202) 555-0148" };
+  const { client: person } = await call("admin/clients", { action: "create", ...values, communication_consent: false }, true);
+  const draft = { action: "draft", kind: "thanks", client_id: person.id };
+  const edit = { action: "save_template", kind: "thanks", body: "Hola, {{nombre}}.", revision: 0 };
+  assert.equal((await write({ ...edit, body: "{{telefono}}" })).status, 400);
+  assert.equal((await write({ ...edit, kind: "constructor" })).status, 400);
+  assert.equal((await write(edit)).status, 200);
+  assert.equal((await write(edit)).status, 409);
+  assert.equal((await write(draft)).status, 403);
+  const update = { action: "update", id: person.id, ...values, communication_consent: true };
+  assert.equal((await call("admin/clients", { ...update, revision: 1 }, true)).status, 200);
+  const prepared = await write(draft);
+  assert.equal(prepared.headers["Cache-Control"], "no-store");
+  assert.equal(prepared.message, "Hola, Demo.");
+  assert.equal(prepared.destination, "12025550148");
+  assert.equal(db.prepare("SELECT body FROM agenda_followup_templates WHERE kind='thanks'").get().body, edit.body);
+  assert.equal((await call("admin/clients", { ...update, revision: 2, communication_consent: false }, true)).status, 200);
+  assert.equal((await write(draft)).status, 403);
+  assert.doesNotMatch(JSON.stringify(await call("catalog")), /followup|Demo|555-0148/);
+});
+
 test("private client records have stable IDs, opt-in and optimistic revision checks", async () => {
   const { db, call } = statisticsFixture();
   const path = "admin/clients";

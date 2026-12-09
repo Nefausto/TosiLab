@@ -19,7 +19,7 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 | TOSI-020 / B | Pendiente | TOSI-019. Separar descubrimiento, canal de reserva y evidencia declarada o técnica; guardar valores opcionales e históricos sin adivinarlos. |
 | TOSI-021 / C | Pendiente | Agenda e instantáneas. Cobros parciales, devoluciones, gastos y comisiones por movimientos con importes enteros en centavos; conciliar por período. |
 | TOSI-022 / C | Pendiente | TOSI-021. Señas imputadas al saldo sin doble conteo; vouchers con código único, estado y redención atómica; impresión nativa. |
-| TOSI-023 / D | Pendiente | TOSI-019 y datos históricos. Seguimientos y plantillas manuales, sujetos a consentimiento; sin envíos automáticos. |
+| TOSI-023 / D | En implementación local | API de tareas y plantillas con consentimiento vigente. Pendientes panel, indicadores y conservación definitiva. |
 | TOSI-024 / D | Pendiente | Evidencia separada de TOSI-020. Eventos mínimos locales y agregados, sin datos ingresados, IP, huella ni efecto sobre la reserva; sin activar seguimiento productivo. |
 | TOSI-025 / D | Pendiente | TOSI-021 y TOSI-016. Objetivos manuales, períodos comparables y escenarios sin alterar movimientos; equilibrio solo con margen positivo. |
 | Consolidación / E | Pendiente | Estadísticas integradas, regresión completa, teclado, movimiento reducido, anchos 320/390/768/1024/1440, rendimiento comparable y estabilidad con recuperación. |
@@ -140,4 +140,11 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 **Implementado localmente.** Vouchers muestra el mes en curso; Finanzas y Estadísticas usan el período elegido. Los vendidos se cuentan por primer cobro completo, los canjes por uso vigente al cierre, y los saldos comerciales por el estado al cierre. El informe separa cobros netos, vencidos, crédito pagado utilizable, reembolsos y señas imputadas al turno. No cuenta el canje como caja ni un reenvío como otro movimiento.
 
 - Node: 86/86, incluidos cortes anteriores a un reverso, reembolsos y nuevo pago sin duplicar ventas, diferencia entre saldos de turnos activos y los que requieren revisión y ausencia de IDs personales en la salida. Chrome/Wrangler verificó el mismo total en el panel, Finanzas y Estadísticas, restauración SQLite y Calendar simulado. No requiere migración adicional. Véase [VOUCHERS.md](VOUCHERS.md).
-- Siguiente módulo: TOSI-023. Separa seguimiento manual, plantillas editables, consentimiento y métricas. No habrá envío automático, descuentos automáticos ni clasificación automática de clientes perdidos.
+
+## TOSI-023 — Tareas y borradores privados
+
+- `followups-v12` añade tablas separadas para tareas y plantillas. Las tareas guardan ficha, tipo, fecha prevista, estado y fecha de resolución; sin notas ni copia de datos de contacto. Estados finales no se reabren. Las revisiones impiden pisar una edición simultánea.
+- `GET/POST /api/agenda/admin/followups` usa la autorización administrativa existente. Los borradores se generan solo para fichas activas, sin fusionar y con consentimiento vigente. No se guardan mensajes personalizados ni se hacen llamadas externas. Las plantillas son genéricas; no deben incluir datos de personas ni contenido clínico.
+- 88/88 pruebas Node: autorización, transición concurrente, revocación, validación, migración repetible y conservación del historial. Wrangler local/Chromium: regresión de reservas, WhatsApp interceptado y restauración SQLite con las tablas nuevas. No cambia la turnera ni el catálogo.
+- Pendientes: panel de tareas, revisión manual de borradores, métricas, política de conservación antes de adoptar una purga. No se borra automáticamente ningún registro de seguimiento en esta etapa.
+- Ideas para evaluación futura: beneficios por recurrencia, referidos, promociones, paquetes de sesiones y beneficios para clientes frecuentes. No se habilitaron descuentos ni cambios de precios.
