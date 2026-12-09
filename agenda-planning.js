@@ -202,7 +202,8 @@ function createPlanning(database, transact, validDay, observe) {
         if (input.action === "simulate") {
           const saved = readBaseline();
           const reference = saved ? calculateScenario(saved.inputs) : null;
-          const keys = ["billing_minor", "costs_minor", "result_minor", "hours_month", "break_even_sessions"];
+          const keys = ["billing_minor", "costs_minor", "result_minor", "fixed_minor", "variable_minor", "commission_minor",
+            "price_per_session_minor", "contribution_minor", "hours_month", "break_even_sessions", "break_even_hours"];
           return result(200, { model, reference,
             difference: reference ? Object.fromEntries(keys.map(key => [key,
               model[key] === null || reference[key] === null ? null : model[key] - reference[key]])) : null,

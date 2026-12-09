@@ -318,7 +318,7 @@ La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criteri
 | TOSI-022 | Vouchers y señas | Alta | Implementado localmente; validación externa pendiente |
 | TOSI-023 | Fidelización y seguimiento | Alta | Funcionalidades implementadas localmente; pendiente aprobar la política de conservación |
 | TOSI-024 | Conversión web | Alta | Integrado localmente; activación pública excluida y sujeta a revisión de privacidad |
-| TOSI-025 | Objetivos y punto de equilibrio | Media | En implementación local: API, cálculos y conservación; falta interfaz en Estadísticas |
+| TOSI-025 | Objetivos y punto de equilibrio | Media | Integrado localmente en Estadísticas; pendiente validación integral de fase E |
 
 ## Reglas para futuras tareas
 

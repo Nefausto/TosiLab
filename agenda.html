@@ -254,7 +254,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=15">
+  <link rel="stylesheet" href="/agenda-panel.css?v=16">
 </head>
 <body>
   <div class="layout">
@@ -533,6 +533,11 @@
           <button type="reset">Restablecer</button>
         </form>
         <p class="statistics-status" role="status" data-statistics-status></p>
+        <details class="statistics-section planning-panel" data-planning>
+          <summary>Objetivos y punto de equilibrio</summary>
+          <p class="statistics-status" role="status" data-planning-status></p>
+          <div data-planning-content></div>
+        </details>
         <div data-statistics-content></div>
       </section>
       <section id="configuracion" aria-label="Configuración de disponibilidad" hidden>
@@ -642,6 +647,17 @@
         </div>
         <p class="dialog-status" role="status" data-dialog-status></p>
       </dialog>
+      <dialog class="panel-dialog panel-dialog-compact" id="planning-goal" aria-labelledby="planning-goal-title">
+        <div class="dialog-heading"><h2 id="planning-goal-title">Nueva meta</h2></div>
+        <form class="catalog-editor" data-planning-goal-form>
+          <label class="wide">Indicador <select name="kind" required></select></label>
+          <label>Frecuencia <select name="cadence" required></select></label>
+          <label>Fecha del período <input name="day" type="date" required></label>
+          <label class="wide"><span data-planning-target-label>Objetivo</span><input name="target" type="number" required></label>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button type="submit" class="primary">Guardar meta</button></div>
+        </form>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
       <dialog class="panel-dialog panel-dialog-compact" id="confirm-admin-action" aria-labelledby="confirm-admin-title" aria-describedby="confirm-admin-copy">
         <div class="dialog-heading"><h2 id="confirm-admin-title">Confirmar acción</h2></div>
         <form method="dialog" class="confirm-action">
@@ -654,6 +670,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=24"></script>
+  <script src="/agenda-admin.js?v=25"></script>
 </body>
 </html>

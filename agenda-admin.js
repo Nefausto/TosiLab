@@ -8,6 +8,8 @@ const historyFilters = document.querySelector("[data-history-filters]");
 const historyResults = document.querySelector("[data-history-results]");
 const statistics = document.querySelector("#estadisticas");
 const statsFilters = statistics.querySelector("[data-statistics-filters]");
+const planningPanel = statistics.querySelector("[data-planning]");
+let planningView, planningModule, planningPeriod;
 const catalogList = document.querySelector("[data-catalog-list]");
 const catalogCreateForm = document.querySelector("[data-catalog-create]");
 const catalogCategoryFilter = document.querySelector("[data-catalog-category]");
@@ -154,6 +156,9 @@ function locked() {
   attributionView?.clear();
   financeView?.clear();
   voucherView?.clear();
+  planningView?.clear();
+  planningPanel.open = false;
+  planningPeriod = null;
   setBookingClient(null);
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
@@ -271,6 +276,8 @@ async function run(task, success, options = {}) {
       : error.message === "client_not_found" ? "No se encontró la ficha o el turno. Actualizá los datos."
       : error.message === "followup_conflict" ? "La tarea o plantilla cambió. Actualizá el seguimiento antes de volver a intentar."
       : error.message === "followup_not_found" ? "No se encontró la tarea o la ficha no está disponible."
+      : error.message === "planning_conflict" ? "La meta o el escenario cambió. Actualizá el panel antes de guardar."
+      : error.message === "planning_input" ? "Revisá los valores de planificación y volvé a intentar."
       : error.message === "attribution_conflict" ? "La revisión cambió o ya se usaron esos datos UTM. Recargá la sección y revisá los valores."
       : error.message === "attribution_target_not_found" ? "No se encontró el registro de captación."
       : error.message === "finance_balance_conflict" ? "El importe no coincide con el saldo disponible o el movimiento ya cambió. Revisá los datos."
@@ -1104,6 +1111,8 @@ async function loadStatistics() {
     const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=7")]);
     ui.renderStatistics(view, data);
     status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";
+    planningPeriod = query.toString();
+    if (planningPanel.open && planningView) await planningView.load(planningPeriod);
   } catch (error) {
     if (error.status === 401 || !login.hidden) throw error;
     const previous = view.childElementCount ? " Se mantienen visibles los resultados del período anterior seleccionado." : "";
@@ -1117,6 +1126,17 @@ async function loadStatistics() {
     view.removeAttribute("aria-busy");
   }
 }
+
+planningPanel.addEventListener("toggle", () => {
+  if (!planningPanel.open || !planningPeriod || !authorization) return;
+  void run(async () => {
+    planningModule ??= import("/agenda-planning-ui.js?v=1").then(module =>
+      planningView = module.mountPlanning({ panel: planningPanel, request, run, element, openDialog, confirmAction }))
+      .catch(error => { planningModule = null; throw error; });
+    const ui = await planningModule;
+    if (planningPanel.open && planningPeriod && authorization) await ui.load(planningPeriod);
+  }, "", { quiet: true });
+});
 
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);

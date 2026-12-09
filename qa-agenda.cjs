@@ -97,7 +97,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-planning-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -148,7 +148,7 @@ async function verify(cli, browserType) {
   }
   let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId, financeFixture, agreementExpense, voucherFixture;
   const uiFinanceIds = new Set();
-  let uiAgreementId, uiVoucherId;
+  let uiAgreementId, uiVoucherId, uiGoalId;
   try {
     await start(state);
     const funnelStatus = localFunnel ? 200 : 404;
@@ -930,6 +930,58 @@ async function verify(cli, browserType) {
       assert.equal(observations.length, 0);
     }
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
+    const planning = admin.locator("[data-planning]");
+    await planning.locator(":scope > summary").press("Enter");
+    const newGoal = planning.getByRole("button", { name: "Nueva meta" });
+    await newGoal.press("Enter");
+    const goalEditor = admin.locator("#planning-goal");
+    await goalEditor.getByRole("heading", { name: "Nueva meta" }).waitFor();
+    await admin.keyboard.press("Escape");
+    assert.equal(await newGoal.evaluate(el => el === document.activeElement), true);
+    await newGoal.click();
+    await goalEditor.getByLabel("Indicador").selectOption("vouchers");
+    await goalEditor.getByLabel("Objetivo", { exact: true }).fill("6");
+    await goalEditor.getByRole("button", { name: "Guardar meta" }).click();
+    const goalRow = planning.getByRole("listitem").filter({ has: admin.getByRole("heading", { name: "Vouchers vendidos" }) });
+    await goalRow.waitFor();
+    const initialGoal = (await api("admin/planning?period=all", { admin: true })).goals.find(row => row.kind === "vouchers");
+    assert.equal(initialGoal.target, 6);
+    uiGoalId = initialGoal.id;
+    await goalRow.getByRole("button", { name: "Editar meta" }).click();
+    await goalEditor.getByLabel("Objetivo", { exact: true }).fill("8");
+    await goalEditor.getByRole("button", { name: "Guardar meta" }).click();
+    await goalEditor.waitFor({ state: "hidden" });
+    await goalRow.getByRole("button", { name: "Ver evolución" }).click();
+    await goalRow.getByRole("region", { name: "Evolución acumulada" }).waitFor();
+    await planning.getByText("Simulador comercial", { exact: true }).press("Enter");
+    const scenario = planning.locator(".planning-scenario-form");
+    await scenario.getByRole("button", { name: "Agregar tipo de sesión" }).click();
+    await scenario.getByRole("button", { name: "Quitar tipo de sesión 2" }).click();
+    await scenario.getByLabel("Publicidad mensual (ARS)").fill("2000");
+    await scenario.getByRole("button", { name: "Calcular escenario" }).click();
+    await planning.getByRole("region", { name: "Escenario hipotético" }).waitFor();
+    const defaultView = admin.viewportSize();
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await admin.setViewportSize({ width, height: 850 });
+      assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Objetivos overflow at " + width);
+      if (width === 390 || width === 1440) {
+        await scenario.scrollIntoViewIfNeeded();
+        await admin.screenshot({ path: path.join(dir, "planificacion-" + width + ".png") });
+      }
+    }
+    await admin.setViewportSize(defaultView);
+    await scenario.getByRole("button", { name: "Guardar como referencia" }).click();
+    const planningConfirm = admin.getByRole("dialog", { name: "Reemplazar escenario de referencia" });
+    await planningConfirm.getByRole("button", { name: "Guardar referencia" }).click();
+    await admin.getByText("Referencia guardada.", { exact: true }).waitFor();
+    const updatedPlan = await api("admin/planning?period=all", { admin: true });
+    assert.equal(updatedPlan.baseline.inputs.ads_minor, 200000);
+    assert.equal(updatedPlan.baseline.revision, 2);
+    assert.equal(updatedPlan.goals.find(row => row.id === uiGoalId).target, 8);
+    const statsFilters = admin.locator("[data-statistics-filters]");
+    await statsFilters.getByLabel("Período").selectOption("last_month");
+    await statsFilters.getByRole("button", { name: "Aplicar" }).click();
+    await planning.getByText("Todavía no hay metas en el período.", { exact: true }).waitFor();
 
     for (const route of ["/masajes#turnos", "/enlaces"]) {
       const { page, form } = await openTurnera(route);
@@ -957,6 +1009,7 @@ async function verify(cli, browserType) {
     assert.equal(await admin.locator("[data-finance-movements]").innerText(), "");
     assert.equal(await admin.locator("[data-voucher-list]").innerText(), "");
     assert.equal(await admin.locator("[data-voucher-report]").innerText(), "");
+    assert.equal(await admin.locator("[data-planning] .planning-goals").innerText(), "");
     assert.deepEqual(errors, []);
   } finally {
     try {
@@ -972,6 +1025,8 @@ async function verify(cli, browserType) {
   assert.deepEqual([merge.target_id, merge.active_count, merge.history_count], [qaClient.client.id, 0, 1]);
   assert.ok(after.agenda_campaigns.find(row => row.id === uiCampaignId).archived_at > 0);
   assert.ok(after.agenda_attributions.some(row => row.subject_id === uiClientId && row.channel === "instagram" && row.evidence === "declared"));
+  assert.equal(after.agenda_goals.find(row => row.id === uiGoalId).revision, 2);
+  assert.equal(after.agenda_planning_baseline[0].revision, 2);
   assert.equal(after.agenda_finance_accounts.find(row => row.booking_id === id).historical_minor, fixtureCatalog[0].price * 100);
   assert.equal(after.agenda_followups.find(row => row.client_id === uiClientId).status, "completed");
   assert.equal(after.agenda_followup_templates.find(row => row.kind === "confirmation").body, "Turno de prueba para {{nombre}}.");
@@ -993,7 +1048,9 @@ async function verify(cli, browserType) {
     agenda_vouchers: after.agenda_vouchers.filter(row => row.id !== uiVoucherId),
     agenda_voucher_events: after.agenda_voucher_events.filter(row => row.voucher_id !== uiVoucherId),
     agenda_followups: after.agenda_followups.filter(row => row.client_id !== uiClientId),
-    agenda_followup_templates: after.agenda_followup_templates.filter(row => row.kind !== "confirmation")
+    agenda_followup_templates: after.agenda_followup_templates.filter(row => row.kind !== "confirmation"),
+    agenda_goals: after.agenda_goals.filter(row => row.id !== uiGoalId),
+    agenda_planning_baseline: baseline.agenda_planning_baseline
   }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);
