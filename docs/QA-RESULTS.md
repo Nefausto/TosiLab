@@ -74,3 +74,23 @@ Los contadores bajaron entre lotes 10 veces en INTENSIVE y 12 en SOAK: hay evide
 - 95/95 Node. Matriz de 12 rutas privadas sin sesión y cinco escrituras comerciales sin autorización/con cuerpo inválido, sin mostrar campos privados ni alterar los datos esperados. Paquete local: 49 archivos públicos, ninguno con nombres de bases, secretos o código de servidor. La carga de Agenda no precarga módulos ni datos comerciales.
 - Chrome/Chromium 158.0.8127.108, Firefox 146.0.1 y WebKit 26.0 pasaron el recorrido integral de Wrangler local con movimiento reducido y dispositivos emulados; evidencias `tosilab-qa-pm9JVj`, `tosilab-qa-Du4oh2` y `tosilab-qa-FyXE2Y`. No equivale a Safari en iPhone, lector de pantalla ni auditoría WCAG completa.
 - `node qa-local-node.cjs`: módulos JavaScript y lista pública del servidor Node, API privada sin caché y respuestas denegadas. `qa-calendar.cjs`: Calendar interceptado, cancelación compensatoria, SQLite y 503 sin caché cuando el Worker no tiene clave. `tosilab-qa-nJJfkM/commercial-results.json`: repetición comercial aprobada, incluido 500 inyectado con `no-store`.
+
+## Fase E — Rendimiento y accesibilidad de laboratorio
+
+Artefacto `tosilab-ui-review-A6zdYB/ui-review.json`. Copias obtenidas por `git archive`: base `ea209e3`, candidato `4a9283b`. Cinco muestras alternadas por versión: Chrome 158, Node/SQLite en memoria con credenciales ficticias, viewport emulado de 390 px, CPU 4×, 40 ms de latencia, 5 Mb/s de descarga y red externa bloqueada. Los tiempos son medianas; no son métricas de campo.
+
+| Medición | Base | Candidato |
+| --- | ---: | ---: |
+| FCP / LCP del login | 416 / 416 ms | 424 / 424 ms |
+| CLS del login | 0 | 0 |
+| Login a agenda visible | 341 ms | 361 ms |
+| Abrir Estadísticas | 295 ms | 388 ms |
+| Carga inicial: solicitudes / bytes decodificados de JS+CSS | 7 / 99.060 | 7 / 120.381 |
+| Hasta Estadísticas: solicitudes / bytes decodificados de JS+CSS | 9 / 113.445 | 10 / 153.580 |
+
+Estadísticas tiene más información y continúa diferida fuera de Agenda. Cargar sus dos módulos en paralelo elimina una dependencia en cadena; la nueva vista sigue siendo más pesada que la base. El candidato previo `9813eec` tardó 440 ms de mediana en otra corrida; no aislar causalidad de esa comparación entre corridas. Lighthouse 13.6.0 devolvió `NO_FCP` para las dos versiones tras corregir el intersticial del intento anterior. No se informa puntuación, TBT ni métricas de campo de Lighthouse; las cifras de la tabla son observaciones directas.
+
+Para repetir: Playwright 1.58.2 en PATH y `TOSILAB_QA_UI_TOOLS` apuntando al `node_modules` local de axe-core 4.14.0 y Lighthouse 13.6.0; ejecutar `node qa-ui-review.cjs`. `TOSILAB_QA_UI_MODE=accessibility` omite la comparación y Lighthouse. Cada corrida guarda un informe y capturas en un directorio temporal nuevo.
+
+- Axe detectó primero nombres de mini calendario que no coincidían con el texto visible; se corrigieron. La pasada ampliada detectó un objetivo táctil pequeño en el enlace de la turnera desplegada; se fijó en 44 px en Inicio y Enlaces. Artefacto final `tosilab-ui-review-tuHuA5/ui-review.json`, candidato `adfcde8`: 52 combinaciones de ruta/diálogo y ancho (390/1440), sin infracciones automáticas ni desbordamiento horizontal detectado. Permanecen comprobaciones manuales de contraste, atributos ARIA y coincidencia de nombres señaladas como incompletas por axe. No es una certificación ni sustituye lector de pantalla o Safari físico.
+- Regresión posterior a los ajustes de Agenda y carga de Estadísticas: 95/95 Node y Wrangler/Chromium aprobó la reserva, WhatsApp interceptado, Calendar simulado y restauración aislada (`tosilab-qa-lCpvhL`).
