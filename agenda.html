@@ -254,7 +254,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=9">
+  <link rel="stylesheet" href="/agenda-panel.css?v=10">
 </head>
 <body>
   <div class="layout">
@@ -263,6 +263,7 @@
       <nav aria-label="Gestión" hidden>
         <a href="#horarios" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>Agenda</a>
         <a href="#historial"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial de turnos</a>
+        <a href="#clientes"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 1 1 0 6m2 3a4 4 0 0 1 2 4v2"/></svg>Clientes</a>
         <a href="#estadisticas"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/></svg>Estadísticas</a>
         <a href="#servicios"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 14h6"/></svg>Servicios y packs</a>
         <a href="#configuracion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Horarios y disponibilidad</a>
@@ -283,6 +284,7 @@
           <button type="button" class="primary" data-open-booking aria-controls="manual-booking" aria-haspopup="dialog" hidden>Nuevo turno</button>
           <button type="button" data-open-block aria-controls="manual-block" aria-haspopup="dialog" hidden>Bloquear horario</button>
           <button type="button" class="primary" data-open-catalog aria-controls="advanced-catalog" aria-haspopup="dialog" hidden>Crear servicio</button>
+          <button type="button" class="primary" data-open-client aria-controls="client-editor" aria-haspopup="dialog" hidden>Nueva ficha</button>
         </div>
       </header>
       <form data-agenda-form class="login" method="post" aria-labelledby="login-title">
@@ -344,6 +346,11 @@
           <div class="dialog-heading"><h2 id="booking-dialog-title">Nuevo turno</h2></div>
           <form class="catalog-editor" data-manual-booking>
             <label class="wide">Nombre del cliente <input name="client_name" type="text" maxlength="80" autocomplete="off" required></label>
+            <div class="wide client-association">
+              <button type="button" data-choose-booking-client aria-haspopup="dialog">Elegir ficha existente</button>
+              <span data-booking-client-label></span>
+              <button type="button" data-clear-booking-client hidden>Quitar ficha</button>
+            </div>
             <label>Fecha <input name="day" type="date" required></label>
             <label>Hora <input name="time" type="time" step="300" required></label>
             <label class="wide">Servicio <select name="service" required><option value="">Elegí un servicio</option></select></label>
@@ -447,6 +454,20 @@
         <div data-history-results aria-live="polite"></div>
         </div>
       </section>
+      <section id="clientes" aria-label="Clientes" hidden>
+        <div class="history-panel clients-panel">
+          <h2>Directorio</h2>
+          <form class="history-filters clients-filters" data-client-filters>
+            <label>Nombre o teléfono <input type="search" name="q" autocomplete="off" maxlength="160"></label>
+            <label>Estado <select name="state"><option value="active">Activas</option><option value="archived">Archivadas</option><option value="all">Todas</option></select></label>
+            <button type="submit" class="primary">Buscar</button>
+          </form>
+          <p role="status" data-client-list-status></p>
+          <ul class="client-directory" data-client-list></ul>
+          <button type="button" data-client-more hidden>Ver más fichas</button>
+        </div>
+        <div class="history-panel clients-profile" data-client-profile hidden></div>
+      </section>
       <section id="estadisticas" aria-label="Estadísticas" hidden>
         <form class="statistics-filters" data-statistics-filters>
           <label>Período <select name="period">
@@ -479,6 +500,29 @@
           <div data-exceptions-list></div>
         </section>
       </section>
+      <dialog class="panel-dialog panel-dialog-compact" id="client-editor" aria-labelledby="client-editor-title">
+        <div class="dialog-heading"><h2 id="client-editor-title">Nueva ficha</h2></div>
+        <form class="catalog-editor" data-client-editor>
+          <label>Nombre <input name="first_name" maxlength="80" autocomplete="off" required></label>
+          <label>Apellido <input name="last_name" maxlength="80" autocomplete="off" required></label>
+          <label>Teléfono (opcional) <input name="phone" type="tel" maxlength="32" autocomplete="off"></label>
+          <label>Correo (opcional) <input name="email" type="email" maxlength="180" autocomplete="off"></label>
+          <div class="checks"><label><input name="communication_consent" type="checkbox"> Aceptó recibir comunicaciones</label></div>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button type="submit" class="primary">Guardar ficha</button></div>
+        </form>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
+      <dialog class="panel-dialog panel-dialog-compact" id="client-picker" aria-labelledby="client-picker-title">
+        <div class="dialog-heading"><h2 id="client-picker-title">Elegir ficha</h2></div>
+        <form class="catalog-editor" data-client-picker-form>
+          <label class="wide">Nombre o teléfono <input type="search" name="q" autocomplete="off" maxlength="160"></label>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button type="submit" class="primary">Buscar</button></div>
+        </form>
+        <ul class="client-directory" data-client-picker-results></ul>
+        <button type="button" data-client-picker-more hidden>Ver más fichas</button>
+        <button type="button" data-client-unlink hidden>Desvincular turno</button>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
       <dialog class="panel-dialog panel-dialog-compact" id="confirm-admin-action" aria-labelledby="confirm-admin-title" aria-describedby="confirm-admin-copy">
         <div class="dialog-heading"><h2 id="confirm-admin-title">Confirmar acción</h2></div>
         <form method="dialog" class="confirm-action">
@@ -491,6 +535,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=14"></script>
+  <script src="/agenda-admin.js?v=15"></script>
 </body>
 </html>

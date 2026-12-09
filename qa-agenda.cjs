@@ -95,7 +95,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -142,7 +142,7 @@ async function verify(cli, browserType) {
     assert.equal(response.status, status, route);
     return response.json();
   }
-  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient;
+  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -466,7 +466,19 @@ async function verify(cli, browserType) {
     await admin.locator(`[data-calendar-day="${day}"] .calendar-event[data-state="pending"]`).first().waitFor();
     await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).waitFor();
     assert.equal(await admin.locator('.metric-key[data-summary="pending"] + dd').innerText(), "2");
-    await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).click();
+    const picker = admin.locator("#client-picker");
+    await admin.getByRole("button", { name: "Nuevo turno", exact: true }).click();
+    const manual = admin.locator("#manual-booking");
+    await manual.locator("[name=service] option").filter({ hasText: fixtureCatalog[0].name }).waitFor({ state: "attached" });
+    await manual.getByRole("button", { name: "Elegir ficha existente" }).click();
+    await picker.getByRole("button", { name: /Demo QA/ }).click();
+    await manual.getByText("Demo QA", { exact: true }).waitFor();
+    assert.equal(await manual.locator("[name=client_name]").inputValue(), "Demo QA");
+    await manual.getByRole("button", { name: "Quitar ficha" }).click();
+    await manual.getByText("Demo QA", { exact: true }).waitFor({ state: "hidden" });
+    await manual.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await bookingDay.getByRole("button", { name: "Confirmar con ficha", exact: true }).click();
+    await picker.getByRole("button", { name: /Demo QA/ }).click();
     const complete = bookingDay.getByRole("button", { name: "Marcar completado", exact: true });
     await complete.waitFor();
     assert.equal((await counts()).confirmed, 1);
@@ -489,9 +501,57 @@ async function verify(cli, browserType) {
     const history = await api(`admin/history?from=${day}&to=${day}&status=completed`, { admin: true });
     assert.equal(history.rows.length, 1);
     assert.equal(history.rows[0].id, id);
+    assert.equal(history.rows[0].client_id, qaClient.client.id);
     const pricing = initialCatalog.find(item => item.id === service);
     assert.equal(history.rows[0].service_price_snapshot, pricing.price);
     assert.deepEqual((await api("catalog")).services, initialCatalog);
+    await admin.getByRole("link", { name: "Clientes", exact: true }).click();
+    await admin.getByRole("heading", { name: "Clientes", exact: true }).waitFor();
+    await admin.getByRole("button", { name: "Nueva ficha", exact: true }).press("Enter");
+    const editor = admin.locator("#client-editor");
+    assert.equal(await admin.evaluate(() => document.activeElement.name), "first_name");
+    await admin.keyboard.press("Escape");
+    assert.equal(await admin.getByRole("button", { name: "Nueva ficha", exact: true }).evaluate(el => el === document.activeElement), true);
+    await admin.getByRole("button", { name: "Nueva ficha", exact: true }).click();
+    await editor.locator("[name=first_name]").fill("Persona UI");
+    await editor.locator("[name=last_name]").fill("Ficticia");
+    await editor.locator("[name=email]").fill("ui@example.invalid");
+    await editor.getByRole("button", { name: "Guardar ficha" }).click();
+    const profile = admin.locator("[data-client-profile]");
+    await profile.getByRole("heading", { name: "Persona UI Ficticia", exact: true }).waitFor();
+    const sample = await api("admin/clients", { admin: true, payload: { action: "search", q: "Persona UI" } });
+    assert.equal(sample.clients.length, 1);
+    uiClientId = sample.clients[0].id;
+    await profile.getByRole("button", { name: "Editar ficha" }).click();
+    await editor.locator("[name=phone]").fill("221 555-0198");
+    await editor.getByRole("button", { name: "Guardar ficha" }).click();
+    await profile.getByText("221 555-0198", { exact: false }).waitFor();
+    const mobileViewport = admin.viewportSize();
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await admin.setViewportSize({ width, height: 850 });
+      assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Clientes overflow at " + width);
+      if (width === 390 || width === 1440) await admin.screenshot({ path: path.join(dir, "clientes-" + width + ".png") });
+    }
+    await admin.setViewportSize(mobileViewport);
+    await admin.getByRole("link", { name: "Historial de turnos", exact: true }).click();
+    await results.getByRole("button", { name: "Cambiar ficha", exact: true }).click();
+    await picker.locator("[name=q]").fill("555-0198");
+    await picker.getByRole("button", { name: "Buscar", exact: true }).click();
+    await picker.getByRole("button", { name: /Persona UI Ficticia/ }).click();
+    await results.getByRole("button", { name: "Cambiar ficha", exact: true }).waitFor();
+    const related = await api("admin/clients?id=" + uiClientId + "&profile=1", { admin: true });
+    assert.equal(related.history[0].id, id);
+    assert.equal(related.counts.completed, 1);
+    await admin.getByRole("link", { name: "Clientes", exact: true }).click();
+    await profile.getByRole("button", { name: "Fusionar ficha" }).click();
+    await picker.getByRole("button", { name: /Demo QA/ }).click();
+    const confirmMerge = admin.getByRole("dialog", { name: "Confirmar fusión" });
+    await confirmMerge.getByRole("button", { name: "Volver" }).click();
+    assert.equal((await api("admin/clients?id=" + uiClientId + "&profile=1", { admin: true })).counts.completed, 1);
+    await picker.getByRole("button", { name: /Demo QA/ }).click();
+    await confirmMerge.getByRole("button", { name: "Fusionar fichas" }).click();
+    await profile.getByRole("heading", { name: "Demo QA", exact: true }).waitFor();
+    assert.deepEqual((await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true })).history.map(row => row.id).sort(), [id, linkedId].sort());
     await admin.getByRole("link", { name: "Estadísticas", exact: true }).click();
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
@@ -515,6 +575,9 @@ async function verify(cli, browserType) {
     const afterInquiry = await api(week, { admin: true });
     assert.deepEqual(afterInquiry.days.map(item => [item.summary, item.rows]), beforeInquiry.days.map(item => [item.summary, item.rows]));
     assert.deepEqual((await api("catalog")).services, initialCatalog);
+    await admin.getByRole("button", { name: "Cerrar sesión" }).click();
+    assert.equal(await profile.innerText(), "");
+    assert.equal(await admin.locator("[data-client-list]").innerText(), "");
     assert.deepEqual(errors, []);
   } finally {
     try {
@@ -524,7 +587,19 @@ async function verify(cli, browserType) {
     }
   }
   const after = calendarState(state);
-  assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id) }, baseline);
+  const mergedClient = after.agenda_clients.find(row => row.id === uiClientId);
+  assert.equal(mergedClient.merged_into, qaClient.client.id);
+  const merge = after.agenda_client_merges.find(row => row.source_id === uiClientId);
+  assert.deepEqual([merge.target_id, merge.active_count, merge.history_count], [qaClient.client.id, 0, 1]);
+  assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id),
+    agenda_clients: after.agenda_clients.filter(row => row.id !== uiClientId).map(row => {
+      if (row.id !== qaClient.client.id) return row;
+      const original = baseline.agenda_clients.find(item => item.id === row.id);
+      assert.equal(row.revision, original.revision + 1);
+      return Object.assign(Object.create(null), row, { revision: original.revision, updated_at: original.updated_at });
+    }),
+    agenda_client_merges: after.agenda_client_merges.filter(row => row.source_id !== uiClientId)
+  }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);
   const completed = matching[0];

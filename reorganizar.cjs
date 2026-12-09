@@ -9,7 +9,7 @@ const output = path.join(__dirname, staging ? ".cloudflare-staging" : ".cloudfla
 const productionOrigin = "https://tosilab.cheddar-droplet.workers.dev";
 const files = [
   "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js",
-  "agenda.html", "agenda-admin.js", "agenda-panel.css", "agenda-statistics-ui.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
+  "agenda.html", "agenda-admin.js", "agenda-panel.css", "agenda-statistics-ui.js", "agenda-clients-ui.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
   "assets/hero-masaje-terapeutico.png", "assets/hero-masaje-terapeutico.webp",
   "assets/tosilab-favicon.png", "assets/tosilab-favicon.webp",
   "assets/tosilab-monograma.png", "assets/tosilab-monograma.webp", "assets/tosilab-foto-portada.png",

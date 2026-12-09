@@ -31,6 +31,10 @@ const openBlock = document.querySelector("[data-open-block]");
 const openBooking = document.querySelector("[data-open-booking]");
 const bookingForm = document.querySelector("[data-manual-booking]");
 const bookingDialog = bookingForm.closest("dialog");
+const clientEditor = document.querySelector("#client-editor");
+const clientPicker = document.querySelector("#client-picker");
+const openClient = document.querySelector("[data-open-client]");
+let clientsView, clientsModule, bookingClient;
 const renameForm = document.querySelector("[data-rename-booking]");
 const renameDialog = renameForm.closest("dialog");
 let renameTarget = null;
@@ -135,8 +139,10 @@ function locked() {
   login.hidden = false;
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
-  panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = true;
-  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas"]) document.querySelector(section).hidden = true;
+  panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = openClient.hidden = true;
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes"]) document.querySelector(section).hidden = true;
+  clientsView?.clear();
+  setBookingClient(null);
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
   calendarGrid.replaceChildren();
@@ -248,6 +254,8 @@ async function run(task, success, options = {}) {
       : error.message === "not_archived" ? "El servicio no está archivado."
       : error.message === "client_name" ? "Ingresá el nombre del cliente (hasta 80 caracteres)."
       : error.message === "booking_not_editable" ? "Este turno ya no está pendiente ni confirmado. Volvé a cargar la agenda."
+      : error.message === "client_conflict" ? "La ficha o el vínculo cambió. Volvé a abrir los datos antes de guardar."
+      : error.message === "client_not_found" ? "No se encontró la ficha o el turno. Actualizá los datos."
       : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio visible en las turneras y con duración configurada."
       : error.message === "slot" ? "Revisá el día y la hora. Elegí un horario futuro en múltiplos de 5 minutos."
       : error.message === "unavailable" ? "Ese horario no está libre o queda fuera de la atención. Elegí otro."
@@ -320,6 +328,10 @@ function renderSlot(day, slot) {
         openDialog(renameDialog);
       });
       controls.append(rename);
+      controls.append(bookingClientButton(slot, () => loadWeek(null, day)));
+      if (slot.status === "pending" && !slot.client_id) {
+        controls.append(bookingClientButton(slot, () => loadWeek(null, day), true));
+      }
     }
     const actions = slot.status === "pending" ? [["confirm", "Confirmar"], ["cancel", "Cancelar turno"]]
       : slot.status === "confirmed" ? [["complete", "Marcar completado"], ["no_show", "Registrar ausencia"], ["cancel", "Cancelar turno"]]
@@ -1078,29 +1090,80 @@ async function loadStatistics() {
   }
 }
 
+function clientUI() {
+  if (clientsView) return Promise.resolve(clientsView);
+  clientsModule ??= import("/agenda-clients-ui.js?v=1").then(module =>
+    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge })
+  ).catch(error => { clientsModule = null; throw error; });
+  return clientsModule;
+}
+
+function setBookingClient(client) {
+  bookingClient = client;
+  const name = client ? client.first_name + " " + client.last_name : "";
+  bookingForm.querySelector("[data-booking-client-label]").textContent = name;
+  bookingForm.querySelector("[data-clear-booking-client]").hidden = !client;
+  if (client && !bookingForm.elements.client_name.value.trim() && name.length <= 80) {
+    bookingForm.elements.client_name.value = name;
+  }
+}
+
+function bookingClientButton(row, reload, confirm = false) {
+  const control = element("button", confirm ? "Confirmar con ficha" : row.client_id ? "Cambiar ficha" : "Vincular ficha");
+  control.type = "button";
+  control.className = "action-quiet";
+  control.setAttribute("aria-haspopup", "dialog");
+  control.setAttribute("aria-controls", clientPicker.id);
+  control.addEventListener("click", () => withClientUI(ui => ui.pick({
+    title: confirm ? "Confirmar con una ficha" : "Vincular turno a una ficha",
+    unlinkAllowed: !confirm && Boolean(row.client_id),
+    success: confirm ? "Turno confirmado." : "Vínculo actualizado.",
+    async apply(client) {
+      if (confirm) await request("", { day: row.day, id: row.id, action: "confirm", client_id: client.id });
+      else await request("/clients", { action: "link", id: row.id, client_id: client?.id ?? null, expected_client_id: row.client_id ?? null });
+      await reload();
+    }
+  })));
+  return control;
+}
+
+async function withClientUI(action) {
+  if (busy || !authorization) return;
+  try {
+    const ui = await clientUI();
+    if (!busy && authorization) action(ui);
+  } catch {
+    showStatus("No se pudo abrir Clientes. Probá recargar el panel.", "error");
+  }
+}
+
 async function showSection(hash) {
   const catalog = hash === "#servicios";
   const configuration = hash === "#configuracion";
   const history = hash === "#historial";
   const stats = hash === "#estadisticas";
+  const clients = hash === "#clientes";
   if (catalog) renderCatalog((await request("/catalog")).services);
   else if (history) await loadHistory();
   else if (configuration) await loadSettings();
+  else if (clients) await (await clientUI()).load();
   else if (stats && !login.hidden) await loadStatistics();
   else if (!stats) await loadWeek();
-  document.querySelector("#horarios").hidden = catalog || configuration || history || stats;
+  document.querySelector("#horarios").hidden = catalog || configuration || history || stats || clients;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
   statistics.hidden = !stats;
-  document.querySelector("[data-title]").textContent = catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
-  document.querySelector("[data-panel-location]").textContent = catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  document.querySelector("#clientes").hidden = !clients;
+  document.querySelector("[data-title]").textContent = clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-panel-location]").textContent = clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
   panelTopline.hidden = false;
-  openBlock.hidden = catalog || history || configuration || stats;
+  openBlock.hidden = catalog || history || configuration || stats || clients;
   openBooking.hidden = openBlock.hidden;
   openCatalog.hidden = !catalog;
+  openClient.hidden = !clients;
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (clients ? "#clientes" : catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (stats && login.hidden) await loadStatistics();
@@ -1162,6 +1225,12 @@ async function loadHistory() {
         reference.className = "history-reference-time";
         reference.setAttribute("aria-hidden", "true");
         cell.append(reference);
+      }
+      if (index === 2 && row.record_type === "booking") {
+        const association = element("div");
+        association.className = "client-association";
+        association.append(bookingClientButton(row, loadHistory));
+        cell.append(association);
       }
       tr.append(cell);
     });
@@ -1369,16 +1438,21 @@ openBlock.addEventListener("click", () => {
   openDialog(blockDialog);
 });
 openCatalog.addEventListener("click", () => openDialog(catalogDialog));
+openClient.addEventListener("click", () => withClientUI(ui => ui.edit()));
+bookingForm.querySelector("[data-choose-booking-client]").addEventListener("click", () =>
+  withClientUI(ui => ui.pick({ title: "Elegir ficha para el turno", apply: setBookingClient })));
+bookingForm.querySelector("[data-clear-booking-client]").addEventListener("click", () => setBookingClient(null));
 openBooking.addEventListener("click", () => {
   const day = weekDays.find(item => item.day === selectedDay);
   openManualBooking(selectedDay || dayFormat.format(new Date()), day?.upcoming[0]);
 });
-bookingDialog.addEventListener("close", () => bookingForm.reset());
+bookingDialog.addEventListener("close", () => { bookingForm.reset(); setBookingClient(null); });
 bookingForm.addEventListener("submit", event => {
   event.preventDefault();
   const { day, time, service, status, client_name } = Object.fromEntries(new FormData(bookingForm));
   run(async () => {
-    const saved = await request("", { action: "createBooking", day, time, service, status, client_name });
+    const saved = await request("", { action: "createBooking", day, time, service, status, client_name,
+      ...(bookingClient ? { client_id: bookingClient.id } : {}) });
     selectedDay = day;
     week = shift(day, -((asDate(day).getUTCDay() + 6) % 7));
     bookingDialog.close();
@@ -1402,7 +1476,7 @@ renameForm.addEventListener("submit", event => {
     selectDay(day, id);
   }, "Nombre actualizado.");
 });
-for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog]) {
+for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker]) {
   dialog.addEventListener("click", event => {
     if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
   });

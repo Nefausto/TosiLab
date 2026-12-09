@@ -165,7 +165,7 @@ function createClients(database, transact) {
     const phone = query && /^\+?[0-9 ().-]+$/.test(query) ? query.replace(/\D/g, "") : "";
     const anchor = cursor ? database.prepare("SELECT name_key, id FROM agenda_clients WHERE id = ?").all(cursor)[0] : null;
     if (cursor && !anchor) return invalid;
-    const clients = database.prepare(`SELECT ${clientColumns} FROM agenda_clients
+    const clients = database.prepare(`SELECT ${clientColumns}, merged_into FROM agenda_clients
       WHERE (? = 'all' OR (archived_at IS NULL) = (? = 'active'))
         AND (? = '' OR instr(name_key, ?) > 0 OR instr(reverse_name_key, ?) > 0 OR (? <> '' AND instr(phone_key, ?) > 0))
         AND (? IS NULL OR (name_key, id) > (?, ?))

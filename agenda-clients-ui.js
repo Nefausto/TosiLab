@@ -1,0 +1,244 @@
+export function mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge }) {
+  const view = document.querySelector("#clientes");
+  const filters = view.querySelector("[data-client-filters]");
+  const directory = view.querySelector("[data-client-list]");
+  const directoryStatus = view.querySelector("[data-client-list-status]");
+  const more = view.querySelector("[data-client-more]");
+  const profile = view.querySelector("[data-client-profile]");
+  const editor = document.querySelector("#client-editor");
+  const form = editor.querySelector("[data-client-editor]");
+  const picker = document.querySelector("#client-picker");
+  const pickerForm = picker.querySelector("[data-client-picker-form]");
+  const pickerResults = picker.querySelector("[data-client-picker-results]");
+  const pickerMore = picker.querySelector("[data-client-picker-more]");
+  const unlink = picker.querySelector("[data-client-unlink]");
+  let editTarget, chooseTarget, directoryPage, pickerPage;
+  const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
+  const date = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
+  const name = client => [client.first_name, client.last_name].join(" ");
+  const summary = row => row ? `${row.day.split("-").reverse().join("/")} · ${row.time}` : "Sin registro";
+  const pickerStatus = picker.querySelector("[data-dialog-status]");
+  function button(label, handler, className = "") {
+    const control = element("button", label);
+    control.type = "button";
+    control.className = className;
+    control.addEventListener("click", () => handler(control));
+    return control;
+  }
+  function row(client, action) {
+    const item = element("li");
+    item.append(button(name(client) + (client.merged_into ? " · Fusionada" : client.archived_at !== null ? " · Archivada" : "")
+      + (client.phone ? " · " + client.phone : "") + (client.email ? " · " + client.email : "")
+      + " · " + client.id.slice(0, 8), control => action(client, control), "action-quiet"));
+    return item;
+  }
+  async function list(filters, after, target, status, onPick, excludedId) {
+    const payload = { action: "search", ...filters, ...(after ? { after } : {}) };
+    const result = await request("/clients", payload);
+    const entries = result.clients.filter(entry => entry.id !== excludedId);
+    if (!after) target.replaceChildren();
+    target.append(...entries.map(client => row(client, onPick)));
+    status.textContent = target.children.length ? `${target.children.length} fichas encontradas.` : "No se encontraron fichas.";
+    return { filters, after: result.next };
+  }
+  async function load(after = null) {
+    const applied = after ? directoryPage.filters : Object.fromEntries(new FormData(filters));
+    directoryPage = await list(applied, after, directory, directoryStatus, (client, control) =>
+      run(() => openProfile(client.id), "", { control, quiet: true }));
+    more.hidden = !directoryPage.after;
+  }
+  function edit(client = null) {
+    if (editor.open) return;
+    editTarget = client;
+    editor.querySelector("h2").textContent = client ? "Editar ficha" : "Nueva ficha";
+    form.reset();
+    if (client) {
+      for (const key of ["first_name", "last_name", "phone", "email"]) form.elements[key].value = client[key] ?? "";
+      form.elements.communication_consent.checked = client.communication_consent_at != null;
+    }
+    openDialog(editor);
+  }
+  function clearPicker() {
+    chooseTarget = null;
+    pickerPage = null;
+    pickerForm.reset();
+    pickerResults.replaceChildren();
+    pickerMore.hidden = unlink.hidden = true;
+    pickerStatus.textContent = "";
+  }
+  function pick({ title, apply, unlinkAllowed = false, excludedId, verify, success }) {
+    if (picker.open) return;
+    clearPicker();
+    chooseTarget = { apply, excludedId, verify, success };
+    picker.querySelector("h2").textContent = title;
+    unlink.hidden = !unlinkAllowed;
+    openDialog(picker);
+    run(() => loadPicker(), "", { quiet: true });
+  }
+  async function selectClient(client, control) {
+    const selection = chooseTarget;
+    if (!selection || (selection.verify && !await selection.verify(client)) || chooseTarget !== selection) return;
+    await run(async () => {
+      await selection.apply(client);
+      if (picker.open) picker.close();
+    }, selection.success || "", { control });
+  }
+  async function loadPicker(after = null) {
+    const selection = chooseTarget;
+    if (!selection) return;
+    const applied = after ? pickerPage.filters : { q: pickerForm.elements.q.value };
+    pickerPage = await list(applied, after, pickerResults, pickerStatus, selectClient, selection.excludedId);
+    pickerMore.hidden = !pickerPage.after;
+  }
+  function showHistory(holder, rows) {
+    const tbody = holder.querySelector("tbody");
+    for (const item of rows) {
+      const tr = element("tr");
+      tr.append(element("td", summary(item)), element("td", item.service_name_snapshot || "Sin servicio registrado"),
+        element("td", item.service_duration_snapshot == null ? "Sin dato" : item.service_duration_snapshot + " min"),
+        element("td", historyPrice(item)));
+      const state = element("td");
+      state.append(stateBadge(item.status, "history-state"));
+      tr.append(state);
+      tbody.append(tr);
+    }
+  }
+  async function openProfile(id) {
+    const path = "/clients?" + new URLSearchParams({ id, profile: "1" });
+    const data = await request(path);
+    const { client, counts } = data;
+    const heading = element("h2", name(client));
+    heading.tabIndex = -1;
+    profile.replaceChildren(heading);
+    const contacts = element("p", [client.phone, client.email].filter(Boolean).join(" · ") || "Sin datos de contacto");
+    const status = client.merged_into ? "Fusionada" : client.archived_at !== null ? "Archivada" : "Activa";
+    profile.append(element("p", `${status} · Alta: ${date.format(client.created_at)} · ${client.communication_consent_at == null ? "Sin consentimiento de comunicación" : "Con consentimiento de comunicación"}`), contacts);
+    const actions = element("div");
+    actions.className = "client-profile-actions";
+    if (client.merged_into) actions.append(button("Ver ficha de destino", () => run(() => openProfile(client.merged_into), "", { quiet: true })));
+    else {
+      if (client.archived_at === null) {
+        actions.append(button("Editar ficha", () => edit(client)));
+        actions.append(button("Archivar ficha", async control => {
+          if (!await confirmAction("Archivar ficha", name(client) + " ya no podrá seleccionarse para nuevos turnos. Se conserva su historial.", "Archivar ficha")) return;
+          await run(async () => {
+            await request("/clients", { action: "archive", id, revision: client.revision });
+            await load();
+            await openProfile(id);
+          }, "Ficha archivada.", { control });
+        }, "action-danger"));
+      }
+      actions.append(button("Fusionar ficha", () => pick({
+        title: "Elegir ficha de destino", excludedId: id, success: "Fichas fusionadas.",
+        verify: target => confirmAction("Confirmar fusión",
+          `La ficha ${name(client)} se archivará y sus turnos quedarán vinculados a ${name(target)}. No se copia el consentimiento. No se puede deshacer desde el panel.`, "Fusionar fichas"),
+        async apply(target) {
+          await request("/clients", { action: "merge", id, revision: client.revision, target_id: target.id, target_revision: target.revision });
+          await load();
+          await openProfile(target.id);
+        }
+      })));
+    }
+    profile.append(actions);
+    if (data.possible_duplicates.length) {
+      const suggestions = element("ul");
+      for (const candidate of data.possible_duplicates) {
+        const item = element("li");
+        const reasons = [["same_name", "nombre"], ["same_phone", "teléfono"], ["same_email", "correo"]]
+          .filter(([key]) => candidate[key]).map(([, label]) => label);
+        item.append(button(`${name(candidate)} · ${reasons.join(", ")}`, control =>
+          run(() => openProfile(candidate.id), "", { control, quiet: true }), "action-quiet"));
+        suggestions.append(item);
+      }
+      profile.append(element("h3", "Posibles duplicados"), suggestions);
+    }
+    const metrics = element("dl");
+    metrics.className = "panel-metrics";
+    for (const [label, value] of [
+      ["Reservas registradas", counts.total], ["Completadas", counts.completed], ["Canceladas", counts.cancelled], ["Ausencias", counts.no_show],
+      ["Primera sesión", summary(data.first_session)], ["Última sesión", summary(data.last_session)], ["Próximo turno", summary(data.next_appointment)],
+      ["Valor histórico (no cobrado)", counts.known_price_count ? money.format(counts.known_historical_value) : "Sin dato"]
+    ]) {
+      const metric = element("div");
+      metric.className = "week-metric";
+      metric.append(element("dt", label), element("dd", String(value)));
+      metrics.append(metric);
+    }
+    profile.append(metrics, element("p", `Precio histórico disponible en ${counts.known_price_count} de ${counts.completed} sesiones completadas.`));
+    if (data.services.length) {
+      const services = element("ul");
+      services.append(...data.services.map(service =>
+        element("li", `${service.service_name_snapshot || "Servicio sin nombre guardado"} · ${service.total}`)));
+      profile.append(element("h3", "Servicios utilizados"), services);
+    }
+    profile.append(element("h3", "Historial individual"));
+    if (!data.history.length) profile.append(element("p", "No hay turnos vinculados."));
+    else {
+      const scroll = element("div");
+      scroll.className = "history-scroll";
+      scroll.tabIndex = 0;
+      scroll.setAttribute("role", "region");
+      scroll.setAttribute("aria-label", "Historial individual de turnos");
+      const table = element("table");
+      table.className = "history-table";
+      const head = element("thead");
+      const tr = element("tr");
+      for (const title of ["Fecha y hora", "Servicio", "Duración", "Precio histórico", "Estado"]) {
+        const th = element("th", title);
+        th.scope = "col";
+        tr.append(th);
+      }
+      head.append(tr);
+      table.append(head, element("tbody"));
+      scroll.append(table);
+      showHistory(table, data.history);
+      profile.append(scroll);
+      let page = data.next;
+      const next = button("Ver más turnos", control => run(async () => {
+        const result = await request(path + "&after=" + encodeURIComponent(page));
+        showHistory(table, result.history);
+        page = result.next;
+        next.hidden = !page;
+        if (!page) scroll.focus();
+      }, "", { control, quiet: true }));
+      next.hidden = !page;
+      profile.append(next);
+    }
+    profile.hidden = false;
+    if (!picker.open && !editor.open) heading.focus();
+  }
+  filters.addEventListener("submit", event => {
+    event.preventDefault();
+    run(() => load());
+  });
+  more.addEventListener("click", () => { if (directoryPage?.after) run(() => load(directoryPage.after)); });
+  pickerForm.addEventListener("submit", event => { event.preventDefault(); run(() => loadPicker(), "", { quiet: true }); });
+  pickerMore.addEventListener("click", () => { if (pickerPage?.after) run(() => loadPicker(pickerPage.after), "", { quiet: true }); });
+  unlink.addEventListener("click", () => selectClient(null, unlink));
+  picker.addEventListener("close", clearPicker);
+  editor.addEventListener("close", () => { form.reset(); editTarget = null; });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const target = editTarget;
+    const { first_name, last_name, phone, email } = Object.fromEntries(new FormData(form));
+    run(async () => {
+      const { client } = await request("/clients", { action: target ? "update" : "create",
+        ...(target ? { id: target.id, revision: target.revision } : {}), first_name, last_name, phone, email,
+        communication_consent: form.elements.communication_consent.checked });
+      editor.close();
+      await load();
+      await openProfile(client.id);
+    }, "Ficha guardada.");
+  });
+  return { load, pick, edit, openProfile, clear() {
+    filters.reset();
+    directory.replaceChildren();
+    directoryStatus.textContent = "";
+    profile.replaceChildren();
+    profile.hidden = more.hidden = true;
+    directoryPage = null;
+    clearPicker();
+    form.reset();
+    editTarget = null;
+  } };
+}
