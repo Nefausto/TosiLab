@@ -625,6 +625,7 @@ function createAgenda(database, adminKey, options = {}) {
         catch { funnelReport = null; }
       }
       return json(response, 200, { ...result, financial: finance.report(period.from, period.to, clock, historyRetentionMs),
+        followups: followups.report(period.from, period.to, clock), goals: planning.report(period.from, period.to),
         ...(funnelReport !== undefined ? { funnel: funnelReport } : {}) });
     }
     if (adminFunnel) {

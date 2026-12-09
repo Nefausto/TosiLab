@@ -77,6 +77,35 @@ function statisticsFixture() {
   return { db, call, add, statistics, now };
 }
 
+test("shared statistics aggregate goals and follow-ups and export numbers without private records", async () => {
+  const { db, call, statistics } = statisticsFixture();
+  const { client: person } = await call("admin/clients", { action: "create", first_name: "Privado QA",
+    last_name: "No exportar", phone: "+12025550145", communication_consent: false }, true);
+  const schedule = (due_on, kind) => call("admin/followups", { action: "create", client_id: person.id, kind, due_on }, true);
+  const { task } = await schedule("2026-12-20", "manual");
+  await schedule("2026-12-09", "post_session");
+  await call("admin/followups", { action: "resolve", id: task.id, revision: 1, status: "completed" }, true);
+  db.prepare("UPDATE agenda_followups SET due_on='2026-12-08' WHERE status='pending'").run();
+  await call("admin/planning", { action: "save_goal", cadence: "month", kind: "completed",
+    day: "2026-12-09", target: 12, revision: 0 }, true);
+  assert.equal((await call("admin/statistics?period=month")).status, 401);
+  const data = await statistics("period=custom&from=2026-12-01&to=2026-12-09");
+  assert.deepEqual(data.followups, { scheduled: { total: 1, pending: 1, postponed: 0, overdue: 1 },
+    resolved: { completed: 1, cancelled: 0 }, through: "2026-12-09" });
+  assert.deepEqual(data.goals, { week: 0, month: 1, quarter: 0, year: 0 });
+  const past = await statistics("period=custom&from=2026-12-01&to=2026-12-08");
+  assert.equal(past.followups.resolved.completed, 0);
+  assert.doesNotMatch(JSON.stringify(data), /Privado QA|12025550145|No exportar/);
+  const { aggregateCsv, statisticsFilename } = await import("./agenda-statistics-export.mjs");
+  const csv = aggregateCsv({ ...data, acquisition: { booking: [{ name: "=FORMULA_PRIVADA", reservations: 0 }] },
+    services: [{ name: "no-exportar-servicio" }] });
+  assert.equal(csv.charCodeAt(0), 0xfeff);
+  assert.match(csv, /"Tareas completadas";"1";"cantidad";"observado"/);
+  assert.match(csv, /"Tasa de realización";"";"%";"sin datos"/);
+  assert.doesNotMatch(csv, /FORMULA_PRIVADA|Privado QA|12025550145|no-exportar-servicio/);
+  assert.equal(statisticsFilename(data), "tosilab-estadisticas-2026-12-01-2026-12-09.csv");
+});
+
 test("planning goals share real denominators, calendar periods, revisions and observed progress", async () => {
   const { db, call, add, now } = statisticsFixture();
   const path = "admin/planning";

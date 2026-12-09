@@ -128,7 +128,22 @@ function createFollowups(database, transact, validDay) {
       return invalid;
     });
   }
-  return { read, write };
+  function report(from, to, clock) {
+    const [scheduled] = database.prepare(`SELECT COUNT(*) AS total,
+      COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,
+      COUNT(CASE WHEN status = 'postponed' THEN 1 END) AS postponed,
+      COUNT(CASE WHEN status IN ('pending', 'postponed') AND due_on < ? THEN 1 END) AS overdue
+      FROM agenda_followups WHERE due_on BETWEEN ? AND ?`).all(clock.day, from, to);
+    const through = to < clock.day ? to : clock.day;
+    const fromEpoch = from < "1900-01-01" ? 0 : clock.dayStart(from);
+    const limit = through === clock.day ? clock.now + 1 : clock.dayStartAfter(through);
+    const [resolved] = database.prepare(`SELECT
+      COUNT(CASE WHEN status = 'completed' THEN 1 END) AS completed,
+      COUNT(CASE WHEN status = 'cancelled' THEN 1 END) AS cancelled
+      FROM agenda_followups WHERE resolved_at >= ? AND resolved_at < ?`).all(fromEpoch, limit);
+    return { scheduled, resolved, through };
+  }
+  return { read, write, report };
 }
 
 module.exports = { createFollowups, migrateFollowups };

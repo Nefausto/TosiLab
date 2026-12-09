@@ -22,7 +22,7 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 | TOSI-023 / D | Funcionalidades locales | Panel, métricas y plantillas sujetos a consentimiento vigente. Pendiente definir conservación definitiva antes de publicar. |
 | TOSI-024 / D | Integrado localmente | Captura y tablero verificados con y sin medición. Activación pública excluida y sujeta a revisión de privacidad y rendimiento real. |
 | TOSI-025 / D | Integrado localmente | API y panel de metas, evolución y escenarios dentro de Estadísticas. Pendiente validación integral de fase E. |
-| Consolidación / E | Pendiente | Estadísticas integradas, regresión completa, teclado, movimiento reducido, anchos 320/390/768/1024/1440, rendimiento comparable y estabilidad con recuperación. |
+| Consolidación / E | En ejecución local | Informe y CSV integrados; pendientes auditoría, estabilidad comercial acotada y matriz final de accesibilidad/rendimiento. |
 
 **Decisiones de diseño**
 
@@ -174,3 +174,10 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 - Wrangler/Chromium: acceso privado, alta de una meta, guardado de referencia, diferencia de hipótesis y restauración de ambas tablas. La regresión de reservas y WhatsApp interceptado también pasó.
 - Estadísticas reúne metas y simulador bajo el filtro de período existente. El formulario de meta es modal; evolución bajo demanda en gráfico SVG y tabla accesible. Simular no guarda; reemplazar la referencia es una acción separada que pide confirmación. El panel muestra subtotales, resultados, comparación, datos faltantes y proyección cuando hay muestra. No se crearon metas comerciales reales.
 - Chrome/Wrangler verificó guardado, edición, evolución, agregar y quitar un tipo de sesión, cálculo, confirmación de referencia, período sin metas y limpieza al cerrar sesión. Verificación de ancho a 320/390/768/1024/1440 y revisión visual a 390/1440. La restauración aislada recupera las metas y la referencia anteriores.
+
+## E — Integración y exportación de Estadísticas
+
+- El filtro compartido agrega seguimiento por fecha prevista y por resolución, y cuenta metas que se cruzan con el período. Reutiliza agregaciones sin cálculos sobre listados paginados ni nuevos endpoints. El menú conserva enlaces y estados activos, agrupados en Gestión, Comercial y Análisis; seguimiento y objetivos siguen dentro de sus secciones.
+- Exportación CSV agregada del informe visible: valores conocidos, calidad, unidad y cobertura. Solo serializa etiquetas fijas y fechas/números validados; excluye fichas, nombres de servicios/campañas, identificadores, mensajes y datos de pago. Al cerrar sesión se limpia el informe que alimenta la exportación. Sin dependencias ni migraciones nuevas.
+- 94/94 pruebas Node: permisos del informe, períodos de seguimiento, ausencia de datos privados en CSV y diferencia entre vacío y cero. Próximo: estrés comercial acotado con verificación de SQLite y recuperación, auditoría de seguridad, rendimiento y accesibilidad integrales.
+- Wrangler/Chromium verificó descarga real por teclado, ausencia de datos privados en el archivo y retiro del control al cerrar sesión; también pasó reserva, WhatsApp interceptado, integridad y restauración. workerd comprobó Calendar con CREATE retenido y DELETE compensatorio; las dos bases históricas de `qa-migrations.cjs` pasaron arranque repetido y restauración. Sin credenciales ni fuentes productivas.

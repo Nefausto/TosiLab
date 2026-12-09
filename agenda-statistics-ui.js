@@ -195,6 +195,19 @@ function funnelGroup(report) {
   return view;
 }
 
+function followupsGroup(report) {
+  const { scheduled, resolved } = report;
+  return group("Fidelizaci\u00f3n",
+    metricGrid([
+      ["Tareas previstas", present(scheduled.total), "Tareas con fecha prevista vigente dentro del per\u00edodo seleccionado."],
+      ["Pendientes o postergadas", present(scheduled.pending + scheduled.postponed), "Tareas previstas a\u00fan abiertas."],
+      ["Vencidas sin resolver", present(scheduled.overdue), "Tareas abiertas del per\u00edodo con fecha prevista anterior a hoy."],
+      ["Tareas completadas", present(resolved.completed), "Tareas completadas seg\u00fan su fecha de resoluci\u00f3n, aunque la fecha prevista fuera otra."],
+      ["Tareas canceladas", present(resolved.cancelled), "Tareas canceladas seg\u00fan su fecha de resoluci\u00f3n."]
+    ]),
+    node("p", "El seguimiento se registra manualmente. Una tarea completada no confirma que se haya enviado un mensaje."));
+}
+
 export function renderStatistics(view, data) {
   const { counts, quality, comparison, money: amounts } = data;
   const rangeLine = node("p", "Período: " + range(data.range) + " · Actualizado: " + timestamp.format(data.generatedAt), "statistics-range");
@@ -263,8 +276,9 @@ export function renderStatistics(view, data) {
   ]), node("p", "Exclusiones: " + Object.entries({ duplicates: "duplicados", blocks: "bloqueos", expired: "vencidos", retention: "fuera de retención", invalid: "inválidos" })
     .map(([key, label]) => quality.excluded[key] + " " + label).join(" · ") + "."),
   node("p", "Los registros finalizados se conservan " + quality.retentionDays + " días desde su última modificación si esa fecha existe. No se pueden reconstruir los registros ya depurados; el histórico no equivale a toda la actividad del negocio."));
-  view.replaceChildren(rangeLine, primary, economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []),
+  view.replaceChildren(rangeLine, group("Resumen general", primary), economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []),
     ...(data.acquisition ? [acquisitionGroup(data.acquisition)] : []),
+    ...(data.followups ? [followupsGroup(data.followups)] : []),
     ...(Object.hasOwn(data, "funnel") ? [funnelGroup(data.funnel)] : []),
     ...(Object.hasOwn(data, "financial") ? [financeReportView(data.financial)] : []), trends, previous, qualityView);
 }

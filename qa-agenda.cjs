@@ -97,7 +97,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-planning-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-statistics-export.mjs", "agenda-planning-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -907,6 +907,7 @@ async function verify(cli, browserType) {
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Clientes", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Captación", exact: true }).waitFor();
+    await admin.locator("#estadisticas").getByRole("heading", { name: "Fidelización", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Vouchers y señas", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByText("Clientes únicos atendidos", { exact: false }).first().waitFor();
     await admin.locator("#estadisticas").getByLabel("Cómo se calcula: Primera vuelta observada", { exact: true }).waitFor();
@@ -930,6 +931,12 @@ async function verify(cli, browserType) {
       assert.equal(observations.length, 0);
     }
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
+    const [exported] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("button", { name: "Exportar CSV" }).press("Enter")]);
+    assert.match(exported.suggestedFilename(), /^tosilab-estadisticas-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/);
+    const exportData = fs.readFileSync(await exported.path(), "utf8");
+    assert.match(exportData, /Tareas completadas/);
+    assert.match(exportData, /Cobros netos registrados/);
+    assert.doesNotMatch(exportData, /Persona UI|example\.invalid|Campaña ficticia|555-0198|Bearer/);
     const planning = admin.locator("[data-planning]");
     await planning.locator(":scope > summary").press("Enter");
     const newGoal = planning.getByRole("button", { name: "Nueva meta" });
@@ -1004,6 +1011,7 @@ async function verify(cli, browserType) {
     assert.deepEqual(afterInquiry.days.map(item => [item.summary, item.rows]), beforeInquiry.days.map(item => [item.summary, item.rows]));
     assert.deepEqual((await api("catalog")).services, initialCatalog);
     await admin.getByRole("button", { name: "Cerrar sesión" }).click();
+    assert.equal(await admin.getByRole("button", { name: "Exportar CSV" }).count(), 0);
     assert.equal(await profile.innerText(), "");
     assert.equal(await admin.locator("[data-client-list]").innerText(), "");
     assert.equal(await admin.locator("[data-finance-movements]").innerText(), "");

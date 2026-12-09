@@ -192,7 +192,13 @@ function createPlanning(database, transact, validDay, observe) {
     return { weeks, sessions_week: sufficient ? total / weeks.length : null,
       sessions_month: sufficient ? total / weeks.length * 52 / 12 : null };
   }
-  return { listing, detail,
+  function report(from, to) {
+    const items = Object.fromEntries(cadenceList.map(cadence => [cadence, 0]));
+    for (const row of database.prepare(`SELECT cadence, COUNT(*) AS count
+      FROM agenda_goals WHERE starts_on <= ? AND ends_on >= ? GROUP BY cadence`).all(to, from)) items[row.cadence] = row.count;
+    return items;
+  }
+  return { listing, detail, report,
     write(input, clock) {
       if (!input || Array.isArray(input)) return invalid;
       if (input.action === "simulate" || input.action === "save_baseline") {

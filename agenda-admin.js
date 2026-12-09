@@ -8,6 +8,8 @@ const historyFilters = document.querySelector("[data-history-filters]");
 const historyResults = document.querySelector("[data-history-results]");
 const statistics = document.querySelector("#estadisticas");
 const statsFilters = statistics.querySelector("[data-statistics-filters]");
+const statsExport = statistics.querySelector("[data-statistics-export]");
+let currentStatistics;
 const planningPanel = statistics.querySelector("[data-planning]");
 let planningView, planningModule, planningPeriod;
 const catalogList = document.querySelector("[data-catalog-list]");
@@ -174,6 +176,8 @@ function locked() {
   historyResults.replaceChildren();
   statistics.querySelector("[data-statistics-content]").replaceChildren();
   statistics.querySelector("[data-statistics-status]").textContent = "";
+  currentStatistics = null;
+  statsExport.hidden = true;
   statsFilters.reset();
   syncStatisticsDates();
   catalogCreateForm.reset();
@@ -1104,12 +1108,15 @@ async function loadStatistics() {
   const view = statistics.querySelector("[data-statistics-content]");
   const submit = statsFilters.querySelector('[type="submit"]');
   submit.disabled = true;
+  statsExport.disabled = true;
   view.setAttribute("aria-busy", "true");
   status.textContent = "Cargando estadísticas…";
   try {
     const query = new URLSearchParams(new FormData(statsFilters));
-    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=7")]);
+    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=8")]);
     ui.renderStatistics(view, data);
+    currentStatistics = data;
+    statsExport.hidden = false;
     status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";
     planningPeriod = query.toString();
     if (planningPanel.open && planningView) await planningView.load(planningPeriod);
@@ -1123,9 +1130,28 @@ async function loadStatistics() {
       : "No se pudieron cargar las estadísticas. Volvé a seleccionar Aplicar.") + previous;
   } finally {
     submit.disabled = false;
+    statsExport.disabled = false;
     view.removeAttribute("aria-busy");
   }
 }
+
+statsExport.addEventListener("click", () => {
+  const report = currentStatistics;
+  if (!report || !authorization) return;
+  void run(async () => {
+    const { aggregateCsv, statisticsFilename } = await import("/agenda-statistics-export.mjs?v=1");
+    if (!authorization || currentStatistics !== report) return;
+    const link = element("a");
+    const url = URL.createObjectURL(new Blob([aggregateCsv(report)], { type: "text/csv;charset=utf-8" }));
+    link.href = url;
+    link.download = statisticsFilename(report);
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, "", { control: statsExport, quiet: true });
+});
 
 planningPanel.addEventListener("toggle", () => {
   if (!planningPanel.open || !planningPeriod || !authorization) return;

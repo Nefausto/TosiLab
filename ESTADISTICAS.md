@@ -36,6 +36,12 @@ TOSI-023 distingue el alta de una ficha de su primera sesión completada conserv
 
 Los tramos 30/60/90 son acumulativos y usan la última sesión completada observada antes o durante el cierre del intervalo, limitado a hoy. Incluyen solo fichas con alguna visita conservada; no estiman abandono ni clasifican personas. La ficha individual permite filtrar su propia frecuencia por fecha. Los cambios de vínculo, fusiones y la conservación del historial afectan lo que hoy puede observarse sobre un período anterior.
 
+## Seguimiento y exportación agregada
+
+Fidelización cuenta las tareas previstas por su fecha vigente, incluidas las postergadas por la nueva fecha; las completadas y canceladas se cuentan por la fecha de resolución. Son tareas administrativas, no evidencia de mensajes enviados. Las metas exportadas se cuentan por frecuencia si su período se cruza con el filtro.
+
+«Exportar CSV» usa el mismo informe mostrado en Estadísticas, no filas de páginas individuales. Incluye período, valor, unidad y cobertura: un dato desconocido queda vacío. Usa UTF-8, punto y coma como separador y coma decimal para configuración regional argentina. No contiene IDs, nombres libres, teléfonos, correos, notas, plantillas, datos de pago ni detalles de fichas. El desglose nominal de campañas y servicios permanece en el panel privado; el CSV contiene indicadores y totales agregados. Conversión solo aparece si el prototipo local estuvo habilitado.
+
 Las altas se cuentan por fecha local de ficha y excluyen las fichas absorbidas por fusión. Cancelaciones, ausencias y turnos sin vínculo no se cuentan como clientes atendidos. El endpoint no devuelve identificadores ni datos personales y no reconstruye datos purgados. Ver [hoja de ruta maestra](docs/MASTER-ROADMAP.md).
 
 ## Captación (TOSI-020)
