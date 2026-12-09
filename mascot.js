@@ -5,31 +5,34 @@
     storageKey: "tosilab-mini-tosi",
     desktop: "(min-width: 880px)",
     rest: [11000, 19000],
-    roamingSize: 80,
-    curiousSize: 136,
+    roamingSize: 96,
+    curiousSize: 122,
     curiousHandRows: [108, 108, 108, 108, 104, 104, 104, 104, 99, 99, 99, 101],
     walkSpeed: 110,
     contact: { peek: [94, 82], push: [91, 62], point: [93, 46] },
     pushTravel: [0, 0, 0, 0, 0, 0, 2, 5, 2, 0, 0, 0],
     copy: {
       greeting: "¡Hola! Bienvenido a TOSI LAB.",
-      service: "¡Hola! Te ayudo a reservar tu sesión. ¿Qué tipo de masaje te interesa?",
-      date: "¿Qué día te queda cómodo?",
+      welcome: "¡Hola! Soy Faus. Te ayudo a coordinar tu sesión. ¿Qué tipo de masaje te interesa?",
+      service: "¿Qué tipo de masaje te interesa?",
+      date: "¿Qué día te gustaría venir?",
       loading: "Estoy buscando los horarios disponibles.",
-      time: "Elegí uno de los horarios disponibles.",
+      time: "¿Qué horario te queda más cómodo?",
       unavailable: "Revisá el aviso de la turnera antes de seguir.",
-      name: "¿Cómo te llamás? Si preferís, podés dejar este campo vacío.",
-      notes: "Si querés, contame algo que deba tener en cuenta. Es opcional.",
-      ready: "¡Todo listo! Tocá el botón para coordinar tu sesión por WhatsApp.",
+      name: "Si querés, contame cómo te llamás.",
+      notes: "Contame un poco más sobre qué te molesta y si tenés alguna lesión o patología que deba tener en cuenta. Es opcional.",
+      ready: "¡Listo! Podemos coordinar tu sesión por WhatsApp.",
       inquiry: "Esta opción se coordina directamente por WhatsApp.",
       sending: "Estoy esperando la respuesta de la agenda.",
-      success: "¡Genial! Ahora podés coordinar la confirmación por WhatsApp."
+      success: "El horario quedó guardado temporalmente. La confirmación se coordina por WhatsApp."
     },
     links: {
-      ".links a[href^='https://wa.me/']": "push",
+      ".links > a[href^='https://wa.me/']": "push",
       ".website": "visit",
       ".links a[href*='writereview']": "peek",
       ".links a[href*='aD9Xj8rGpx4TvyZc9']": "curious",
+      "[data-mascot-review]": "review",
+      "[data-mascot-social] > a": "social",
       "[data-service-cards] article": "massage"
     }
   };
@@ -69,14 +72,14 @@
   try { enabled = localStorage.getItem(settings.storageKey) !== "off"; } catch {}
   document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
   let manifest, form, observer, field, roaming;
-  let greeted = false, openGreet = false, bookingStage = "", guideActive = false, guideKey = "";
+  let greeted = false, openGreet = false, bookingStage = "", guideActive = false, guideKey = "", guideOwnsSpace = false;
+  const touchVisible = new Set();
+  const touchPlayed = new WeakSet();
   const images = new Map();
 
   function bindTouchCards() {
     if (!disclosure || !("IntersectionObserver" in window)) return;
-    const cards = document.querySelectorAll(
-      "[data-mascot-social] > a, [data-mascot-review], .links > a:has(> .location-preview, > .review-stars), .links > a[href^='https://wa.me/'], .website"
-    );
+    const cards = document.querySelectorAll(Object.keys(settings.links).join(","));
     const dismissals = new Map();
     function clear(card) {
       clearTimeout(dismissals.get(card));
@@ -86,27 +89,29 @@
     const visibility = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const card = entry.target.closest(".website") || entry.target;
-        clear(card);
-        if (!touch.matches || entry.intersectionRatio < .7) continue;
-        card.setAttribute("data-mascot-in-view", "");
-        dismissals.set(card, setTimeout(() => clear(card), card.matches(":has(> .review-stars)") ? 3300 : 2800));
+        if (!touch.matches || entry.intersectionRatio < .7) {
+          touchVisible.delete(card);
+          touchPlayed.delete(card);
+          clear(card);
+          continue;
+        }
+        touchVisible.add(card);
+        if (card.querySelector(".location-preview, .review-stars")) {
+          card.setAttribute("data-mascot-in-view", "");
+          dismissals.set(card, setTimeout(() => clear(card), card.querySelector(".review-stars") ? 3300 : 2800));
+        }
       }
+      nextTouchCard();
     }, { threshold: .7, rootMargin: "-18% 0px -18% 0px" });
     function sync() {
       visibility.disconnect();
       for (const card of cards) {
         card.toggleAttribute("data-touch-card", touch.matches);
+        touchVisible.delete(card);
+        touchPlayed.delete(card);
         clear(card);
         if (!touch.matches) continue;
-        const slot = card.matches(".website") ? card.querySelector(".visit")
-          : card.matches("a[href^='https://wa.me/']") ? card : null;
-        if (slot && !slot.querySelector(".mini-tosi-touch-art")) {
-          const art = document.createElement("span");
-          art.className = "mini-tosi-touch-art";
-          art.setAttribute("aria-hidden", "true");
-          slot.append(art);
-        }
-        visibility.observe(card.matches(".website") && slot ? slot : card);
+        visibility.observe(card.querySelector(".visit") || card);
       }
     }
     touch.addEventListener("change", sync);
@@ -153,7 +158,7 @@
       pushMotion?.cancel();
       pushMotion = null;
     }
-    async function play(name, { flip = false, done, pushTarget, pressTarget } = {}) {
+    async function play(name, { flip = false, done, pressTarget, pressOrigin, lastFrame } = {}) {
       if (!ctx || !enabled || document.hidden) return;
       stop();
       const token = request;
@@ -161,10 +166,12 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       stateTarget.dataset.state = name;
       const data = await loadFrames();
-      if (!data || token !== request) return;
+      if (token !== request) return;
+      if (!data) { done?.(); return; }
       const selected = reduced.matches && name !== "massage" ? "idle" : name;
       const img = await sheet(selected);
-      if (!img || token !== request) return;
+      if (token !== request) return;
+      if (!img) { done?.(); return; }
       const { width, height, columns, frames } = data;
       canvas.width = width;
       canvas.height = height;
@@ -181,21 +188,18 @@
         ctx.drawImage(img, index % columns * width, Math.floor(index / columns) * height,
           width, height, 0, offsetY, width, height);
         if (reduced.matches) return;
-        if (selected === "push" && (pushTarget || pressTarget) && settings.pushTravel[index] !== undefined) {
+        if (selected === "push" && pressTarget && settings.pushTravel[index] !== undefined) {
           // Sample the visual response on the same clock as the sprite.
           if (!pushMotion) {
-            const direction = flip ? -1 : 1;
-            pushMotion = (pressTarget || pushTarget).animate(
-              settings.pushTravel.map(distance => pressTarget
-                ? { scale: String(1 - distance * .006) }
-                : { translate: `${direction * distance}px` }),
+            pushMotion = pressTarget.animate(
+              settings.pushTravel.map(distance => ({ scale: String(1 - distance * .005), transformOrigin: pressOrigin })),
               { duration: settings.pushTravel.length - 1, fill: "both" }
             );
             pushMotion.pause();
           }
           pushMotion.currentTime = index;
         }
-        clock(() => index + 1 < delays.length ? next(index + 1) : done?.(), delays[index]);
+        clock(() => index < Math.min(lastFrame ?? delays.length - 1, delays.length - 1) ? next(index + 1) : done?.(), delays[index]);
       }
       next(0);
     }
@@ -203,7 +207,9 @@
   }
 
   function park(parent = home) {
+    roaming?.target.removeAttribute("data-mini-tosi-actor");
     roaming = null;
+    delete document.documentElement.dataset.miniTosiRoaming;
     canvas.hidden = false;
     canvas.classList.remove("mini-tosi-roaming");
     canvas.style.clipPath = "";
@@ -216,6 +222,7 @@
     park();
     if (disclosure) {
       stop();
+      nextTouchCard();
       return;
     }
     play("idle", { done: () => clock(() => {
@@ -243,14 +250,18 @@
     if (bookingStage === "success") { key = "success"; animation = "celebrate"; }
     else if (bookingStage === "sending") { key = "sending"; animation = "thinking"; }
     else if (bookingStage === "error" || service.disabled) { key = "unavailable"; animation = "thinking"; }
-    else if (!service.value) { key = "service"; target = service; animation = openGreet ? "point" : "greeting"; openGreet = true; }
+    else if (!service.value || active === service) {
+      const welcome = !openGreet || (guideKey === "welcome" && active !== service);
+      key = welcome ? "welcome" : "service"; target = service;
+      animation = welcome ? "greeting" : "point"; openGreet = true;
+    }
     else if (date.disabled) { key = "inquiry"; target = submit; }
-    else if (!date.value) { key = "date"; target = date; }
+    else if (!date.value || active === date) { key = "date"; target = date; }
     else if (time.disabled) {
       key = slotLabel.startsWith("Buscando") ? "loading" : "unavailable";
       if (key === "unavailable") target = date;
       animation = "thinking";
-    } else if (!time.value) { key = "time"; target = time; }
+    } else if (!time.value || active === time) { key = "time"; target = time; }
     else if (active === notes) { key = "notes"; target = notes; }
     else if (active === submit) { key = "ready"; target = submit; }
     else { key = "name"; target = name; }
@@ -268,6 +279,7 @@
     const visible = Boolean(enabled && !document.hidden && form && (disclosure ? disclosure.open : guide.dataset.visible === "true"));
     guide.dataset.reserved = String(enabled && !disclosure);
     guide.hidden = !visible;
+    syncActor();
     if (guideActive === visible) return;
     guideActive = visible;
     guideKey = "";
@@ -320,92 +332,133 @@
       observer.observe(form.elements[name], { childList: true, attributes: true, attributeFilter: ["disabled"] });
     }
     form.addEventListener("change", () => { bookingStage = ""; guideStep(); });
-    form.addEventListener("focusin", guideStep);
+    form.addEventListener("focusin", () => {
+      if (bookingStage === "error") bookingStage = "";
+      guideStep();
+    });
     form.addEventListener("invalid", () => { bookingStage = "error"; guideStep(); }, true);
     form.addEventListener("tosilab:hold", event => {
       bookingStage = event.detail;
       guideStep();
-      if (bookingStage !== "success" || !guideActive || reduced.matches || document.hidden) return;
-      const bounds = guide.getBoundingClientRect();
-      if (bounds.top >= 0 && bounds.bottom <= innerHeight) event.preventDefault();
     });
     syncGuide();
   }
 
-  function placement(target, name) {
-    const pressTarget = name === "visit" ? target.querySelector(".visit") : null;
-    const targetBounds = target.getBoundingClientRect();
-    const bounds = pressTarget?.getBoundingClientRect() || targetBounds;
-    const size = name === "curious" ? settings.curiousSize : settings.roamingSize;
-    const roomLeft = targetBounds.left >= size + 4;
-    const roomRight = innerWidth - targetBounds.right >= size + 4;
-    if ((!roomLeft && !roomRight) || bounds.top < 90 || bounds.top + bounds.height / 2 > innerHeight - 8) return null;
-    const action = pressTarget ? "push" : name;
-    const [anchorX, anchorY] = settings.contact[action] || [128, 56];
-    const icon = action === "curious" ? target.querySelector(".icon")?.getBoundingClientRect() : null;
-    // The sprite has transparent padding: align the midpoint between its hands, not its canvas edge.
-    const left = action === "curious"
-      ? Math.max(4, (icon ? icon.left + icon.width / 2 : bounds.left + 39) - size * 61 / 128)
-      : roomLeft ? bounds.left - anchorX * size / 128
-      : bounds.right - (128 - anchorX) * size / 128;
-    const top = action === "curious" ? bounds.top - size * 109 / 128 + 2
-      : Math.max(0, Math.min(innerHeight - size * 7 / 8,
-      bounds.top + bounds.height / 2 - anchorY * size / 128));
-    return { action, pressTarget, size, left, top, roomLeft, anchorX };
+  function syncActor() {
+    const box = guide.getBoundingClientRect();
+    const owns = !guide.hidden && box.height > 0 && box.top < innerHeight && box.bottom > 0;
+    if (owns === guideOwnsSpace) return;
+    guideOwnsSpace = owns;
+    document.documentElement.toggleAttribute("data-mini-tosi-guide-visible", owns);
+    if (owns && roaming) { stop(); park(); }
   }
 
-  function positionSprite({ action, size, left, top, roomLeft, anchorX }) {
+  function actionFor(target) {
+    return Object.entries(settings.links).find(([selector]) => target.matches(selector))?.[1];
+  }
+
+  function nextTouchCard() {
+    if (!touch.matches || roaming || guideOwnsSpace || reduced.matches || !enabled || document.hidden) return;
+    const center = innerHeight / 2;
+    for (const target of [...touchVisible].filter(card => !touchPlayed.has(card)).sort((a, b) =>
+      Math.abs(a.getBoundingClientRect().top - center) - Math.abs(b.getBoundingClientRect().top - center))) {
+      touchPlayed.add(target);
+      if (react(target, actionFor(target))) return;
+    }
+  }
+
+  function placement(target, name) {
+    const pressTarget = name === "visit" ? target.querySelector(".visit") : name === "push" ? target : null;
+    if (name === "visit" && !pressTarget) return null;
+    const bounds = (pressTarget || target).getBoundingClientRect();
+    const outer = desktop.matches && !touch.matches;
+    const inside = ["social", "review"].includes(name) || !outer;
+    // On narrow screens the map and Google stars occupy the only artwork slot.
+    if (!outer && ["curious", "peek"].includes(name)) return null;
+    if (bounds.width <= 0 || bounds.bottom <= 0 || bounds.top >= innerHeight) return null;
+    const size = inside ? (name === "visit" ? 56 : name === "push" ? 76 : 68) : name === "curious" ? settings.curiousSize : settings.roamingSize;
+    const roomLeft = bounds.left >= size + 4;
+    const roomRight = innerWidth - bounds.right >= size + 4;
+    if (!inside && !roomLeft && !roomRight) return null;
+    const action = pressTarget ? "push" : name;
+    const flip = !inside && !roomLeft;
+    const [anchorX, anchorY] = settings.contact[action] || [128, 56];
+    const icon = action === "curious" ? target.querySelector(".icon")?.getBoundingClientRect() : null;
+    const left = inside
+      ? bounds.right - (pressTarget ? anchorX / 128 : 1) * size - 5
+      : action === "curious"
+        ? (icon ? icon.left + icon.width / 2 : bounds.left + 39) - size * 61 / 128
+        : flip ? bounds.right - (128 - anchorX) * size / 128 : bounds.left - anchorX * size / 128;
+    const top = action === "curious" ? bounds.top - size * 109 / 128 + 2
+      : bounds.top + bounds.height / 2 - anchorY * size / 128;
+    return { action, pressTarget, size, left: Math.min(innerWidth - size, Math.max(0, left)), top, flip, inside, anchorX };
+  }
+
+  function positionSprite({ action, size, left, top, flip, anchorX }) {
     canvas.hidden = false;
     canvas.style.left = left + "px";
     canvas.style.top = top + "px";
     canvas.style.setProperty("--mini-tosi-size", size + "px");
     canvas.style.clipPath = action === "peek"
-      ? roomLeft ? `inset(0 ${100 - anchorX / 128 * 100}% 0 0)`
-        : `inset(0 0 0 ${100 - anchorX / 128 * 100}%)`
+      ? flip ? `inset(0 0 0 ${100 - anchorX / 128 * 100}%)` : `inset(0 ${100 - anchorX / 128 * 100}% 0 0)`
       : "";
   }
 
   function reposition() {
-    if (!roaming) return;
-    const position = desktop.matches && placement(roaming.target, roaming.name);
+    syncActor();
+    if (!roaming) { nextTouchCard(); return; }
+    const position = placement(roaming.target, roaming.name);
     if (position) positionSprite(position);
     else canvas.hidden = true;
   }
 
   function react(target, name) {
-    if (!enabled || document.hidden || reduced.matches || !desktop.matches || !name) return;
+    if (!enabled || document.hidden || guideOwnsSpace || reduced.matches || !name) return false;
+    if (roaming?.target === target) return false;
     const position = placement(target, name);
-    if (!position) return;
-    const previous = canvas.getBoundingClientRect();
-    const { action, pressTarget, roomLeft, left } = position;
+    if (!position) return false;
+    const { action, pressTarget, flip, inside } = position;
     bubble.hidden = true;
     park(document.body);
     roaming = { target, name };
+    target.setAttribute("data-mini-tosi-actor", "");
+    document.documentElement.dataset.miniTosiRoaming = "";
     canvas.classList.add("mini-tosi-roaming");
     positionSprite(position);
-    const finish = () => {
-      play(action, { flip: !roomLeft, done: rest, pressTarget, pushTarget: name === "push" ? target : null });
-    };
-    if (!pressTarget) { finish(); return; }
-    const dx = Math.max(-85, Math.min(85, previous.left - left)) || -55;
-    play("walk", { flip: dx > 0 });
-    const travel = canvas.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }],
-      { duration: Math.abs(dx) / settings.walkSpeed * 1000, easing: "linear" });
-    ambient.track(travel);
-    travel.onfinish = finish;
+    if (!pressTarget) { play(action, { flip, done: rest }); return true; }
+    const approach = inside ? "translateY(12px)" : `translateX(${flip ? 68 : -68}px)`;
+    function travel(from, to, done, reverse = false) {
+      play("walk", { flip: reverse ? !flip : flip });
+      const movement = canvas.animate([{ transform: from }, { transform: to }], { duration: inside ? 280 : 465, easing: "ease-out" });
+      ambient.track(movement);
+      movement.onfinish = done;
+    }
+    travel(approach, "none", () => {
+      play("peek", { flip, lastFrame: 4, done: () => {
+        play("push", { flip, pressTarget, pressOrigin: inside || flip ? "right center" : "left center",
+          done: () => travel("none", approach, rest, true) });
+      } });
+    });
+    return true;
   }
 
   const targets = Object.keys(settings.links).join(",");
   function onTarget(event) {
     const target = event.target.closest?.(targets);
-    if (!target || (event.relatedTarget instanceof Node && target.contains(event.relatedTarget))) return;
-    react(target, Object.keys(settings.links).map(selector => target.matches(selector) && settings.links[selector]).find(Boolean));
+    if (!target) return;
+    const trigger = target.matches(".website") && event.type === "pointerover" ? event.target.closest(".visit") : target;
+    if (!trigger || (event.relatedTarget instanceof Node && trigger.contains(event.relatedTarget))) return;
+    react(target, actionFor(target));
   }
   document.addEventListener("pointerover", event => { if (event.pointerType === "mouse") onTarget(event); });
   document.addEventListener("focusin", onTarget);
   window.addEventListener("scroll", reposition, { passive: true });
   window.addEventListener("resize", reposition);
-  if ("ResizeObserver" in window) new ResizeObserver(reposition).observe(mount);
+  if ("ResizeObserver" in window) {
+    const resize = new ResizeObserver(reposition);
+    resize.observe(mount);
+    resize.observe(guide);
+  }
   document.addEventListener("visibilitychange", resume);
   reduced.addEventListener("change", resume);
   toggle.addEventListener("click", () => {
@@ -416,7 +469,10 @@
   if (disclosure) {
     new MutationObserver(() => bind(disclosure.querySelector("[data-booking-form]")))
       .observe(disclosure.querySelector("[data-booking-body]"), { childList: true });
-    disclosure.addEventListener("toggle", () => { openGreet = false; syncGuide(); });
+    disclosure.addEventListener("toggle", () => {
+      if (!disclosure.open) { openGreet = false; bookingStage = ""; }
+      syncGuide();
+    });
   }
   bind(document.querySelector("[data-booking-form]"));
   bindTouchCards();

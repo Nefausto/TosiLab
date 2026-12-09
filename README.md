@@ -14,6 +14,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Mini Tosi (local, TOSI-010C/D):** una sola figura visible; WhatsApp y «Visitar TosiLab» reaccionan sin abrirse solos. Guía dentro del formulario sin intervenir en la reserva. 49 pruebas Node aprobadas y comprobaciones de navegador en Chrome, Firefox y WebKit. Sin despliegue.
+
 ### Punto de pausa — 2026-12-07
 
 - Retomar desde el commit que registra este punto, en `integration/consolidacion`. El último commit de código del punto de guardado es `49f4045`; la corrección WebKit y el simulador están en `2981b6e` y `5d35407`. Los ajustes de Mini Tosi quedan como trabajo respaldado, sin dar por cerrada su integración.

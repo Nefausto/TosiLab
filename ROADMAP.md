@@ -221,6 +221,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Reversión: desactivar el controlador de animaciones y dejar el contenido y controles existentes intactos.
 
 #### TOSI-010C — Integración interactiva en Enlaces
+- Estado: corrección verificada localmente el 2026-12-08. Un solo personaje recorre las tarjetas y simula el contacto con WhatsApp y «Visitar TosiLab» sin activarlos. Safari en dispositivo real sigue pendiente.
 - Prioridad: Baja; esfuerzo: Medio/alto.
 - Dependencias: TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-010B aprobados.
 - Pasos: posicionar al personaje por encima o a los laterales de cada enlace; reaccionar al hover/foco y contacto táctil; simular el gesto de apoyar las manos y presionar sin disparar la navegación.
@@ -229,6 +230,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Reversión: retirar la capa decorativa y restaurar tarjetas de enlace sin alterar destinos ni comportamiento.
 
 #### TOSI-010D — Asistente visual de la turnera
+- Estado: corrección verificada localmente el 2026-12-08. La guía se ajusta a los campos reales, no se duplica en pantalla y no interviene en la salida a WhatsApp. Lector de pantalla real pendiente.
 - Prioridad: Baja; esfuerzo: Alto.
 - Dependencias: TOSI-003, TOSI-006, TOSI-008, TOSI-001, TOSI-002 y TOSI-010B aprobados; mapa de campos reales de la turnera y copy revisado.
 - Pasos: dar bienvenida al desplegar el formulario; acompañar de arriba hacia abajo, señalar controles y adaptar preguntas/reacciones a sus valores y estados reales. No leer ni guardar más datos de los necesarios para mostrar la guía.

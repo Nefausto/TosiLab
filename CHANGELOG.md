@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-08 — Mini Tosi y controles de la página (local)
+- TOSI-010C/D: un personaje recorre los enlaces y simula presionar WhatsApp y «Visitar TosiLab» sin activarlos. La guía se queda dentro del formulario y no retrasa la salida a WhatsApp.
+- Chrome de escritorio y móvil emulado, Firefox y WebKit de escritorio; comprobación del formulario sin recursos de la mascota. 49 pruebas Node aprobadas. Sin cambios en la lógica de agenda ni despliegue.
+
 ## 2026-12-07 — Punto de pausa del desarrollo
 - Último código del punto de guardado: `49f4045` en `integration/consolidacion`. Se conservó la evidencia de QA existente y quedaron pendientes TOSI-012C, comprobaciones manuales y de Cloudflare, staging, TOSI-010 y publicación. Sin pruebas nuevas ni despliegue.
 
