@@ -137,9 +137,9 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-012C — Resistencia prolongada y cierre operativo
 
-- Estado: pendiente; pausa de desarrollo del 2026-12-07. Retomar en `integration/consolidacion` desde el commit que registra el punto de pausa, sobre el código `49f4045`.
-- QUICK finalizó y aprobó durante el guardado. Retomar desde el commit que incorpora su resultado, recuperar el informe del vencimiento real de 30 minutos y completar los perfiles prolongados pendientes. Ver [resultados de QA](docs/QA-RESULTS.md).
-- Se mantienen pendientes el lector de pantalla, Safari en dispositivo real, staging, verificación de secretos, migraciones y recuperación en Cloudflare, la integración de Mini Tosi (TOSI-010) y la publicación definitiva.
+- Estado: en curso desde `02e6266` en `integration/consolidacion`. QUICK y expiración real verificados; perfiles INTENSIVE (2 h) y SOAK (8 h) iniciados, aún sin resultado final. DAILY (24 h) pendiente. Ver [resultados de QA](docs/QA-RESULTS.md).
+- 49 regresiones aprobadas; migraciones históricas repetibles y restauración local verificada. Mini Tosi se comprobó con y sin recursos en ambas turneras. El paquete de staging tiene configuración independiente y pasó su dry-run.
+- No publicar: faltan resultados prolongados, staging privado remoto con cuenta confirmada y ensayo de recuperación PITR. Verificar la preparación de bindings, secretos y ventana de recuperación de producción antes de publicar. Lector de pantalla y Safari en dispositivo real siguen pendientes.
 
 ### TOSI-007 — Optimizar imágenes y recursos
 - Prioridad: Media.

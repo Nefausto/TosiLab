@@ -14,6 +14,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **TOSI-012C (local):** recuperados QUICK y vencimiento real; INTENSIVE y SOAK en curso. 49 regresiones, dos migraciones históricas y restauración aislada aprobadas. Paquete de staging separado y dry-run verificados; sin publicar en Cloudflare. Ver [resultados de QA](docs/QA-RESULTS.md).
+
 - **Mini Tosi (local, TOSI-010C/D):** una sola figura visible; WhatsApp y «Visitar TosiLab» reaccionan sin abrirse solos. Guía dentro del formulario sin intervenir en la reserva. 49 pruebas Node aprobadas y comprobaciones de navegador en Chrome, Firefox y WebKit. Sin despliegue.
 
 ### Punto de pausa — 2026-12-07

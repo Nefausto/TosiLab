@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-08 — Reanudación de TOSI-012C
+- Recuperados los informes de QUICK (7.909 operaciones, cero errores inesperados) y expiración real en 1.800 s. Corridas INTENSIVE y SOAK iniciadas con SQLite independientes, sin resultado final al corte.
+- 49 regresiones aprobadas; restauración local y dos migraciones históricas comprobadas. Ambas turneras pasaron en Wrangler local, con Mini Tosi normal y con sus recursos bloqueados.
+- Configuración y paquete de staging separados, sin salidas de contacto reales; dry-run comprobado. Sin recursos remotos ni cambios de producción.
+
 ## 2026-12-08 — Comprobación final de Mini Tosi (TOSI-010C/D)
 - Se restaura la visibilidad de la escena de masaje al salir de pantalla la tarjeta animada, sin reiniciar la reacción. No cambia la lógica de agenda.
 - Chrome de escritorio y móvil emulado, Firefox y WebKit de escritorio: contacto con controles, reacciones individuales, orden de guía y movimiento reducido. Con animaciones apagadas o sprites bloqueados, una retención ficticia y una salida interceptada por envío, tras tres aperturas. `node --test agenda.test.cjs`: 49/49.

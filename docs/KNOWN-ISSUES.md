@@ -8,6 +8,7 @@
 
 ## Puertas de publicación
 
-- Pendientes: lector de pantalla real, Safari/iOS real, finalización de QUICK y del vencimiento real de 30 minutos, perfiles restantes y variantes de carrera con cambios simultáneos de catálogo/horarios. No afirmar cobertura completa de duplicados, errores, compatibilidad ni aislamiento visual de Mini Tosi.
-- Aún no se ha verificado en esta etapa la recuperación PITR de Cloudflare ni la preparación productiva de bindings y secretos. Los datos restaurados localmente y el código desplegado son respaldos distintos.
+- QUICK y vencimiento real de 30 minutos: aprobados. Pendientes: cierre de INTENSIVE y SOAK, DAILY, y variantes de carrera con cambios simultáneos de catálogo/horarios.
+- Pendientes manuales: lector de pantalla y Safari/iOS reales; no se certifica rendimiento en teléfonos físicos con emulación.
+- Bloqueantes: habilitar staging privado en la cuenta de pruebas confirmada, ensayar PITR de Cloudflare allí, y verificar bindings, secretos y ventana de recuperación productivos. El paquete local y el dry-run no verifican el acceso remoto. Los datos restaurados localmente y el código desplegado son respaldos distintos.
 - Decisión: la candidata queda **NO APTA para publicar** según la matriz solicitada. La integridad local comprobada es positiva, pero no reemplaza las comprobaciones pendientes.

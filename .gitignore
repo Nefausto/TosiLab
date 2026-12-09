@@ -1,5 +1,6 @@
 .tosilab-agenda.sqlite*
 .cloudflare-public/
+.cloudflare-staging/
 .wrangler/
 .env
 .env.*
