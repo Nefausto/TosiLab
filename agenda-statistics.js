@@ -69,7 +69,10 @@ function normalize(row, clock) {
   const start = Number.isSafeInteger(row.start_at_ms) && row.start_at_ms > 0 ? row.start_at_ms : null;
   const future = start === null ? row.day + row.time > clock.day + clock.time : start > clock.now;
   const created = Number.isSafeInteger(row.created_at) && row.created_at > 0 && row.created_at <= clock.now;
-  return { ...row, future, created, price: historicalPrice(row), minutes: historicalDuration(row),
+  return { id: row.id, day: row.day, time: row.time, status: row.status, client_id: row.client_id,
+    service_id: row.service_id, service_name_snapshot: row.service_name_snapshot, booking_channel: row.booking_channel,
+    campaign_id: row.campaign_id, campaign_name: row.campaign_name,
+    future, created, price: historicalPrice(row), minutes: historicalDuration(row),
     lead: created && start !== null && start >= row.created_at ? (start - row.created_at) / 60000 : null };
 }
 
@@ -356,6 +359,12 @@ function summarizeAcquisition(database, rows, registrationRange, clients) {
 
 function readStatistics(database, period, clock, retentionMs) {
   const earliest = period.comparison?.from ?? period.from;
+  const scope = [earliest, period.to, earliest, period.to, rowLimit + 1];
+  // Preserve the same raw row limit before materializing snapshots and attribution.
+  const [size] = database.prepare(`SELECT COUNT(*) AS count FROM (
+    SELECT 1 FROM appointments WHERE day BETWEEN ? AND ?
+    UNION ALL SELECT 1 FROM appointment_history WHERE day BETWEEN ? AND ? LIMIT ?)`).all(...scope);
+  if (size.count > rowLimit) return null;
   const fields = `id, day, time, status, record_type, expires, created_at, updated_at, service_id,
     service_name_snapshot, service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, start_at_ms, end_at_ms, client_id`;
   // Prefer the terminal record even if its counterpart is outside the requested dates.
@@ -371,7 +380,7 @@ function readStatistics(database, period, clock, retentionMs) {
     FROM scoped LEFT JOIN agenda_attributions campaign ON campaign.subject_type = 'booking' AND campaign.subject_id = scoped.id
       AND campaign.dimension = 'campaign' AND campaign.revision = (SELECT MAX(revision) FROM agenda_attributions
         WHERE subject_type = 'booking' AND subject_id = scoped.id AND dimension = 'campaign')`)
-    .all(earliest, period.to, earliest, period.to, rowLimit + 1);
+    .all(...scope);
   if (raw.length > rowLimit) return null;
   const excluded = { duplicates: 0, blocks: 0, expired: 0, retention: 0, invalid: 0 };
   const current = [], previous = [];

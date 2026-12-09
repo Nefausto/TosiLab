@@ -1,5 +1,7 @@
 # Estabilización de la gestión TOSI LAB
 
+Seguimiento actual: **TOSI-026 — Validación preproducción**. Baseline en `da06e38`: 97/97; tras añadir la prueba del límite de Estadísticas: 98/98.
+
 Alcance local: candidato `9c8ebda`, documentación `5d26fc8`, rama `integration/consolidacion`. Los cambios de Mini Tosi permanecen aparte. No se publicaron cambios ni se usaron datos, secretos, webhooks o pagos productivos.
 
 ## Estado y severidad
@@ -34,7 +36,17 @@ En el alcance local revisado no se identificó una vulnerabilidad crítica ni un
 | SOAK | 8 h | Base única y carga moderada con hasta 8 operaciones simultáneas, reinicios inducidos cada 30 minutos, 4 GiB de estado y 15 GiB libres. Medir crecimiento de SQLite/WAL y observabilidad aparte. |
 | DAILY | 24 h | Base única y carga baja con picos de hasta 8 operaciones simultáneas, 8 GiB de estado y 20 GiB libres. Solo arrancar tras INTENSIVE/SOAK aprobados. |
 
-Solo SMOKE tiene ejecutor comercial validado aquí. Los demás perfiles requieren ampliar el generador con IDs/intervalos no repetidos y límites aplicados en cada lote; los perfiles previos de turnos TOSI-012 no prueban este circuito. Usar semilla fija, reportes agregados por minuto con rotación, observar tamaño y espacio libre antes de cada tanda y guardar un cierre único. Detener si hay corrupción, diferencia de caja, conflicto inesperado, falta de espacio o tres ventanas consecutivas por encima del umbral de latencia bajo carga comparable; conservar artefactos privados y estado incompleto. No borrar SQLite/WAL activos.
+En TOSI-026 el ejecutor conserva una sola base por perfil, IDs deterministas, sin colisiones por tanda, y reutiliza horarios solo después de cerrar los registros anteriores. El piloto de 35 s no cuenta como perfil prolongado. Controla los siguientes límites antes de iniciar:
+
+| Perfil | Cadencia y tope | Concurrencia máxima | Controles de caja e integridad |
+| --- | --- | --- | --- |
+| INTENSIVE | 2 h, hasta 600 tandas cada 12 s (aprox. 18.000 HTTP) | 11 | Cada 25 tandas y al terminar |
+| SOAK | 8 h, hasta 480 tandas cada 60 s (aprox. 14.500 HTTP) | 8 | Cada 30 tandas y al terminar |
+| DAILY | 24 h, hasta 288 tandas cada 300 s (aprox. 8.700 HTTP) | 8 | Cada 6 tandas y al terminar |
+
+Límites de estado y espacio libre: tabla anterior. Rastros de Wrangler acotados a 8 MiB, RSS del ejecutor a 512 MiB, HTTP a 6 s. Las métricas se guardan en un JSON parcial y una línea por checkpoint; no se trazan cuerpos HTTP. Si se alcanza el límite de trazas o estado, falla una invariante o tres tandas consecutivas superan p95 de 1.200 ms en Estadísticas, se registra el fallo y se detiene. Para una parada controlada, crear un archivo vacío `STOP` en el subdirectorio `tosilab-qa-*` anunciado por el proceso: termina la tanda en curso, concilia, detiene Wrangler y registra `stopped`. No borrar SQLite/WAL activos. Las pruebas TOSI-012 no sustituyen estas corridas. No iniciar DAILY hasta que INTENSIVE y SOAK cierren en `passed`.
+
+Lanzamiento local: `pwsh -NoProfile -File .\qa-run.ps1 -Mode commercial -Profile INTENSIVE -Background`. Usa versiones fijadas, Worker en loopback y credenciales ficticias. Secuencia de certificación: INTENSIVE, luego SOAK sin competir con otros perfiles, luego DAILY si ambos pasan.
 
 **SMOKE aprobado:** 34,1 s, 294 solicitudes (197 éxitos, 96 conflictos esperados y un 500 inducido), 4.800 históricos intactos, cuatro reinicios, una respuesta descartada recuperada por idempotencia y una escritura fallida revertida antes de reintentar. SQLite íntegra, cero solapamientos, cero violaciones de claves foráneas y 38 operaciones financieras únicas verificadas. Caja: +18.483.000 centavos exactos. Latencias HTTP p50/p95/p99: 39,9/587,7/1.366,6 ms. El p95 de Estadísticas con 4.800 filas y carga mixta fue 1.366,9 ms (p99 1.367,5), frente a 591,5 ms del checkpoint anterior; no se aisló el origen de la diferencia, ni tres tandas seguidas cruzaron el umbral. Pico del estado local 12,95 MiB y del ejecutor Node 104,2 MiB RSS. No equivale a consumo del Worker remoto. Evidencia: `tosilab-qa-ysyn8M/commercial-results.json`.
 

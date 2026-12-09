@@ -111,6 +111,9 @@ async function verify(cli, browserType) {
     if (/^(CLOUDFLARE_|CF_API_|TOSILAB_|GCAL_WEBHOOK_)/i.test(name)) delete env[name];
   }
   let server;
+  const commercialTraceLimit = 8 * 1024 ** 2;
+  let commercialLogBytes = 0;
+  let commercialLogTruncated = false;
   const running = () => server && server.exitCode === null && server.signalCode === null;
   async function start(storage) {
     assert.ok(!running(), "previous local Worker stopped");
@@ -120,7 +123,18 @@ async function verify(cli, browserType) {
     { cwd: dir, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     for (const stream of [server.stdout, server.stderr]) {
       stream.setEncoding("utf8");
-      stream.on("data", chunk => fs.appendFileSync(log, chunk.replaceAll(key, "[fixture]").replaceAll(hmac, "[fixture]")));
+      stream.on("data", chunk => {
+        const text = chunk.replaceAll(key, "[fixture]").replaceAll(hmac, "[fixture]");
+        if (process.env.TOSILAB_QA_MODE === "commercial") {
+          const count = Buffer.byteLength(text);
+          if (commercialLogTruncated || commercialLogBytes + count > commercialTraceLimit) {
+            commercialLogTruncated = true;
+            return;
+          }
+          commercialLogBytes += count;
+        }
+        fs.appendFileSync(log, text);
+      });
     }
     for (let i = 0; i < 90 && running(); i++) {
       if (await fetch(base + "/agenda", { signal: AbortSignal.timeout(750) }).then(res => res.ok).catch(() => false)) return;
@@ -359,6 +373,7 @@ async function verify(cli, browserType) {
           .reduce((sum, file) => sum + fs.statSync(path.join(state, file)).size, 0),
         stateBytes: () => fs.readdirSync(state, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
           .reduce((sum, file) => sum + (fs.statSync(path.join(file.parentPath, file.name), { throwIfNoEntry: false })?.size ?? 0), 0),
+        trace: () => ({ bytes: commercialLogBytes, cap: commercialTraceLimit, truncated: commercialLogTruncated }),
         async editOffline(task) {
           await stop();
           withCalendar(state, false, task);

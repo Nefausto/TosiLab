@@ -1,13 +1,16 @@
 param(
   [ValidateSet('operations', 'expiry', 'recovery', 'commercial')]
   [string] $Mode = 'operations',
-  [ValidateSet('QUICK', 'INTENSIVE', 'SOAK', 'DAILY')]
+  [ValidateSet('QUICK', 'SMOKE', 'PILOT', 'INTENSIVE', 'SOAK', 'DAILY')]
   [string] $Profile = 'QUICK',
   [string] $ResultRoot = '',
   [switch] $Background
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Mode -ne 'commercial' -and $Profile -in @('SMOKE', 'PILOT')) {
+  throw 'SMOKE and PILOT are commercial profiles.'
+}
 if (-not $ResultRoot) {
   $ResultRoot = Join-Path ([IO.Path]::GetTempPath()) ('tosilab-run-' + [guid]::NewGuid().ToString('N'))
 }
@@ -32,6 +35,9 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
   $env:TOSILAB_QA_MODE = $Mode
   $env:TOSILAB_QA_PROFILE = $Profile
+  if ($Mode -eq 'commercial') {
+    $env:TOSILAB_QA_COMMERCIAL_PROFILE = if ($Profile -eq 'QUICK') { 'SMOKE' } else { $Profile }
+  }
   $env:TOSILAB_QA_RESULTS = $ResultRoot
   & npm.cmd exec --yes --package=wrangler@4.171.0 --package=playwright@1.58.2 -- node qa-agenda.cjs
   $result = $LASTEXITCODE

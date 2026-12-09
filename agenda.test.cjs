@@ -77,6 +77,22 @@ function statisticsFixture(clock) {
   return { db, call, add, statistics, now };
 }
 
+test("statistics keeps the raw row limit inclusive and rejects oversized ranges without truncating", async () => {
+  const { db, statistics } = statisticsFixture();
+  db.exec(`WITH RECURSIVE slots(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM slots WHERE n < 20000)
+    INSERT INTO appointment_history(id, day, time, status, record_type)
+    SELECT 'cap-' || n, '2026-12-01', '09:00', 'expired', 'booking' FROM slots`);
+  const accepted = await statistics("period=custom&from=2026-12-01&to=2026-12-01");
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.quality.excluded.expired, 20000);
+  db.exec(`INSERT INTO appointment_history(id, day, time, status, record_type)
+    VALUES ('cap-more', '2026-12-01', '09:00', 'expired', 'booking')`);
+  const refused = await statistics("period=custom&from=2026-12-01&to=2026-12-01");
+  assert.equal(refused.status, 422);
+  assert.equal(refused.error, "statistics_range_too_large");
+  assert.equal((await statistics("period=custom&from=2026-12-03&to=2026-12-03")).status, 200);
+});
+
 test("shared statistics aggregate goals and follow-ups and export numbers without private records", async () => {
   const { db, call, statistics } = statisticsFixture();
   const { client: person } = await call("admin/clients", { action: "create", first_name: "Privado QA",

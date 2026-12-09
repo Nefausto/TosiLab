@@ -312,6 +312,10 @@ La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criteri
 
 El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verificado de los requisitos de publicación que siguen abiertos.
 
+### TOSI-026 — Validación preproducción
+- Estado: en pruebas. Alcance: resistencia comercial y recuperación, rendimiento de Estadísticas, privacidad y staging aislado. No autoriza despliegues ni cambios en Mini Tosi.
+- Cierre: regresión y perfiles prolongados aprobados, controles de integridad y conciliación, recuperación local y procedimientos externos. [Matriz y evidencias](docs/STABILIZATION.md).
+
 | ID | Funcionalidad | Prioridad | Estado |
 | --- | --- | --- | --- |
 | TOSI-019 | Clientes e historial individual | Muy alta | Implementado localmente, incluida la consulta de pagos y saldo en ficha; validación externa pendiente |
