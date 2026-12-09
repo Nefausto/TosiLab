@@ -37,7 +37,7 @@ function calendarState(state) {
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     db.exec("BEGIN");
     try {
-      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients"]
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges"]
         .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
     } finally { db.exec("ROLLBACK"); }
   });
@@ -142,7 +142,7 @@ async function verify(cli, browserType) {
     assert.equal(response.status, status, route);
     return response.json();
   }
-  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past;
+  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -151,7 +151,7 @@ async function verify(cli, browserType) {
     const week = "admin?week=" + day;
     assert.equal("days" in await api(week, { status: 401 }), false);
     assert.equal("clients" in await api("admin/clients", { status: 401 }), false);
-    const qaClient = await api("admin/clients", { admin: true, status: 201, payload: {
+    qaClient = await api("admin/clients", { admin: true, status: 201, payload: {
       action: "create", first_name: "Demo", last_name: "QA", email: "qa@example.invalid", communication_consent: false
     } });
     const matches = await api("admin/clients", { admin: true, payload: { action: "search", q: "demo" } });
@@ -176,6 +176,9 @@ async function verify(cli, browserType) {
       } });
     }
     [service] = fixtureIds;
+    const source = await api("admin/clients", { admin: true, status: 201, payload: {
+      action: "create", first_name: "Otra", last_name: "QA", communication_consent: true
+    } });
     const availability = "availability?day=" + day + "&service=" + service;
     const counts = async () => (await api(week, { admin: true })).days[0].summary;
     initialCatalog = (await api("catalog")).services;
@@ -188,11 +191,26 @@ async function verify(cli, browserType) {
     await change(live, await hold(live, "10:00", 22), "confirm");
     await api("admin", { admin: true, status: 201, payload: { action: "block", day: live, start_time: "11:00", end_time: "12:00" } });
     const archived = shiftDay(day, 2);
+    let linkedId;
     for (const [index, action] of ["complete", "cancel", "no_show"].entries()) {
       const previous = await hold(archived, `${10 + index}:00`, 30 + index);
-      await change(archived, previous, "confirm");
+      if (action === "cancel") {
+        linkedId = previous;
+        await api("admin", { admin: true, payload: {
+          action: "confirm", day: archived, id: previous, client_id: source.client.id
+        } });
+      } else await change(archived, previous, "confirm");
       await change(archived, previous, action);
     }
+    const merged = await api("admin/clients", { admin: true, payload: {
+      action: "merge", id: source.client.id, revision: source.client.revision,
+      target_id: qaClient.client.id, target_revision: qaClient.client.revision
+    } });
+    assert.equal(merged.merge.history_count, 1);
+    const individual = await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true });
+    assert.equal(individual.history[0].id, linkedId);
+    assert.equal(individual.counts.cancelled, 1);
+    assert.equal(individual.client.communication_consent_at, null);
     await stop();
     past = shiftDay(archived, -14);
     withCalendar(state, false, db => {
@@ -521,6 +539,8 @@ async function verify(cli, browserType) {
     assert.deepEqual((await api("admin?week=" + day, { admin: true })).days.map(item => item.summary), baselineWeek);
     assert.deepEqual((await api(`admin/history?from=${past}&to=${past}`, { admin: true })).rows, baselineHistory);
     assert.deepEqual((await api("catalog")).services, initialCatalog);
+    const restoredProfile = await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true });
+    assert.equal(restoredProfile.counts.cancelled, 1);
   } finally { await stop(); }
   assert.deepEqual(calendarState(restored), baseline);
   console.log("PASS: browser, intercepted WhatsApp destination and text, calendar writes, SQLite integrity and isolated restore.");

@@ -115,7 +115,9 @@ test("client search accepts accentless or reverse names and formatted phones wit
   const { db, call, add } = statisticsFixture();
   const path = "admin/clients";
   add({ id: "previous", client_name: "María Prueba" });
-  db.exec("DROP TABLE agenda_clients; DELETE FROM schema_migrations WHERE version='clients-v6'");
+  db.exec(`DROP TABLE agenda_client_merges; DROP INDEX appointments_by_client; DROP INDEX appointment_history_by_client;
+    ALTER TABLE appointments DROP COLUMN client_id; ALTER TABLE appointment_history DROP COLUMN client_id;
+    DROP TABLE agenda_clients; DELETE FROM schema_migrations WHERE version IN ('clients-v6', 'client-links-v7')`);
   const upgraded = client(db);
   const values = { first_name: "María", last_name: "Prueba", phone: "221 555-0101",
     email: "test@example.invalid", communication_consent: false };
@@ -130,7 +132,9 @@ test("client search accepts accentless or reverse names and formatted phones wit
   const importPreviousAgain = client(db);
   assert.equal((await importPreviousAgain(path, null, true)).clients.length, 2);
   assert.equal(db.prepare("SELECT count(*) AS count FROM schema_migrations WHERE version='clients-v6'").get().count, 1);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM schema_migrations WHERE version='client-links-v7'").get().count, 1);
   assert.equal(db.prepare("SELECT client_name FROM appointment_history WHERE id='previous'").get().client_name, "María Prueba");
+  assert.equal(db.prepare("SELECT client_id FROM appointment_history WHERE id='previous'").get().client_id, null);
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });
 
@@ -146,6 +150,76 @@ test("client directory pages without dropping or repeating people with the same 
   assert.equal(second.clients.length, 1);
   assert.equal(second.next, null);
   assert.equal(new Set([...first.clients, ...second.clients].map(row => row.id)).size, 31);
+});
+
+test("client links survive booking transitions and explicit merges without rewriting snapshots", async () => {
+  const { call, db, add } = statisticsFixture();
+  const path = "admin/clients";
+  const create = async (first_name, communication_consent) => (await call(path, {
+    action: "create", first_name, last_name: "QA", communication_consent
+  }, true)).client;
+  const source = await create("Origen", true);
+  const target = await create("Destino", false);
+  const sameName = await create("Origen", false);
+  const knownDay = "2026-12-11";
+  add({ id: "legacy-booking", client_name: "Origen QA", service_price_snapshot: 42000 });
+  const link = (id, client_id, expected_client_id = null, auth = true) =>
+    call(path, { action: "link", id, client_id, expected_client_id }, auth);
+  assert.equal((await link("legacy-booking", sameName.id, null, false)).status, 401);
+  assert.equal(db.prepare("SELECT client_id FROM appointment_history WHERE id='legacy-booking'").get().client_id, null);
+  assert.equal((await link("legacy-booking", source.id)).status, 200);
+  assert.equal((await link("legacy-booking", sameName.id)).status, 409);
+  const created = await call("admin", { action: "createBooking", status: "pending", client_name: "Nombre para el turno",
+    client_id: source.id, service: "cuerpo-completo", day: knownDay, time: "09:00" }, true);
+  assert.equal(created.status, 201);
+  assert.equal((await call("admin", { action: "confirm", day: knownDay, id: created.id }, true)).status, 200);
+  const hold = await call("hold", { day: knownDay, time: "10:00", service: "cuerpo-completo", client_id: target.id });
+  assert.equal(hold.status, 201);
+  assert.equal(db.prepare("SELECT client_id FROM appointments WHERE id=?").get(hold.id).client_id, null);
+  assert.equal((await call("admin", { action: "confirm", day: knownDay, id: hold.id, client_id: source.id }, true)).status, 200);
+  assert.equal((await call("admin", { action: "cancel", day: knownDay, id: hold.id }, true)).status, 200);
+  const profile = id => call(path + "?profile=1&id=" + id, null, true);
+  const before = await profile(source.id);
+  assert.equal(before.counts.total, 3);
+  assert.equal(before.counts.cancelled, 1);
+  assert.equal(before.counts.known_historical_value, 42000);
+  assert.equal(before.first_session.id, "legacy-booking");
+  assert.equal(before.next_appointment.id, created.id);
+  assert.equal(before.history[0].id, hold.id);
+  assert.equal((await profile(sameName.id)).counts.total, 0);
+  const mergeInput = { action: "merge", id: source.id, revision: source.revision, target_id: target.id, target_revision: target.revision };
+  const attempts = await Promise.all([call(path, mergeInput, true), call(path, mergeInput, true)]);
+  assert.deepEqual(attempts.map(item => item.status).sort(), [200, 409]);
+  assert.deepEqual(attempts.find(item => item.status === 200).merge, { source_id: source.id, target_id: target.id, active_count: 1, history_count: 2 });
+  assert.equal((await profile(source.id)).client.merged_into, target.id);
+  assert.equal((await profile(target.id)).counts.total, 3);
+  assert.equal((await profile(target.id)).client.communication_consent_at, null);
+  assert.equal(db.prepare("SELECT client_name FROM appointment_history WHERE id='legacy-booking'").get().client_name, "Origen QA");
+  assert.equal(db.prepare("SELECT client_name FROM appointments WHERE id=?").get(created.id).client_name, "Nombre para el turno");
+  assert.equal((await link("legacy-booking", source.id, target.id)).status, 409);
+  assert.equal((await link("legacy-booking", null, target.id)).status, 200);
+  assert.equal((await profile(target.id)).counts.total, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_client_merges").get().count, 1);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("expiration retains a linked booking; block and inactive client links are refused", async () => {
+  const { db, call, now } = statisticsFixture();
+  const path = "admin/clients";
+  const { client: person } = await call(path, { action: "create", first_name: "Demo", last_name: "QA", communication_consent: false }, true);
+  const day = "2026-12-11";
+  const booking = await call("admin", { action: "createBooking", day, time: "09:00", service: "cuerpo-completo",
+    status: "pending", client_name: "Demo QA", client_id: person.id }, true);
+  const blocked = await call("admin", { action: "block", day, time: "10:00" }, true);
+  assert.equal((await call(path, { action: "link", id: blocked.id, client_id: person.id, expected_client_id: null }, true)).status, 409);
+  cleanExpiredState(db, now + 31 * 60000);
+  const row = db.prepare("SELECT client_id, status FROM appointment_history WHERE id=?").get(booking.id);
+  assert.equal(row.status, "expired");
+  assert.equal(row.client_id, person.id);
+  assert.equal((await call(path, { action: "archive", id: person.id, revision: 1 }, true)).status, 200);
+  assert.equal((await call("admin", { action: "createBooking", day, time: "11:00", service: "cuerpo-completo",
+    status: "confirmed", client_name: "Demo QA", client_id: person.id }, true)).status, 409);
+  assert.equal((await call(path + "?profile=1&id=" + person.id, null, true)).counts.total, 1);
 });
 
 test("statistics keeps historical snapshots, monetary coverage and exact denominators", async () => {
@@ -578,7 +652,7 @@ test("Durable Object consumes SQL cursors before reading rowsWritten", () => {
 test("terminal history archives and deletes one row via RETURNING in Durable Object SQLite", () => {
   const agenda = readFileSync("agenda.js", "utf8");
   assert.match(agenda, /const source = database\.prepare\(`SELECT[\s\S]*?FROM appointments WHERE day = \? AND id = \? AND status = \? AND record_type = \?`\)/);
-  assert.match(agenda, /INSERT INTO appointment_history[\s\S]*?google_calendar_event_id\)\s+VALUES \((?:\?, ){18}\?\) RETURNING id/);
+  assert.match(agenda, /INSERT INTO appointment_history[\s\S]*?google_calendar_event_id, client_id\)\s+VALUES \((?:\?, ){19}\?\) RETURNING id/);
   assert.match(agenda, /DELETE FROM appointments WHERE day = \? AND id = \? AND status = \?[\s\S]*?RETURNING id/);
 });
 
