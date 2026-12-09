@@ -100,3 +100,9 @@ Para repetir: Playwright 1.58.2 en PATH y `TOSILAB_QA_UI_TOOLS` apuntando al `no
 - Código de gestión `9c8ebda`: 96/96 Node. La ficha calcula importes sobre todo el historial conservado y explícitamente vinculado; la prueba incluye 34 turnos ficticios, paginación, permisos, fusión, desvinculación, devoluciones y vouchers sin doble cobro.
 - `node qa-agenda.cjs` con Wrangler 4.171.0: Chrome, Firefox y WebKit pasaron la regresión y la apertura/refresco de pagos en la ficha, sin desbordamiento a 320 px. También aprobaron destino y texto de WhatsApp interceptado, Calendar simulado, integridad SQLite y restauración aislada. Artefactos: `tosilab-qa-2ZnTcO`, `tosilab-qa-GxwfWH` y `tosilab-qa-QDm10x`. El recorrido corrió en el worktree con los cambios preexistentes de Mini Tosi, que no forman parte del candidato de gestión.
 - `node qa-migrations.cjs`: fixtures históricos `764608f` y `358f1f7`, dos arranques y comprobación de la copia de reversión por fixture, aprobados (`tosilab-migrations-qdi6jZ`). No se usó una base de producción ni se ensayó PITR remoto.
+
+## Estabilización posterior a la entrega
+
+- 97/97 pruebas Node, incluido el circuito privado completo y la conciliación de una seña reenviada, pago de saldo, comisión, canje, ficha y meta; SQLite íntegra.
+- Wrangler local: SMOKE comercial aprobado en 34,1 s, cuatro reinicios y un error deliberado recuperado. `qa-calendar.cjs` aprobó con destino simulado. `qa-migrations.cjs` aprobó la recuperación de una migración interrumpida y el arranque repetido en dos fixtures.
+- Chrome/axe: 130 combinaciones sin infracciones automáticas tras ampliar el enlace de consulta. Lighthouse volvió a informar `NO_FCP`; se guardaron métricas alternativas. Evidencias brutas, latencias y resultados pendientes en [Estabilización](STABILIZATION.md).

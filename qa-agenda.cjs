@@ -357,6 +357,8 @@ async function verify(cli, browserType) {
         base, key, today: financeDay, day, service, dir,
         bytes: () => fs.readdirSync(state, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
           .reduce((sum, file) => sum + fs.statSync(path.join(state, file)).size, 0),
+        stateBytes: () => fs.readdirSync(state, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+          .reduce((sum, file) => sum + (fs.statSync(path.join(file.parentPath, file.name), { throwIfNoEntry: false })?.size ?? 0), 0),
         async editOffline(task) {
           await stop();
           withCalendar(state, false, task);

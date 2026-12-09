@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const limits = { wallMs: 120000, diskBytes: 64 * 1024 ** 2, freeBytes: 256 * 1024 ** 2,
+  stateBytes: 128 * 1024 ** 2,
   runnerRss: 512 * 1024 ** 2, requestMs: 6000, slowMs: 1200, slowBatches: 3, rounds: 12, seeded: 4800 };
 const shift = (day, days) => new Date(Date.parse(day + "T00:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 const roundMs = n => Math.round(n * 10) / 10;
@@ -11,10 +12,11 @@ function timings(values) {
   if (!values.length) return null;
   const data = ranked(values);
   return { n: data.length, p50_ms: roundMs(data[Math.ceil(data.length * .5) - 1]),
-    p95_ms: roundMs(data[Math.ceil(data.length * .95) - 1]), max_ms: roundMs(data.at(-1)) };
+    p95_ms: roundMs(data[Math.ceil(data.length * .95) - 1]),
+    p99_ms: roundMs(data[Math.ceil(data.length * .99) - 1]), max_ms: roundMs(data.at(-1)) };
 }
 
-async function runCommercial({ base, key, today, day, service, dir, bytes, editOffline, auditOffline, restart }) {
+async function runCommercial({ base, key, today, day, service, dir, bytes, stateBytes, editOffline, auditOffline, restart }) {
   const url = new URL(base);
   assert.equal(url.protocol, "http:");
   assert.equal(url.hostname, "127.0.0.1", "local QA must not target an external host");
@@ -27,16 +29,18 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, editO
   const responses = {};
   const rows = [];
   const financeOps = new Map();
-  let sequence = 0, peakDisk = 0, peakRss = 0, slow = 0;
+  let sequence = 0, peakDisk = 0, peakState = 0, peakRss = 0, slow = 0;
   let restarts = 0, beforeCash, expectedCashIncrease = 0, interrupted = false, droppedReply = false, integrity;
   const id = () => "c0110000-0000-4000-8000-" + String(++sequence).padStart(12, "0");
 
   function checkBudget() {
     const space = fs.statfsSync(dir);
     peakDisk = Math.max(peakDisk, bytes());
+    peakState = Math.max(peakState, stateBytes());
     peakRss = Math.max(peakRss, process.memoryUsage.rss());
     assert.ok(performance.now() - started < limits.wallMs, "time limit");
     assert.ok(peakDisk <= limits.diskBytes, "isolated SQLite size limit");
+    assert.ok(peakState <= limits.stateBytes, "isolated runtime state and trace size limit");
     assert.ok(space.bavail * space.bsize >= limits.freeBytes, "insufficient free disk");
     assert.ok(peakRss <= limits.runnerRss, "QA runner RSS limit");
   }
@@ -103,7 +107,8 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, editO
       expected_cash_increase_minor: expectedCashIncrease, interrupted, droppedReply, integrity,
       stats: Object.fromEntries(Object.entries(measurement).map(([name, values]) => [name, timings(values)])),
       requests: timings(allDurations), isolation: "Wrangler loopback, generated fixture data",
-      peak_sqlite_bytes: peakDisk, peak_qa_runner_rss_bytes: peakRss, runner_cpu_us: process.cpuUsage(cpuStart),
+      peak_sqlite_bytes: peakDisk, peak_runtime_state_bytes: peakState,
+      peak_qa_runner_rss_bytes: peakRss, runner_cpu_us: process.cpuUsage(cpuStart),
       ...(error ? { error: error.message } : {}) }, null, 2) + "\n");
   }
 

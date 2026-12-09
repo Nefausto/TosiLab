@@ -188,3 +188,7 @@ Cada fase mantiene la reserva existente, usa datos sintéticos, registra regresi
 - Tras ampliar el enlace de la turnera a 44 px, axe pasó 52 combinaciones de ruta/diálogo a 390 y 1440 px sin infracciones detectadas ni desbordamiento horizontal. Las comprobaciones incompletas se conservan para revisión manual con lector de pantalla y dispositivo real.
 - La revisión de alcance detectó un pendiente de TOSI-019: la ficha tiene valor histórico, vouchers y acceso a tareas, pero los cobros y saldos se consultan por turno. Próximo cambio: integrar el resumen de pagos y saldos en la ficha, reutilizando el libro de movimientos existente y sin sumar canjes a caja.
 - Cierre local del pendiente TOSI-019: la ficha reúne cobros, devoluciones y saldos de turnos vinculados, con cobertura explícita e importes de turnos cerrados separados para revisión. El detalle abre la cuenta del turno y al cerrarse refresca el resumen. Sin cambios de esquema. Node: 96/96; Wrangler/Chrome verificó los importes, el detalle y el refresco, incluidos 320 px, integridad SQLite y restauración con datos ficticios.
+
+## Estabilización posterior al candidato
+
+- Ver [estado, hallazgos y plan de staging](STABILIZATION.md). La candidata todavía no está lista para publicar: queda validar recuperación remota y perfiles comerciales prolongados, además de Safari y VoiceOver físicos. No se agregaron módulos ni se tocó Mini Tosi.

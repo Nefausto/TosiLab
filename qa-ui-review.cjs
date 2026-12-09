@@ -119,18 +119,30 @@ async function perf(browser, base) {
         .reduce((sum, row) => sum + row.decodedBodySize, 0) };
     });
     const initial = await metrics();
+    const statisticsStart = await page.evaluate(() => performance.now());
     start = performance.now();
     await page.locator('nav a[href="#estadisticas"]').press("Enter");
     await page.locator("[data-statistics-content]").getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     const statisticsMs = performance.now() - start;
-    return { ...paint, agendaMs, statisticsMs, initial, statistics: await metrics() };
+    const statisticsBreakdown = await page.evaluate(from => ({
+      rendered: performance.now() - from,
+      domNodes: document.querySelectorAll("[data-statistics-content] *").length,
+      resources: performance.getEntriesByType("resource").filter(row =>
+        row.startTime >= from && new URL(row.name).origin === location.origin).map(row => ({
+        route: new URL(row.name).pathname,
+        elapsed: row.duration,
+        responseWait: row.responseStart ? row.responseStart - row.requestStart : null,
+        bytes: row.decodedBodySize
+      }))
+    }), statisticsStart);
+    return { ...paint, agendaMs, statisticsMs, initial, statistics: await metrics(), statisticsBreakdown };
   } finally { await context.close(); }
 }
 
 async function accessibility(browser, base, tools, out) {
   const review = [];
   const navigation = [];
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 768, 1024, 1440]) {
     const ctx = await contextAt(browser, base, width);
     try {
       const page = await ctx.newPage();

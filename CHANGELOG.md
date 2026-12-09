@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Estabilización del candidato de gestión
+- Se amplió a 44 px el enlace de consulta de la turnera. 97 pruebas Node, SMOKE comercial, Calendar simulado, migraciones interrumpidas y nueva matriz de accesibilidad verificados. [Resultados y pendientes](docs/STABILIZATION.md). Sin publicación.
+
 ## Evolución integral: línea base local
 - Registrados TOSI-019 a TOSI-025 y sus dependencias en la [hoja de ruta maestra](docs/MASTER-ROADMAP.md). Línea base: 64/64 pruebas Node y regresiones de Chrome/Wrangler y Calendar simulado aprobadas. Sin despliegue ni cambios funcionales en este checkpoint.
 - TOSI-019, primer bloque local: fichas privadas con alta, edición, búsqueda, archivo y aviso de duplicados; migración aditiva `clients-v6`. 67/67 pruebas Node y verificación Chrome/Wrangler y Calendar simulado. Pendientes interfaz, asociación a turnos, perfil y fusión.

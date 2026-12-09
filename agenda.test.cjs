@@ -59,10 +59,10 @@ function controlledDay(now) {
   return date.toISOString().slice(0, 10);
 }
 
-function statisticsFixture() {
+function statisticsFixture(clock) {
   const now = Date.parse("2026-12-09T15:00:00Z");
   const db = new DatabaseSync(":memory:");
-  const call = client(db, { now: () => now });
+  const call = client(db, { now: clock || (() => now) });
   let sequence = 0;
   const add = (overrides = {}, table = "appointment_history") => {
     const row = { id: "fixture-" + ++sequence, day: "2026-12-08", time: "10:00", status: "completed",
@@ -460,8 +460,8 @@ test("expiration retains a linked booking; block and inactive client links are r
   assert.equal((await call(path + "?profile=1&id=" + person.id, null, true)).counts.total, 1);
 });
 
-function financeFixture() {
-  const f = statisticsFixture();
+function financeFixture(clock) {
+  const f = statisticsFixture(clock);
   let sequence = 0;
   const next = (kind, fields) => ({ action: "record", id: "faca0000-0000-4000-8000-" + String(++sequence).padStart(12, "0"),
     day: "2026-12-09", kind, ...fields });
@@ -540,12 +540,65 @@ test("finance preserves unknown prices, manual charges and existing data across 
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-v9'").get().count, 1);
 });
 
-function voucherFixture() {
-  const f = financeFixture();
+function voucherFixture(clock) {
+  const f = financeFixture(clock);
   const payload = (action, values) => ({ action, id: f.next("unused", {}).id, day: "2026-12-09", ...values });
   const write = (action, fields, auth = true) => f.call("admin/vouchers", payload(action, fields), auth);
   return { ...f, payload, write };
 }
+
+test("a private commercial flow reconciles agenda, client, external receipts, commission, voucher and goals", async () => {
+  let now = Date.parse("2026-12-09T15:00:00Z");
+  const { call, db, next, submit, write, statistics } = voucherFixture(() => now);
+  const day = "2026-12-09";
+  const privateCall = (route, body) => call("admin/" + route, body, true);
+  const { client: person } = await privateCall("clients", { action: "create", first_name: "Cliente",
+    last_name: "Ficticio", communication_consent: false });
+  assert.equal((await privateCall("attribution", { action: "record", type: "client", id: person.id,
+    dimension: "discovery", channel: "referral", evidence: "declared", revision: 0 })).status, 200);
+  const book = time => call("hold", { day, time, service: "cuerpo-completo" });
+  const pending = await book("13:00");
+  assert.equal(pending.status, 201);
+  const transition = (id, action, fields) => call("admin", { id, day, action, ...fields }, true);
+  assert.equal((await transition(pending.id, "confirm", { client_id: person.id })).status, 200);
+  const deposit = next("deposit", { booking_id: pending.id, method: "cash", amount_minor: 1000000 });
+  assert.deepEqual((await Promise.all([submit(deposit), submit(deposit)])).map(r => r.status).sort(), [200, 201]);
+  const second = await book("14:00");
+  assert.equal(second.status, 201);
+  assert.equal((await transition(second.id, "confirm", { client_id: person.id })).status, 200);
+  now = Date.parse("2026-12-09T17:00:00Z");
+  assert.equal((await transition(pending.id, "complete")).status, 200);
+  const balance = next("balance_payment", { booking_id: pending.id, method: "transfer", amount_minor: 3500000 });
+  assert.equal((await submit(balance)).account.remaining_minor, 0);
+  const agreement = next("unused", {}).id;
+  assert.equal((await submit({ action: "agreement_create", id: agreement, name: "Comision QA",
+    kind: "percentage_commission", rate_bps: 1000 })).status, 201);
+  const obligation = await submit({ action: "agreement_apply", id: next("unused", {}).id,
+    agreement_id: agreement, revision: 1, booking_id: pending.id, day });
+  assert.equal(obligation.movement.amount_minor, 450000);
+  assert.equal((await submit(next("expense_payment", { parent_id: obligation.movement.id,
+    method: "transfer", amount_minor: 450000 }))).status, 201);
+
+  const { voucher } = await write("issue", { kind: "amount", face_minor: 100000,
+    buyer_name: "Compra QA", beneficiary_name: "Regalo QA" });
+  assert.equal((await write("payment", { voucher_id: voucher.id, amount_minor: 100000, method: "cash" })).status, 201);
+  assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: second.id, amount_minor: 100000 })).status, 201);
+  assert.equal((await privateCall("followups", { action: "create", client_id: person.id, due_on: day, kind: "post_session" })).status, 201);
+  assert.equal((await privateCall("planning", { action: "save_goal", kind: "completed", cadence: "month", day, target: 3, revision: 0 })).status, 201);
+
+  const profile = await privateCall("clients?profile=1&id=" + person.id);
+  assert.equal(profile.counts.completed, 1);
+  assert.equal(profile.finance.paid_minor, 4500000);
+  assert.equal(profile.finance.voucher_minor, 100000);
+  assert.equal(profile.finance.pending_minor, 4400000);
+  assert.equal((await privateCall("attribution?type=client&id=" + person.id)).current.discovery.channel, "referral");
+  assert.equal((await privateCall("finance")).totals.cash_minor, 4150000);
+  assert.equal((await statistics("period=month")).counts.completed, 1);
+  assert.equal((await privateCall("planning?period=month")).goals[0].progress.value, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM agenda_finance_movements WHERE id = ?").get(deposit.id).total, 1);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
 
 test("client finance summaries follow explicit links without treating vouchers as cash or closed balances as due", async () => {
   const { call, add, db, write, next, submit } = voucherFixture();

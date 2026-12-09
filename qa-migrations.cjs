@@ -43,6 +43,16 @@ for (const revision of ["764608f", "358f1f7"]) {
     integrity(db);
   } finally { db.close(); }
   fs.copyFileSync(file, file + ".initial");
+  db = new DatabaseSync(file);
+  try {
+    db.exec(`CREATE TRIGGER qa_interrupt_migration BEFORE INSERT ON schema_migrations
+      WHEN NEW.version = 'attribution-v8' BEGIN SELECT RAISE(ABORT, 'qa interrupted migration'); END`);
+    assert.throws(() => createAgenda(db, key, options), /qa interrupted migration/);
+    assert.equal(marks(db).includes("attribution-v8"), false);
+    assert.equal(db.prepare("SELECT COUNT(*) AS total FROM sqlite_master WHERE type = 'table' AND name = 'agenda_campaigns'").get().total, 0);
+    integrity(db);
+    db.exec("DROP TRIGGER qa_interrupt_migration");
+  } finally { db.close(); }
   for (let i = 0; i < 2; i++) {
     db = new DatabaseSync(file);
     try {
@@ -53,6 +63,12 @@ for (const revision of ["764608f", "358f1f7"]) {
       if (intervals) assert.deepEqual(db.prepare("SELECT start_at_ms, end_at_ms FROM appointments ORDER BY id").all(), intervals);
       assert.equal(db.prepare("SELECT status FROM appointment_history WHERE id = 'qa-3'").get().status, "expired");
       for (const mark of ["catalog-v2", "interval-v3", "states-v4"]) assert.equal(marks(db).filter(item => item === mark).length, 1);
+      for (const mark of ["calendar-event-v5", "clients-v6", "client-links-v7", "attribution-v8", "finance-v9",
+        "finance-agreements-v10", "vouchers-v11", "followups-v12", "planning-v14"]) {
+        assert.equal(marks(db).filter(item => item === mark).length, 1, mark);
+      }
+      assert.equal(marks(db).includes("local-funnel-v13"), false);
+      assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
     } finally { db.close(); }
   }
   const restored = path.join(dir, revision + ".restored.sqlite");
@@ -64,5 +80,5 @@ for (const revision of ["764608f", "358f1f7"]) {
     assert.equal(db.prepare("SELECT price FROM booking_catalog WHERE id = 'cuerpo-completo'").get().price, 12345);
     integrity(db);
   } finally { db.close(); }
-  console.log(revision, "two starts and rollback copy: PASS");
+  console.log(revision, "interrupted migration, two starts and rollback copy: PASS");
 }
