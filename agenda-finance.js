@@ -1,4 +1,5 @@
 const { createHash } = require("node:crypto");
+const { createFinanceAgreements, migrateFinanceAgreements } = require("./agenda-finance-agreements.js");
 
 const version = "finance-v9";
 const maxMinor = 99999999900;
@@ -52,6 +53,7 @@ function migrateFinance(database, transact, now) {
     database.exec("CREATE INDEX IF NOT EXISTS finance_movements_by_booking ON agenda_finance_movements(booking_id) WHERE booking_id IS NOT NULL");
     database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(version, now);
   });
+  migrateFinanceAgreements(database, transact, now);
 }
 
 function createFinance(database, transact) {
@@ -105,8 +107,13 @@ function createFinance(database, transact) {
     const movement = get.all(id)[0];
     return success({ movement, account: movement.booking_id ? bookingState(movement.booking_id) : null }, status);
   }
+  const agreements = createFinanceAgreements(database, transact, {
+    operationId, opaqueId, amount, day, bookingRow, historical, bookingState, original, insert, get
+  });
   function write(input, now, today) {
-    if (!input || typeof input !== "object" || Array.isArray(input) || input.action !== "record" ||
+    if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
+    if (typeof input.action === "string" && input.action.startsWith("agreement_")) return agreements.write(input, now, today);
+    if (input.action !== "record" ||
         typeof input.kind !== "string" || !Object.hasOwn(operations, input.kind)) return invalid;
     const { id, kind, day: when, amount_minor: minor, method, booking_id, client_id, category, expense_class,
       campaign_id, parent_id, reference: ref } = input;
@@ -167,7 +174,18 @@ function createFinance(database, transact) {
   }
 
   function read(params, today) {
-    if ([...params.keys()].some(key => !["booking", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
+    if ([...params.keys()].some(key => !["booking", "agreements", "expense", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
+    if (params.has("agreements")) return params.size === 1 ? agreements.read(params.get("agreements")) : invalid;
+    if (params.has("expense")) {
+      const expenseId = params.get("expense");
+      if (params.size !== 1 || !operationId(expenseId)) return invalid;
+      const expense = get.all(expenseId)[0];
+      if (!expense || expense.kind !== "expense") return missing;
+      return success({ expense, remaining_minor: expenseBalance(expense), agreement: agreements.expense(expenseId),
+        movements: database.prepare(`SELECT ${columns} FROM agenda_finance_movements
+          WHERE parent_id = ? OR parent_id IN (SELECT id FROM agenda_finance_movements WHERE parent_id = ?)
+          ORDER BY day DESC, id`).all(expenseId, expenseId) });
+    }
     const id = params.get("booking");
     if (id !== null) {
       if (!opaqueId(id) || params.size !== 1) return invalid;

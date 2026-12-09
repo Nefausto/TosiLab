@@ -11,8 +11,15 @@ Estado: en implementación local. Es un registro interno en ARS, no un sistema c
 - `expense` registra una obligación, clasificada como fija, variable, extraordinaria o recurrente, en una categoría autorizada. Un gasto de publicidad puede referir a una campaña existente. `expense_payment` descuenta caja y liquida total o parcialmente un gasto; `expense_refund` corrige un pago con un reintegro; `expense_void` corrige solo la parte impaga. Los originales no se editan ni se eliminan.
 - Los totales de caja son cobros menos reembolsos y pagos de gastos más reintegros de gastos. El saldo de turno es acordado menos cobros y descuentos más reembolsos. El gasto registrado nunca se cuenta como pagado por haber sido creado. Atribuir un gasto a campaña no autoriza gasto ni pago.
 
+## Acuerdos de alquiler y comisión
+
+- `finance-agreements-v10` agrega acuerdos, revisiones y aplicaciones explícitas vinculadas con el gasto. `GET /api/agenda/admin/finance?agreements=1` lista acuerdos; `?agreements=<id>` devuelve el historial. `?expense=<id>` devuelve el gasto, saldo, pagos/reversos e instantánea del acuerdo, si se aplicó uno.
+- `agreement_create` registra un identificador y condiciones. `agreement_update` y `agreement_archive` requieren revisión vigente. Tipos: alquiler mensual, importe por sesión, comisión fija o porcentual, derivación fija o porcentual, y acuerdo puntual fijo. No se presupone un importe ni se presume que una derivación deba pagar comisión.
+- `agreement_apply` es una operación con UUID de reintento, revisión vigente, fecha válida y turno cuando corresponda. Los acuerdos ligados a un turno se aplican solo tras completarlo. El alquiler mensual se registra una vez por acuerdo y mes; los cargos por turno, una vez por acuerdo y turno. El acuerdo puntual sin turno admite una aplicación por fecha. Anular una aplicación no borra su registro ni habilita automáticamente una segunda; las diferencias se registran mediante movimientos correctivos.
+- Una comisión porcentual usa puntos básicos (1250 = 12,50 %) y redondea al centavo más cercano, mitad hacia arriba, con enteros exactos. La base es el monto acordado menos descuentos registrados al aplicar, o el precio histórico fijo cuando todavía no existe cuenta. Si la base no se conoce, no se crea gasto. La aplicación conserva revisión, importe, base y porcentaje. Genera una obligación impaga: pagarla requiere una operación separada.
+
 ## Recuperación y pendientes
 
 Restaurar y comprobar las tablas junto con Agenda, Clientes y Captación como un mismo respaldo privado. No volver a un código que no muestra movimientos mientras se sigan tomando decisiones financieras; no limpiar estas tablas como parte de la purga de turnos. La política de retención financiera, exportación y revisión externa sigue pendiente. No probar con medios de pago ni datos reales.
 
-Faltan los acuerdos y su aplicación histórica, la interfaz, conciliación, indicadores económicos y costos/retorno de captación. Los movimientos con voucher y su redención dependen de TOSI-022. No se inventan precios comerciales, comisiones, renta ni condiciones de reintegro.
+Faltan la interfaz, conciliación, indicadores económicos y costos/retorno de captación. Los movimientos con voucher y su redención dependen de TOSI-022. No se inventan precios comerciales, comisiones, renta ni condiciones de reintegro.

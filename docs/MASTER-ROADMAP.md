@@ -98,4 +98,11 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 
 - Node: 78/78, incluidas entradas ficticias con centavos, reenvío duplicado, cobros concurrentes que excederían el saldo, reversos parciales, gasto de campaña, control de acceso e integridad referencial. La migración se repite sin generar cargos retroactivos. Wrangler/Chrome verificó el gasto de campaña, su pago ficticio reintentado y el saldo de caja después de restaurar SQLite. Calendar simulado pasó.
 - Archivos: `agenda-finance.js`, `agenda.js`, `agenda.test.cjs`, `qa-agenda.cjs` y documentación. Sin cambios en la turnera pública ni despliegue.
-- Siguiente paso: acuerdos configurables y su aplicación con instantánea; interfaz, indicadores de resultado y conciliación de campaña. Pagos de vouchers y redención esperan TOSI-022.
+- Checkpoint del libro de movimientos: `91100ff`.
+
+## TOSI-021 — Acuerdos y obligaciones
+
+**En implementación.** `finance-agreements-v10` agrega acuerdos, versiones inmutables y aplicaciones vinculadas a su gasto. Incluye alquiler mensual, importe por sesión, comisión fija y porcentual, comisión de derivación y acuerdo puntual fijo. Se eligen y aplican explícitamente; nunca generan un gasto pagado. El guardado del gasto y la instantánea del acuerdo es transaccional. Cambios de importe o porcentaje no afectan aplicaciones anteriores. La operación se puede reintentar y no se duplica por mes o turno. Los porcentajes se calculan en centavos con redondeo explícito y se rechaza una base desconocida.
+
+- Pruebas Node: 80/80, incluidas migración aditiva, montos redondeados, rechazo por revisión obsoleta, conservación de bases y condiciones, concurrencia, saldo impago y comprobación de claves foráneas. En Wrangler/Chrome se registró un alquiler ficticio, se bloqueó la segunda aplicación del mes y se verificó su instantánea original tras editar el acuerdo y restaurar SQLite. Calendar simulado pasó.
+- Archivos: `agenda-finance-agreements.js`, `agenda-finance.js`, `agenda.test.cjs`, `qa-agenda.cjs` y documentación. Sigue pendiente el panel de Finanzas, indicadores económicos, conciliación de campañas y validación externa. Pagos de vouchers y redención esperan TOSI-022.

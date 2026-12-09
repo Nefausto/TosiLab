@@ -11,6 +11,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-020, primer bloque local: origen de clientes, canal de reserva y campañas con revisiones independientes; la turnera reconoce solo ternas UTM registradas. Migración aditiva `attribution-v8`, 74/74 pruebas Node, regresión Wrangler/Chromium con captura UTM ficticia, restauración y Calendar simulado. Sin despliegue.
 - TOSI-020, panel y estadísticas locales: gestión de campañas, edición de atribución con historial y desgloses de captación por dimensión. 75/75 pruebas Node y Chrome/Wrangler con datos ficticios. Sin nueva migración ni despliegue.
 - TOSI-021, primer bloque local: API privada de movimientos en centavos, cargos, cobros, señas, reembolsos y gastos, con control de saldo e idempotencia. Migración aditiva `finance-v9`, 78/78 pruebas Node y restauración aislada en Wrangler/Chrome. Sin cobros reales ni despliegue.
+- TOSI-021, segundo bloque local: acuerdos de alquiler y comisión con revisiones e instantáneas de aplicación. Generan obligaciones impagas, no cobros ni pagos. Migración aditiva `finance-agreements-v10`, 80/80 pruebas Node y restauración aislada en Wrangler/Chrome.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

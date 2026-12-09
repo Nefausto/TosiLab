@@ -302,6 +302,72 @@ test("finance preserves unknown prices, manual charges and existing data across 
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-v9'").get().count, 1);
 });
 
+test("finance applies revisioned agreements once per booking, snapshots rounded terms and never pays them automatically", async () => {
+  const { call, add, next, submit, db } = financeFixture();
+  const { id: agreement } = next("unused", {});
+  add({ id: "comm-first", service_price_mode_snapshot: "quote", service_price_snapshot: null });
+  add({ id: "comm-second", service_price_snapshot: 200 });
+  add({ id: "comm-cancelled", status: "cancelled" });
+  const terms = { action: "agreement_create", id: agreement, name: "Comisión QA", kind: "percentage_commission", rate_bps: 1250 };
+  assert.equal((await submit(terms, false)).status, 401);
+  assert.equal((await submit({ ...terms, rate_bps: 10001 })).status, 400);
+  assert.equal((await submit(terms)).status, 201);
+  assert.equal((await submit(terms)).status, 200);
+  const application = (booking_id, revision) => ({
+    action: "agreement_apply", id: next("unused", {}).id, agreement_id: agreement, revision, booking_id, day: "2026-12-09"
+  });
+  assert.equal((await submit(application("comm-first", 1))).error, "finance_agreement_base_unknown");
+  assert.equal((await submit(application("comm-cancelled", 1))).status, 409);
+  assert.equal((await submit(next("charge", { booking_id: "comm-first", amount_minor: 12445 }))).status, 201);
+  const first = application("comm-first", 1);
+  const decisions = await Promise.all([submit(first), submit(application("comm-first", 1))]);
+  assert.deepEqual(decisions.map(row => row.status).sort(), [201, 409]);
+  const captured = decisions.find(row => row.status === 201);
+  assert.equal(captured.movement.amount_minor, 1556);
+  assert.equal(captured.movement.method, null);
+  assert.equal(captured.application.rate_bps, 1250);
+  assert.equal(captured.application.basis_minor, 12445);
+  assert.equal((await submit({ ...terms, action: "agreement_update", revision: 1, name: "Comisión nueva", rate_bps: 1000 })).status, 200);
+  assert.equal((await submit(first)).status, 200);
+  assert.equal((await submit(application("comm-first", 2))).status, 409);
+  assert.equal((await submit(application("comm-second", 1))).status, 409);
+  assert.equal((await submit(application("comm-second", 2))).movement.amount_minor, 2000);
+  const detail = await call("admin/finance?expense=" + captured.movement.id, null, true);
+  assert.equal(detail.agreement.name, "Comisión QA");
+  assert.equal(detail.agreement.rate_bps, 1250);
+  assert.equal(detail.remaining_minor, 1556);
+  assert.equal((await call("admin/finance", null, true)).totals.cash_minor, 0);
+  const payment = await submit(next("expense_payment", { parent_id: first.id, amount_minor: 1000, method: "cash" }));
+  assert.equal(payment.status, 201);
+  assert.equal((await call("admin/finance?expense=" + first.id, null, true)).remaining_minor, 556);
+  assert.equal((await call("admin/finance?agreements=" + agreement, null, true)).versions.length, 2);
+  assert.equal((await submit({ action: "agreement_archive", id: agreement, revision: 2 })).status, 200);
+  assert.equal((await submit(application("comm-second", 2))).status, 409);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("monthly rent can be recorded only once per month and agreement migration is additive", async () => {
+  const { db, next, submit, call } = financeFixture();
+  const preserved = next("other_income", { amount_minor: 999, method: "cash" });
+  await submit(preserved);
+  db.exec(`DROP TABLE agenda_finance_agreement_applications; DROP TABLE agenda_finance_agreement_versions;
+    DROP TABLE agenda_finance_agreements; DELETE FROM schema_migrations WHERE version='finance-agreements-v10'`);
+  client(db);
+  const agreement = next("unused", {}).id;
+  const rent = { action: "agreement_create", id: agreement, name: "Alquiler ficticio", kind: "monthly_rental", amount_minor: 350001 };
+  assert.equal((await submit(rent)).status, 201);
+  const apply = day => ({ action: "agreement_apply", id: next("unused", {}).id, day, agreement_id: agreement, revision: 1 });
+  assert.equal((await submit(apply("2026-12-01"))).movement.amount_minor, 350001);
+  assert.equal((await submit(apply("2026-12-09"))).status, 409);
+  assert.equal((await submit(apply("2026-11-30"))).status, 201);
+  const after = await client(db)("admin/finance", null, true);
+  assert.equal(after.movements.find(row => row.id === preserved.id).amount_minor, 999);
+  assert.equal(after.totals.cash_minor, 999);
+  assert.equal((await call("admin/finance?agreements=1")).status, 401);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-agreements-v10'").get().count, 1);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
 test("declared discovery and operator corrections keep optimistic, private attribution history", async () => {
   const { call, db, add } = statisticsFixture();
   const path = "admin/attribution";
