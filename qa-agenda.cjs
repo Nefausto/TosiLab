@@ -98,6 +98,7 @@ async function verify(cli, browserType) {
   for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
+  for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
   assert.equal(build.status, 0, "asset packaging");
   const port = await freePort();

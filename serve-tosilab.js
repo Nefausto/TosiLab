@@ -28,6 +28,12 @@ const files = new Map([
   ["/enlaces.html", ["enlaces.html", "text/html; charset=utf-8"]],
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
+  ["/robots.txt", ["robots.txt", "text/plain; charset=utf-8"]],
+  ["/sitemap.xml", ["sitemap.xml", "application/xml; charset=utf-8"]],
+  ["/assets/og-inicio.jpg", ["assets/og-inicio.jpg", "image/jpeg"]],
+  ["/assets/og-masajes.jpg", ["assets/og-masajes.jpg", "image/jpeg"]],
+  ["/assets/og-enlaces.jpg", ["assets/og-enlaces.jpg", "image/jpeg"]],
+  ["/assets/apple-touch-icon.png", ["assets/apple-touch-icon.png", "image/png"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/script.js", ["script.js", "text/javascript; charset=utf-8"]],
   ["/mascot.js", ["mascot.js", "text/javascript; charset=utf-8"]],
@@ -80,7 +86,8 @@ http.createServer(async (request, response) => {
   try {
     const [filename, type] = file;
     const content = await readFile(path.join(__dirname, filename));
-    response.writeHead(200, { "Content-Type": type, "Content-Length": content.length });
+    response.writeHead(200, { "Content-Type": type, "Content-Length": content.length,
+      ...(route === "/agenda" ? { "X-Robots-Tag": "noindex, nofollow" } : {}) });
     response.end(request.method === "HEAD" ? undefined : content);
   } catch {
     response.writeHead(500).end();
