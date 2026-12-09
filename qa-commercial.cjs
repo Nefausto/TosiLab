@@ -9,6 +9,7 @@ const smoke = { wallMs: 120000, diskBytes: 64 * 1024 ** 2, freeBytes: 256 * 1024
 const gib = 1024 ** 3;
 const profiles = {
   PILOT: { seconds: 35, cadence: 10, stateGiB: .125, freeGiB: .25, checkpoint: 2 },
+  "DAILY-PILOT": { seconds: 65, cadence: 15, stateGiB: .125, freeGiB: .25, checkpoint: 2 },
   INTENSIVE: { seconds: 7200, cadence: 12, stateGiB: 2, freeGiB: 10, checkpoint: 25 },
   SOAK: { seconds: 28800, cadence: 60, stateGiB: 4, freeGiB: 15, checkpoint: 30 },
   DAILY: { seconds: 86400, cadence: 300, stateGiB: 8, freeGiB: 20, checkpoint: 6 }
@@ -31,6 +32,7 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
   const name = process.env.TOSILAB_QA_COMMERCIAL_PROFILE || "SMOKE";
   assert.ok(name === "SMOKE" || Object.hasOwn(profiles, name), "unknown commercial profile");
   const profile = profiles[name];
+  const daily = name === "DAILY" || name === "DAILY-PILOT";
   const limits = !profile ? smoke : { ...smoke, wallMs: (profile.seconds + 120) * 1000,
     rounds: Math.ceil(profile.seconds / profile.cadence), stateBytes: profile.stateGiB * gib,
     diskBytes: profile.stateGiB * gib, freeBytes: profile.freeGiB * gib, checkpoint: profile.checkpoint };
@@ -46,6 +48,11 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
   const responses = {};
   const rows = [];
   const financeOps = new Map();
+  const clientRevisions = new Map();
+  const dailyTasks = new Map();
+  const returning = [];
+  const dailyCounts = { new_clients: 0, returning_clients: 0, deposits: 0, balances: 0, followups: 0, resolved: 0 };
+  const civilDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
   let sequence = 0, peakDisk = 0, peakState = 0, peakRss = 0, slow = 0;
   let restarts = 0, beforeCash, expectedCashIncrease = 0, interrupted = false, droppedReply = false, integrity, agreement;
   let expectedErrors = 0, unexpected = 0;
@@ -127,6 +134,7 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
     fs.writeFileSync(temporary, JSON.stringify({ state, profile: name, scheduled_seconds: profile?.seconds ?? null,
       elapsed_ms: roundMs(performance.now() - started), expected_http_errors: expectedErrors, unexpected_http_errors: unexpected,
       limits, seeded_sessions: limits.seeded, completed_rounds: rows.length, operations, responses, restarts,
+      ...(daily ? { daily: dailyCounts } : {}),
       expected_cash_increase_minor: expectedCashIncrease, interrupted, droppedReply, integrity,
       stats: Object.fromEntries(Object.entries(measurement).map(([name, values]) => [name, timings(values)])),
       requests: timings(allDurations), isolation: "Wrangler loopback, generated fixture data",
@@ -156,8 +164,8 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
       UNION ALL SELECT status, client_id, service_price_snapshot, service_duration_snapshot FROM appointment_history WHERE id = ?`);
     const client = db.prepare("SELECT revision FROM agenda_clients WHERE id = ?");
     const canjes = db.prepare("SELECT amount_minor FROM agenda_finance_movements WHERE voucher_id = ? AND kind = 'voucher_redeem'");
+    for (const [person, revision] of clientRevisions) assert.equal(client.get(person).revision, revision);
     for (const row of rows) {
-      assert.equal(client.get(row.person).revision, 2);
       assert.deepEqual(canjes.all(row.voucher).map(x => x.amount_minor), [65000]);
       for (const [index, bookingId] of row.booked.entries()) {
         assert.deepEqual(booking.all(bookingId, bookingId).map(x => [x.status, x.client_id, x.service_price_snapshot,
@@ -166,7 +174,16 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
     }
     const seededRows = db.prepare("SELECT COUNT(*) AS count FROM appointment_history WHERE id LIKE 'qa-commercial-volume-%'").get().count;
     assert.equal(seededRows, limits.seeded);
+    if (daily) {
+      const task = db.prepare("SELECT client_id, status, revision FROM agenda_followups WHERE id = ?");
+      for (const [taskId, fields] of dailyTasks) assert.deepEqual({ ...task.get(taskId) }, fields);
+      const account = db.prepare("SELECT client_id, amount_minor FROM agenda_finance_accounts WHERE booking_id = ?");
+      for (const row of rows) {
+        assert.deepEqual({ ...account.get(row.booked[0]) }, { client_id: row.person, amount_minor: row.price * 100 });
+      }
+    }
     return { sqlite: check, overlaps, foreign_key_violations: orphanCount, verified_financial_operations: financeOps.size,
+      ...(daily ? { verified_followups: dailyTasks.size } : {}),
       unchanged_volume_rows: seededRows, security_counters: db.prepare("SELECT count(*) AS count FROM security_attempts").get().count };
   }
 
@@ -184,6 +201,25 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
     verifiedWrite(op);
     expectedCashIncrease += amount;
     interrupted = true;
+  }
+
+  async function dailyFollowup(person, index) {
+    const route = "admin/followups";
+    const due = civilDate.format(new Date());
+    const { task } = await request("followup_create", route, { expected: [201],
+      data: { action: "create", client_id: person.id, kind: "post_session", due_on: due } });
+    dailyCounts.followups++;
+    const status = index % 3 === 0 ? "pending" : index % 3 === 1 ? "postponed" : "completed";
+    let revision = task.revision;
+    if (status !== "pending") {
+      const resolved = await request("followup_resolve", route, { data: { action: "resolve", id: task.id,
+        status, revision, ...(status === "postponed" ? { due_on: shift(due, 1) } : {}) } });
+      revision++;
+      assert.equal(resolved.task.revision, revision);
+      assert.equal(resolved.task.status, status);
+      if (status === "completed") dailyCounts.resolved++;
+    }
+    dailyTasks.set(task.id, { client_id: person.id, status, revision });
   }
 
   try {
@@ -211,21 +247,29 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
       if (new Date(contenderDay + "T00:00:00Z").getUTCDay() === 0) contenderDay = shift(contenderDay, 1);
       const hour = (index % 3) * 2 + 9;
       const time = (h, m) => String(h).padStart(2, "0") + ":" + m;
-      const person = (await request("client_create", "admin/clients", { expected: [201],
-        data: { action: "create", first_name: "Cliente ficticio", last_name: "Carga " + index, communication_consent: false } })).client;
+      const repeat = daily && index % 2 === 1;
+      const person = repeat ? (await request("client_return", "admin/clients?id=" + returning[(index >> 1) % returning.length])).client :
+        (await request("client_create", "admin/clients", { expected: [201],
+          data: { action: "create", first_name: "Cliente ficticio", last_name: "Carga " + index, communication_consent: false } })).client;
+      if (daily && !repeat) {
+        dailyCounts.new_clients++;
+        if (returning.length < 8) returning.push(person.id);
+      }
+      if (repeat) dailyCounts.returning_clients++;
       const payload = { day: contenderDay, time: time(hour, "00"), service };
       const [holds, revisions] = await Promise.all([
         Promise.all(Array.from({ length: 6 }, (_, i) => request("hold", "hold", { admin: false,
           origin: "198." + (18 + Math.floor(index / 250)) + "." + (index % 250) + "." + (i + 1),
           expected: [201, 409], data: payload }))),
         Promise.all([1, 2].map(n => request("client_revision", "admin/clients", { expected: [200, 409],
-          data: { action: "update", id: person.id, revision: 1, first_name: "Cliente ficticio",
+          data: { action: "update", id: person.id, revision: person.revision, first_name: "Cliente ficticio",
             last_name: "Carga revisada " + n, communication_consent: false } }))),
-        ...Array.from({ length: name === "SOAK" || name === "DAILY" ? 0 : 3 }, () => stats("mixed"))
+        ...Array.from({ length: name === "SOAK" || daily ? 0 : 3 }, () => stats("mixed"))
       ]);
-      if (name === "SOAK" || name === "DAILY") for (let i = 0; i < 3; i++) await stats("mixed");
+      if (name === "SOAK" || daily) for (let i = 0; i < 3; i++) await stats("mixed");
       assert.deepEqual(holds.map(row => row.status).sort(), [201, 409, 409, 409, 409, 409]);
       assert.deepEqual(revisions.map(row => row.status).sort(), [200, 409]);
+      clientRevisions.set(person.id, person.revision + 1);
       const holding = holds.find(row => row.status === 201);
       assert.equal((await request("availability", `availability?day=${contenderDay}&service=${service}`, { admin: false }))
         .available.includes(payload.time), false);
@@ -235,11 +279,20 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
       let voucherDay = shift(contenderDay, 7);
       if (new Date(voucherDay + "T00:00:00Z").getUTCDay() === 0) voucherDay = shift(voucherDay, 1);
       const bookingC = await plan(voucherDay, time(hour, "00"), person.id);
-      const contenders = [paid(holding.id, amount), paid(holding.id, amount)];
-      const paymentRace = await Promise.all(contenders.map(op => finance(op, [201, 409])));
-      assert.deepEqual(paymentRace.map(row => row.status).sort(), [201, 409]);
-      const winner = contenders[paymentRace.findIndex(row => row.status === 201)];
-      verifiedWrite(winner);
+      const depositMinor = daily ? Math.floor(amount / 4) : 0;
+      if (daily) {
+        const deposit = writeOp("record", { kind: "deposit", booking_id: holding.id, amount_minor: depositMinor, method: "cash" });
+        const receipts = await Promise.all([finance(deposit, [200, 201]), finance(deposit, [200, 201])]);
+        assert.deepEqual(receipts.map(row => row.status).sort(), [200, 201]);
+        assert.ok(receipts.every(row => row.account.remaining_minor === amount - depositMinor));
+        verifiedWrite(deposit);
+        dailyCounts.deposits++;
+      } else {
+        const contenders = [paid(holding.id, amount), paid(holding.id, amount)];
+        const paymentRace = await Promise.all(contenders.map(op => finance(op, [201, 409])));
+        assert.deepEqual(paymentRace.map(row => row.status).sort(), [201, 409]);
+        verifiedWrite(contenders[paymentRace.findIndex(row => row.status === 201)]);
+      }
       const issued = writeOp("issue", { kind: "amount", face_minor: 100000,
         buyer_name: "Compra ficticia", beneficiary_name: "Beneficiario ficticio" });
       const gift = (await vouchers(issued)).voucher;
@@ -275,6 +328,20 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
         if (index === 1) await injectPayment(unusedBooking, amount);
         const transition = (id, targetDay, action) => request(action, "admin", { data: { action, id, day: targetDay } });
         await transition(holding.id, contenderDay, "complete");
+        if (daily) {
+          const settle = writeOp("record", { kind: "balance_payment", booking_id: holding.id, amount_minor: amount - depositMinor, method: "transfer" });
+          assert.equal((await finance(settle)).account.remaining_minor, 0);
+          verifiedWrite(settle);
+          dailyCounts.balances++;
+          await dailyFollowup(person, index);
+          const detail = await request("client_profile", "admin/clients?id=" + person.id + "&profile=1");
+          assert.ok(detail.history.some(visit => visit.id === holding.id && visit.status === "completed"));
+          assert.ok(detail.counts.completed >= (repeat ? 2 : 1));
+          assert.ok(detail.finance.paid_minor >= amount);
+          const sunday = shift(contenderDay, 7 - new Date(contenderDay + "T00:00:00Z").getUTCDay());
+          const closed = await request("closed_day", `availability?day=${sunday}&service=${service}`, { admin: false });
+          assert.deepEqual(closed.available, []);
+        }
         // A real commission cannot be dated before its session; use the completed past fixture.
         const commission = await finance({ action: "agreement_apply", id: id(), agreement_id: agreement,
           revision: 1, booking_id: "qa-commercial-volume-" + index, day: today });
@@ -322,6 +389,11 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
       integrity = await auditOffline(inspect);
       checkBudget();
       assert.ok(stopped() || (interrupted && droppedReply), "required recovery scenarios did not run");
+      if (daily && !stopped()) {
+        assert.ok(dailyCounts.returning_clients > 0 && dailyCounts.resolved > 0);
+        assert.equal(dailyCounts.deposits, dailyCounts.balances);
+        assert.equal(dailyCounts.followups, rows.length);
+      }
       writeSummary(stopped() ? "stopped" : "passed");
       return;
     }

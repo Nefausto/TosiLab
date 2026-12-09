@@ -2,6 +2,16 @@
 
 Seguimiento actual: **TOSI-026 — Validación preproducción**. Baseline en `da06e38`: 97/97; seguimiento de la etapa a continuación. No confundir las pruebas locales con aprobación para publicar.
 
+**Continuación:** INTENSIVE no fue interrumpido. Último corte documentado: 20 min 10,8 s, 101 tandas, 2.855 solicitudes, 809 rechazos esperados y cero inesperados; 507 operaciones financieras comprobadas, 4.800 registros de volumen intactos, SQLite íntegra, cero solapamientos o referencias inválidas. p50/p95/p99 de Estadísticas en la ventana: 477,8/623,7/631,2 ms. Estado 53,2 MiB y RSS pico del ejecutor 103,6 MiB. Son datos parciales; no se certifica INTENSIVE con este corte.
+
+**Secuencia local:** `qa-certification.ps1` observa el informe existente sin interactuar con el proceso. Si INTENSIVE no termina en `passed`, o el cotejo final en SQLite falla, no inicia otros perfiles. Si pasa, ejecuta por orden un piloto DAILY de 65 s, SOAK de 8 h, DAILY de 24 h, comparación de Estadísticas y regresión final. Usa un snapshot limpio y subdirectorios/bases únicos. `certification.json` señala la fase y sus evidencias. Un archivo `STOP` en la raíz del supervisor impide comenzar la siguiente fase; para parar la corrida activa de SOAK/DAILY, usar además el `STOP` del subdirectorio que el ejecutor imprime. No se debe crear un `STOP` para el INTENSIVE en curso. No volver a correr una fase fallida solo para sustituir el resultado.
+
+**DAILY ampliado (pendiente de piloto):** alterna altas con visitas de identidades ficticias reutilizadas, comprueba el historial por ficha y revisiones concurrentes, verifica que no haya horarios el domingo, crea y alterna seguimientos pendientes/postergados/resueltos, registra una seña reenviada con el mismo ID y cancela el saldo con un segundo asiento. Mantiene una venta/canje por voucher y compara caja real con la suma prevista, sin incluir canjes como ingresos. El tope sigue en ocho operaciones concurrentes y hasta 288 tandas; con la mezcla ampliada se estiman unas 10.000 solicitudes. No usa credenciales de pago ni envía mensajes. El piloto de 65 s sirve para validar el escenario, no para aprobar 24 h.
+
+**Comparación posterior:** `qa-ui-review.cjs` en modo `statistics` toma 10 muestras alternadas de `da06e38` y el candidato, con 5.000 históricos ficticios idénticos, red/CPU fijadas y registro de recursos, script y layout. El banco Node repite 41 muestras por volumen en cada commit después de DAILY, sin otras corridas. El rechazo 422 de 20.001+ filas sigue siendo correcto y no debe interpretarse como informe vacío. Una evolución futura posible sería particionar por fecha y combinar agregados con numeradores/denominadores explícitos, índices justificados y pruebas de paridad de cobertura y retención; hasta entonces, acotar el rango. No se añadió agregación persistente ni caché.
+
+Para staging remoto, aislamiento, PITR, iPhone y Calendar privado, ver el [procedimiento de autorización](PREPROD-RUNBOOK.md). No se realizó ningún cambio remoto.
+
 ## TOSI-026: matriz de aprobación
 
 | Requisito | Resultado | Evidencia | Estado | Bloqueo |

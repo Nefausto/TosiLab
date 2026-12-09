@@ -1,15 +1,15 @@
 param(
   [ValidateSet('operations', 'expiry', 'recovery', 'commercial')]
   [string] $Mode = 'operations',
-  [ValidateSet('QUICK', 'SMOKE', 'PILOT', 'INTENSIVE', 'SOAK', 'DAILY')]
+  [ValidateSet('QUICK', 'SMOKE', 'PILOT', 'DAILY-PILOT', 'INTENSIVE', 'SOAK', 'DAILY')]
   [string] $Profile = 'QUICK',
   [string] $ResultRoot = '',
   [switch] $Background
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Mode -ne 'commercial' -and $Profile -in @('SMOKE', 'PILOT')) {
-  throw 'SMOKE and PILOT are commercial profiles.'
+if ($Mode -ne 'commercial' -and $Profile -in @('SMOKE', 'PILOT', 'DAILY-PILOT')) {
+  throw 'SMOKE, PILOT and DAILY-PILOT are commercial profiles.'
 }
 if (-not $ResultRoot) {
   $ResultRoot = Join-Path ([IO.Path]::GetTempPath()) ('tosilab-run-' + [guid]::NewGuid().ToString('N'))

@@ -7,8 +7,9 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { setTimeout: wait } = require("node:timers/promises");
+const { DatabaseSync } = require("node:sqlite");
 
-const root = __dirname;
+const root = process.env.TOSILAB_QA_REPO || __dirname;
 const key = "fixture-ui-review";
 const flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding"];
 const scopes = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
@@ -37,7 +38,27 @@ function snapshot(ref, target) {
   execFileSync("tar", ["-xf", archive, "-C", directory]);
   return directory;
 }
-async function launch(directory) {
+function seedStatistics(directory, count, day) {
+  const file = path.join(directory, "synthetic-statistics.sqlite");
+  const database = new DatabaseSync(file);
+  try {
+    require(path.join(directory, "agenda.js")).createAgenda(database, "Bearer " + key, { originHmacConfigured: true });
+    const insert = database.prepare(`INSERT INTO appointment_history (id, day, time, status, record_type, service_id,
+      service_name_snapshot, service_price_snapshot, service_duration_snapshot, service_price_mode_snapshot,
+      start_at_ms, end_at_ms, updated_at) VALUES (?, ?, ?, 'completed', 'booking', 'fixture-perf', 'QA', 12345, 5, 'fixed', ?, ?, ?)`);
+    const epoch = Date.parse(day + "T03:00:00Z");
+    database.exec("BEGIN");
+    for (let i = 0; i < count; i++) {
+      const minute = i % 1440;
+      const start = epoch + minute * 60000;
+      const time = String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
+      insert.run("qa-statistics-browser-" + i, day, time, start, start + 300000, epoch + 3600000);
+    }
+    database.exec("COMMIT");
+  } finally { database.close(); }
+  return file;
+}
+async function launch(directory, statisticsFixture) {
   const spare = createServer();
   spare.listen(0, "127.0.0.1");
   await once(spare, "listening");
@@ -47,7 +68,7 @@ async function launch(directory) {
     .filter(([name]) => !/^(TOSILAB_|GCAL_WEBHOOK_|CLOUDFLARE_|CF_API_)/i.test(name)));
   const base = "http://127.0.0.1:" + port;
   const child = spawn(process.execPath, ["serve-tosilab.js"], { cwd: directory, windowsHide: true, stdio: "ignore",
-    env: { ...environment, TOSILAB_PORT: String(port), TOSILAB_AGENDA_DB: ":memory:",
+    env: { ...environment, TOSILAB_PORT: String(port), TOSILAB_AGENDA_DB: statisticsFixture ?? ":memory:",
       TOSILAB_AGENDA_KEY: key, TOSILAB_RATE_LIMIT_HMAC_KEY: "fixture-ui-origin" } });
   const stop = async () => {
     if (child.exitCode === null && child.signalCode === null) {
@@ -80,7 +101,7 @@ async function enter(page, base) {
   await page.locator("[data-week-overview]").waitFor();
 }
 
-async function perf(browser, base) {
+async function perf(browser, base, fixtureRows) {
   const context = await contextAt(browser, base, 390);
   try {
     await context.addInitScript(() => {
@@ -102,6 +123,7 @@ async function perf(browser, base) {
     await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 40,
       downloadThroughput: 5 * 1024 * 1024 / 8, uploadThroughput: 2 * 1024 * 1024 / 8 });
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await cdp.send("Performance.enable");
     await page.goto(base + "/agenda#horarios");
     await page.locator("#agenda-key").waitFor();
     await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
@@ -119,11 +141,21 @@ async function perf(browser, base) {
         .reduce((sum, row) => sum + row.decodedBodySize, 0) };
     });
     const initial = await metrics();
+    const cpuMetrics = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics
+      .filter(row => ["ScriptDuration", "LayoutDuration", "RecalcStyleDuration", "TaskDuration"].includes(row.name))
+      .map(row => [row.name, row.value]));
+    const before = await cpuMetrics();
+    const response = fixtureRows && page.waitForResponse(res => new URL(res.url()).pathname === "/api/agenda/admin/statistics");
     const statisticsStart = await page.evaluate(() => performance.now());
     start = performance.now();
     await page.locator('nav a[href="#estadisticas"]').press("Enter");
     await page.locator("[data-statistics-content]").getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     const statisticsMs = performance.now() - start;
+    const after = await cpuMetrics();
+    const cpu = Object.fromEntries(Object.keys(before).map(name => [name, (after[name] - before[name]) * 1000]));
+    if (response) {
+      assert.equal((await (await response).json()).counts.completed, fixtureRows);
+    }
     const statisticsBreakdown = await page.evaluate(from => ({
       rendered: performance.now() - from,
       domNodes: document.querySelectorAll("[data-statistics-content] *").length,
@@ -135,7 +167,7 @@ async function perf(browser, base) {
         bytes: row.decodedBodySize
       }))
     }), statisticsStart);
-    return { ...paint, agendaMs, statisticsMs, initial, statistics: await metrics(), statisticsBreakdown };
+    return { ...paint, agendaMs, statisticsMs, initial, statistics: await metrics(), statisticsBreakdown, cpu };
   } finally { await context.close(); }
 }
 
@@ -243,31 +275,40 @@ async function lighthouseReview(base, tools, output) {
 }
 
 async function run() {
+  const mode = process.env.TOSILAB_QA_UI_MODE;
+  const compare = mode === "statistics";
   const tools = process.env.TOSILAB_QA_UI_TOOLS;
-  assert.ok(path.isAbsolute(tools ?? ""), "Set TOSILAB_QA_UI_TOOLS to the local node_modules with Lighthouse and axe-core");
-  assert.equal(require(path.join(tools, "axe-core", "package.json")).version, "4.14.0");
-  assert.equal(require(path.join(tools, "lighthouse", "package.json")).version, "13.6.0");
+  if (!compare) {
+    assert.ok(path.isAbsolute(tools ?? ""), "Set TOSILAB_QA_UI_TOOLS to the local node_modules with Lighthouse and axe-core");
+    assert.equal(require(path.join(tools, "axe-core", "package.json")).version, "4.14.0");
+    assert.equal(require(path.join(tools, "lighthouse", "package.json")).version, "13.6.0");
+  }
   const { chromium } = toolchain();
   const out = fs.mkdtempSync(path.join(tmpdir(), "tosilab-ui-review-"));
-  const baseRef = git(["rev-parse", "ea209e3"]), candidateRef = git(["rev-parse", "HEAD"]);
+  const baseRef = git(["rev-parse", compare ? "da06e38" : "ea209e3"]);
+  const candidateRef = git(["rev-parse", process.env.TOSILAB_QA_UI_CANDIDATE || "HEAD"]);
+  assert.notEqual(baseRef, candidateRef);
   const cleanup = [];
   console.log("UI review artifacts:", out);
   try {
-    const baseline = await launch(snapshot(baseRef, out));
+    const fixtureRows = compare ? 5000 : 0;
+    const fixtureDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+    const start = directory => launch(directory, fixtureRows ? seedStatistics(directory, fixtureRows, fixtureDay) : null);
+    const baseline = await start(snapshot(baseRef, out));
     cleanup.push(baseline.stop);
-    const candidate = await launch(snapshot(candidateRef, out));
+    const candidate = await start(snapshot(candidateRef, out));
     cleanup.push(candidate.stop);
     const browser = await chromium.launch({ channel: "chrome", args: flags });
     cleanup.push(() => browser.close());
     const measurements = { baseline: [], candidate: [] };
-    if (process.env.TOSILAB_QA_UI_MODE !== "accessibility") for (let i = 0; i < 5; i++) {
+    if (mode !== "accessibility") for (let i = 0; i < (compare ? 10 : 5); i++) {
       for (const name of i % 2 ? ["candidate", "baseline"] : ["baseline", "candidate"]) {
-        measurements[name].push(await perf(browser, name === "baseline" ? baseline.base : candidate.base));
+        measurements[name].push(await perf(browser, name === "baseline" ? baseline.base : candidate.base, fixtureRows));
       }
     }
-    const { review: axe, navigation } = await accessibility(browser, candidate.base, tools, out);
-    const report = { baseRef, candidateRef, chrome: browser.version(), measurements, axe, navigation };
-    if (process.env.TOSILAB_QA_UI_MODE !== "accessibility") {
+    const { review: axe, navigation } = compare ? { review: [], navigation: [] } : await accessibility(browser, candidate.base, tools, out);
+    const report = { baseRef, candidateRef, chrome: browser.version(), fixtureRows, measurements, axe, navigation };
+    if (!compare && mode !== "accessibility") {
       report.lighthouse = {};
       for (const [name, instance] of [["baseline", baseline], ["candidate", candidate]]) {
         try { report.lighthouse[name] = await lighthouseReview(instance.base, tools, path.join(out, "lighthouse-" + name + ".json")); }
