@@ -13,6 +13,7 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 - [Google Calendar](docs/GOOGLE-CALENDAR.md): configuración, migración, pruebas y conciliación de TOSI-018.
 - [MINI-TOSI.md](MINI-TOSI.md): vista previa, animaciones y configuración de la mascota.
 - [Plan de QA](docs/QA-PLAN.md), [resultados](docs/QA-RESULTS.md) y [pendientes](docs/KNOWN-ISSUES.md): validación intensiva de TOSI-012.
+- [Entrega local TOSI-019 a TOSI-025](docs/MASTER-REVIEW.md): alcance verificado, riesgos y pasos previos a cualquier publicación.
 
 ## Bitácora
 

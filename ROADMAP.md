@@ -310,15 +310,17 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criterios, decisiones, pruebas y puntos de recuperación. La línea base local se verificó con 64 pruebas Node y los recorridos de Wrangler/Chrome y Calendar simulado.
 
+El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verificado de los requisitos de publicación que siguen abiertos.
+
 | ID | Funcionalidad | Prioridad | Estado |
 | --- | --- | --- | --- |
 | TOSI-019 | Clientes e historial individual | Muy alta | Implementado localmente, incluida la consulta de pagos y saldo en ficha; validación externa pendiente |
-| TOSI-020 | Origen y captación | Muy alta | Implementado localmente; costos y cobros esperan Finanzas |
-| TOSI-021 | Finanzas, pagos, gastos y comisiones | Muy alta | Implementado localmente; movimientos de vouchers dependen de TOSI-022 |
+| TOSI-020 | Origen y captación | Muy alta | Implementado localmente, con conciliación de publicidad y cobros registrados |
+| TOSI-021 | Finanzas, pagos, gastos y comisiones | Muy alta | Implementado localmente, con separación entre ventas y canjes de vouchers |
 | TOSI-022 | Vouchers y señas | Alta | Implementado localmente; validación externa pendiente |
 | TOSI-023 | Fidelización y seguimiento | Alta | Funcionalidades implementadas localmente; pendiente aprobar la política de conservación |
 | TOSI-024 | Conversión web | Alta | Integrado localmente; activación pública excluida y sujeta a revisión de privacidad |
-| TOSI-025 | Objetivos y punto de equilibrio | Media | Integrado localmente en Estadísticas; pendiente validación integral de fase E |
+| TOSI-025 | Objetivos y punto de equilibrio | Media | Implementado localmente y validado en Estadísticas; pendiente validación externa |
 
 ## Reglas para futuras tareas
 

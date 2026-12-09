@@ -11,18 +11,18 @@
 
 ## B–E. Orden, criterios y contratos propuestos
 
-Estos contratos son propuestas hasta que se implementen y prueben. Cada fase debe mantener la reserva existente, usar datos sintéticos, registrar regresión y permitir volver al código previo sin borrar tablas ni regenerar datos.
+Cada fase mantiene la reserva existente, usa datos sintéticos, registra regresión y permite volver al código previo sin borrar tablas ni regenerar datos. El [informe de entrega](MASTER-REVIEW.md) reúne las evidencias, el candidato y los bloqueos externos.
 
-| ID / fase | Estado inicial | Dependencias y resultado verificable |
+| ID / fase | Estado al cierre local | Dependencias y resultado verificable |
 | --- | --- | --- |
 | TOSI-019 / B | Implementado localmente | Fichas, historial, vínculo, recurrencia, vouchers, pagos y saldos; queda la validación externa. No deducir identidad por nombre. |
-| TOSI-020 / B | Pendiente | TOSI-019. Separar descubrimiento, canal de reserva y evidencia declarada o técnica; guardar valores opcionales e históricos sin adivinarlos. |
-| TOSI-021 / C | Pendiente | Agenda e instantáneas. Cobros parciales, devoluciones, gastos y comisiones por movimientos con importes enteros en centavos; conciliar por período. |
-| TOSI-022 / C | Pendiente | TOSI-021. Señas imputadas al saldo sin doble conteo; vouchers con código único, estado y redención atómica; impresión nativa. |
+| TOSI-020 / B | Implementado localmente | TOSI-019. Separa descubrimiento, canal de reserva y evidencia declarada o técnica sin adivinar datos históricos. |
+| TOSI-021 / C | Implementado localmente | Agenda e instantáneas. Cobros parciales, devoluciones, gastos y comisiones por movimientos con importes enteros en centavos; conciliación por período. |
+| TOSI-022 / C | Implementado localmente | TOSI-021. Señas imputadas al saldo sin doble conteo; vouchers con código único, estado y redención atómica; impresión nativa. |
 | TOSI-023 / D | Funcionalidades locales | Panel, métricas y plantillas sujetos a consentimiento vigente. Pendiente definir conservación definitiva antes de publicar. |
 | TOSI-024 / D | Integrado localmente | Captura y tablero verificados con y sin medición. Activación pública excluida y sujeta a revisión de privacidad y rendimiento real. |
-| TOSI-025 / D | Integrado localmente | API y panel de metas, evolución y escenarios dentro de Estadísticas. Pendiente validación integral de fase E. |
-| Consolidación / E | En ejecución local | Informe y CSV integrados; pendientes auditoría, estabilidad comercial acotada y matriz final de accesibilidad/rendimiento. |
+| TOSI-025 / D | Implementado localmente | API y panel de metas, evolución y escenarios dentro de Estadísticas; queda validación externa. |
+| Consolidación / E | Listo para validación externa | Informe, CSV, pruebas acotadas y revisión local; quedan staging, recuperación remota, resistencia prolongada y pruebas asistivas. |
 
 **Decisiones de diseño**
 

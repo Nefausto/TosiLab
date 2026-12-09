@@ -94,3 +94,9 @@ Para repetir: Playwright 1.58.2 en PATH y `TOSILAB_QA_UI_TOOLS` apuntando al `no
 
 - Axe detectó primero nombres de mini calendario que no coincidían con el texto visible; se corrigieron. La pasada ampliada detectó un objetivo táctil pequeño en el enlace de la turnera desplegada; se fijó en 44 px en Inicio y Enlaces. Artefacto final `tosilab-ui-review-tuHuA5/ui-review.json`, candidato `adfcde8`: 52 combinaciones de ruta/diálogo y ancho (390/1440), sin infracciones automáticas ni desbordamiento horizontal detectado. Permanecen comprobaciones manuales de contraste, atributos ARIA y coincidencia de nombres señaladas como incompletas por axe. No es una certificación ni sustituye lector de pantalla o Safari físico.
 - Regresión posterior a los ajustes de Agenda y carga de Estadísticas: 95/95 Node y Wrangler/Chromium aprobó la reserva, WhatsApp interceptado, Calendar simulado y restauración aislada (`tosilab-qa-lCpvhL`).
+
+## Fase E — Ficha financiera y regresión final
+
+- Código de gestión `9c8ebda`: 96/96 Node. La ficha calcula importes sobre todo el historial conservado y explícitamente vinculado; la prueba incluye 34 turnos ficticios, paginación, permisos, fusión, desvinculación, devoluciones y vouchers sin doble cobro.
+- `node qa-agenda.cjs` con Wrangler 4.171.0: Chrome, Firefox y WebKit pasaron la regresión y la apertura/refresco de pagos en la ficha, sin desbordamiento a 320 px. También aprobaron destino y texto de WhatsApp interceptado, Calendar simulado, integridad SQLite y restauración aislada. Artefactos: `tosilab-qa-2ZnTcO`, `tosilab-qa-GxwfWH` y `tosilab-qa-QDm10x`. El recorrido corrió en el worktree con los cambios preexistentes de Mini Tosi, que no forman parte del candidato de gestión.
+- `node qa-migrations.cjs`: fixtures históricos `764608f` y `358f1f7`, dos arranques y comprobación de la copia de reversión por fixture, aprobados (`tosilab-migrations-qdi6jZ`). No se usó una base de producción ni se ensayó PITR remoto.
