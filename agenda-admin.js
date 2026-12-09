@@ -1098,7 +1098,7 @@ async function loadStatistics() {
   status.textContent = "Cargando estadísticas…";
   try {
     const query = new URLSearchParams(new FormData(statsFilters));
-    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=4")]);
+    const [data, ui] = await Promise.all([request("/statistics?" + query), import("/agenda-statistics-ui.js?v=5")]);
     ui.renderStatistics(view, data);
     status.textContent = data.reservations ? "Estadísticas actualizadas." : "No hay reservas para el período.";
   } catch (error) {
@@ -1125,7 +1125,7 @@ function clientUI() {
 
 function financeUI() {
   if (financeView) return Promise.resolve(financeView);
-  financeModule ??= import("/agenda-finance-ui.js?v=3").then(module =>
+  financeModule ??= import("/agenda-finance-ui.js?v=4").then(module =>
     financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus })
   ).catch(error => { financeModule = null; throw error; });
   return financeModule;
@@ -1133,7 +1133,7 @@ function financeUI() {
 
 function voucherUI() {
   if (voucherView) return Promise.resolve(voucherView);
-  voucherModule ??= import("/agenda-vouchers-ui.js?v=1").then(module =>
+  voucherModule ??= import("/agenda-vouchers-ui.js?v=2").then(module =>
     voucherView = module.mountVouchers({ request, run, element, openDialog, showStatus,
       pickClient: options => withClientUI(ui => ui.pick(options)) })
   ).catch(error => { voucherModule = null; throw error; });

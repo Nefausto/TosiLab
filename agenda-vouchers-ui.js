@@ -1,4 +1,4 @@
-import { money, parseMinor } from "./agenda-finance-report-ui.js?v=2";
+import { money, parseMinor, voucherReportView } from "./agenda-finance-report-ui.js?v=3";
 
 const path = "/vouchers";
 const states = { issued: "Emitido", partially_used: "Parcialmente utilizado", used: "Utilizado", expired: "Vencido", cancelled: "Cancelado",
@@ -14,6 +14,7 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
   const list = page.querySelector("[data-voucher-list]");
   const status = page.querySelector("[data-voucher-status]");
   const more = page.querySelector("[data-voucher-more]");
+  const indicators = page.querySelector("[data-voucher-report]");
   const dialog = document.querySelector("#voucher-editor");
   const title = dialog.querySelector("h2");
   const content = dialog.querySelector("[data-voucher-content]");
@@ -303,6 +304,10 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
     return li;
   }
   async function load(after = null) {
+    if (!after) {
+      const { report } = await request(path + "?report=1");
+      indicators.replaceChildren(voucherReportView(report, true));
+    }
     const value = search.elements.code.value.trim();
     if (!after && value) {
       const { voucher } = await request(path, { action: "lookup", code: value });
@@ -351,6 +356,7 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
       search.elements.code.value = "";
       status.textContent = "";
       list.replaceChildren();
+      indicators.replaceChildren();
       content.replaceChildren();
       more.hidden = true;
       document.body.classList.remove("printing-voucher");

@@ -1,4 +1,5 @@
 const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const { readVoucherReport } = require("./agenda-voucher-report.js");
 const version = "vouchers-v11";
 const allowedKinds = { amount: "amount", service: "service" };
 const reasons = ["honor_issued_terms", "administrative_correction"];
@@ -209,6 +210,7 @@ function createVouchers(database, transact, ledger) {
   }
 
   function read(params, today) {
+    if (params.size === 1 && params.get("report") === "1") return ok({ report: readVoucherReport(database, today.slice(0, 7) + "-01", today, today) });
     if ([...params.keys()].some(key => !["id", "code", "after", "client", "booking"].includes(key) || params.getAll(key).length > 1) ||
         [...params.keys()].filter(key => key !== "after").length > 1 ||
         (params.has("after") && (params.has("id") || params.has("code")))) return invalid;

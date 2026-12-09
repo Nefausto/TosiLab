@@ -428,6 +428,48 @@ test("voucher migration preserves ledger history and honors an explicitly merged
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });
 
+test("voucher and deposit reports reconcile period activity and effective cutoff without rewriting cash", async () => {
+  const { call, add, write, submit, next, db } = voucherFixture();
+  const people = { kind: "amount", buyer_name: "Compra QA", beneficiary_name: "Regalo QA" };
+  const { voucher: sold } = await write("issue", { ...people, day: "2026-11-30", face_minor: 100000 });
+  const { voucher: unpaid } = await write("issue", { ...people, day: "2026-12-01", face_minor: 80000 });
+  await write("issue", { ...people, day: "2026-12-01", expires_on: "2026-12-02", face_minor: 50000 });
+  await write("payment", { voucher_id: unpaid.id, amount_minor: 20000, method: "cash", day: "2026-12-01" });
+  await write("payment", { voucher_id: sold.id, amount_minor: 40000, method: "cash", day: "2026-12-01" });
+  const { voucher: paid } = await write("payment", { voucher_id: sold.id, amount_minor: 60000, method: "transfer", day: "2026-12-02" });
+  const payment = paid.history.find(item => item.amount_minor === 60000);
+  add({ id: "report-voucher-booking" });
+  add({ id: "report-deposit-booking" });
+  add({ id: "report-closed-booking" });
+  const redeemed = await write("redeem", { voucher_id: sold.id, booking_id: "report-voucher-booking", amount_minor: 20000, day: "2026-12-04" });
+  const canje = redeemed.voucher.history.find(item => item.kind === "redeem");
+  await write("reverse", { voucher_id: sold.id, parent_id: canje.id, day: "2026-12-08", reason: "administrative_correction" });
+  await write("refund", { voucher_id: sold.id, parent_id: payment.id, amount_minor: 20000, method: "transfer", day: "2026-12-09" });
+  await write("payment", { voucher_id: sold.id, amount_minor: 20000, method: "cash", day: "2026-12-09" });
+  const deposit = next("deposit", { booking_id: "report-deposit-booking", amount_minor: 12000, method: "cash", day: "2026-12-01" });
+  await submit(deposit);
+  await submit(next("refund", { parent_id: deposit.id, amount_minor: 3000, method: "cash", day: "2026-12-08" }));
+  await submit(next("deposit", { booking_id: "report-closed-booking", amount_minor: 1000, method: "cash", day: "2026-12-03" }));
+  db.prepare("UPDATE appointment_history SET status = 'cancelled' WHERE id = ?").run("report-closed-booking");
+  const short = await call("admin/finance?from=2026-12-01&to=2026-12-05", null, true);
+  const before = short.report.vouchers;
+  assert.deepEqual(before.vouchers, { sold: 1, used: 1, pending_payment: 1, expired: 1, available: 1, available_minor: 80000,
+    due_minor: 60000, collected_minor: 120000, refunded_minor: 0, net_income_minor: 120000 });
+  assert.equal(before.deposits.entries, 2);
+  assert.equal(before.deposits.remaining_minor, 588000);
+  assert.equal(before.deposits.review_count, 1);
+  const live = (await call("admin/vouchers?report=1", null, true)).report;
+  assert.deepEqual(live.vouchers, { sold: 1, used: 0, pending_payment: 1, expired: 1, available: 1, available_minor: 100000,
+    due_minor: 60000, collected_minor: 140000, refunded_minor: 20000, net_income_minor: 120000 });
+  assert.deepEqual(live.deposits, { entries: 2, received_minor: 13000, refunded_minor: 3000, open_count: 1,
+    remaining_minor: 591000, review_count: 1, net_received_minor: 10000 });
+  const late = await call("admin/statistics?period=custom&from=2026-12-08&to=2026-12-09", null, true);
+  assert.equal(late.financial.vouchers.vouchers.sold, 0);
+  assert.equal(late.financial.vouchers.vouchers.net_income_minor, 0);
+  assert.equal(late.financial.vouchers.deposits.net_received_minor, -3000);
+  assert.ok(!JSON.stringify(live).includes(sold.id));
+});
+
 test("finance report reconciles cash, earned estimates, direct costs and campaign receipts without guessing", async () => {
   const { call, add, next, submit } = financeFixture();
   const finance = "admin/finance";

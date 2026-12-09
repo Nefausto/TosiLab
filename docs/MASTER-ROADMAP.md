@@ -133,4 +133,11 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 
 - Implementada la sección privada para emitir, cobrar, buscar, cancelar, reembolsar y revertir. Agenda e Historial permiten canjear desde el turno; Clientes consulta y emite para fichas vinculadas. El voucher imprimible muestra solo datos de la entrega, sin compradores o información administrativa. El navegador permite imprimir/guardar PDF de forma nativa. No cambia catálogo ni medios de pago y no agrega dependencias.
 - Chrome/Wrangler probó emisión ficticia, cobro, vista móvil, impresión A4 de una página, canje sin segundo cobro, limpieza al cerrar sesión, restauración SQLite y Calendar simulado. Revisadas capturas de 390/1440 px y verificado el ajuste del documento a 320/390/768/1024/1440 px. No se usaron datos reales.
-- Siguiente paso: incorporar estadísticas de vouchers y señas que distingan saldo utilizable, cobros, reembolsos y vouchers pendientes de pago. TOSI-022 no se cierra todavía.
+- Checkpoint de interfaz e impresión: `9a8da99`.
+
+## TOSI-022 — Indicadores de vouchers y señas
+
+**Implementado localmente.** Vouchers muestra el mes en curso; Finanzas y Estadísticas usan el período elegido. Los vendidos se cuentan por primer cobro completo, los canjes por uso vigente al cierre, y los saldos comerciales por el estado al cierre. El informe separa cobros netos, vencidos, crédito pagado utilizable, reembolsos y señas imputadas al turno. No cuenta el canje como caja ni un reenvío como otro movimiento.
+
+- Node: 86/86, incluidos cortes anteriores a un reverso, reembolsos y nuevo pago sin duplicar ventas, diferencia entre saldos de turnos activos y los que requieren revisión y ausencia de IDs personales en la salida. Chrome/Wrangler verificó el mismo total en el panel, Finanzas y Estadísticas, restauración SQLite y Calendar simulado. No requiere migración adicional. Véase [VOUCHERS.md](VOUCHERS.md).
+- Siguiente módulo: TOSI-023. Separa seguimiento manual, plantillas editables, consentimiento y métricas. No habrá envío automático, descuentos automáticos ni clasificación automática de clientes perdidos.

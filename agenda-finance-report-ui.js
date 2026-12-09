@@ -81,6 +81,31 @@ function timeline(items) {
 }
 const percentage = value => value == null ? "Sin datos" : percentFormat.format(value) + " %";
 
+export function voucherReportView(report, compact = false) {
+  const section = node("section", null, "statistics-section voucher-report");
+  section.append(node("h2", "Vouchers y señas"));
+  const { vouchers, deposits } = report;
+  const grid = node("dl", null, "statistics-grid");
+  const cards = [
+    ["Vouchers vendidos", integer.format(vouchers.sold), "Primer pago completo en el período."],
+    ["Vouchers con canje", integer.format(vouchers.used), "Al menos un canje del período que sigue vigente al cierre."],
+    ["Pendientes de pago", integer.format(vouchers.pending_payment), money(vouchers.due_minor) + " por cobrar en vouchers vigentes."],
+    ["Vencidos con saldo", integer.format(vouchers.expired), "No se ofrece su saldo como disponible."],
+    ["Valor pendiente de canje", money(vouchers.available_minor), integer.format(vouchers.available) + " vouchers pagados y vigentes."],
+    ["Cobros netos de vouchers", money(vouchers.net_income_minor), `${money(vouchers.collected_minor)} cobrados menos ${money(vouchers.refunded_minor)} reembolsados.`],
+    ["Señas netas recibidas", money(deposits.net_received_minor), `${deposits.entries} movimientos de seña; no incluye pagos de saldo.`],
+    ["Saldo de turnos con seña vigente", money(deposits.remaining_minor), `${deposits.open_count} cuentas activas o completadas; ${deposits.review_count} fuera de ese grupo para revisar.`]
+  ];
+  section.append(node("p", `${compact ? "Mes en curso" : "Período seleccionado"} · Saldos al ${report.as_of.split("-").reverse().join("/")}.`));
+  for (const [label, value, note] of cards) {
+    const cell = node("div", null, "statistics-metric");
+    cell.append(node("dt", label), node("dd", value), node("dd", note, "statistics-note"));
+    grid.append(cell);
+  }
+  section.append(grid);
+  return section;
+}
+
 export function financeReportView(report) {
   const section = node("section", null, "statistics-section finance-report");
   section.append(node("h2", "Resultado económico y caja"));
@@ -91,6 +116,7 @@ export function financeReportView(report) {
   const { totals } = report;
   if (!report.monthly.length) {
     section.append(node("p", "No hay sesiones ni movimientos financieros en este período."));
+    if (report.vouchers) section.append(voucherReportView(report.vouchers));
     return section;
   }
   const metrics = node("dl", null, "statistics-grid");
@@ -125,5 +151,6 @@ export function financeReportView(report) {
       report.campaigns.map(row => [row.name, money(row.income_entries ? row.net_income_minor : null), money(row.ad_entries ? row.ad_paid_minor : null),
         row.first_attended, money(row.acquisition_cost_minor), percentage(row.cash_return_percent)])),
     node("p", "El costo requiere gasto pagado y fichas nuevas con primera sesión vinculada dentro del historial conservado. El retorno compara cobros netos atribuidos con publicidad pagada; no prueba causalidad ni incluye los demás costos."));
+  if (report.vouchers) section.append(voucherReportView(report.vouchers));
   return section;
 }

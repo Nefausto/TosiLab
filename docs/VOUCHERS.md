@@ -26,4 +26,10 @@ Respaldar vouchers, eventos y libro financiero en el mismo corte de SQLite. Reve
 - «Vista imprimible» se habilita para un voucher pagado y utilizable. Imprime solo la hoja del voucher con logo, beneficiario, beneficio, código, vencimiento cuando existe y contacto de TosiLab. No incluye comprador, registro financiero ni contenido del panel. «Imprimir o guardar PDF» usa el diálogo nativo; no hay archivo público, envío automático ni dependencia nueva.
 - El formulario conserva el mismo identificador mientras se reintenta tras una pérdida de respuesta. Si se abandona el formulario, revisar el historial antes de repetir. El código no es la clave del panel ni autoriza un canje sin administración.
 
-Faltan estadísticas de vouchers y señas. No se fijaron políticas comerciales de vencimiento ni condiciones de reembolso.
+## Indicadores
+
+- Vouchers muestra el mes en curso. Finanzas y Estadísticas usan el rango elegido: ventas cuentan la primera vez que un voucher queda completamente pagado; canjes cuentan vouchers con uso del período que no fue revertido al cierre. Cobros e ingresos netos son movimientos de caja y excluyen canjes.
+- El valor pendiente de canje incluye solo crédito pagado, utilizable y no vencido al cierre; se muestran por separado vouchers impagos y vencidos. No se calcula el saldo a partir del número de códigos ni se cobra automáticamente.
+- Las señas se muestran netas de reembolsos del período y no incluyen el pago posterior del saldo. El saldo de turnos con seña vigente usa movimientos hasta el cierre y el estado actualmente observado del turno; cancelados, vencidos o registros ya depurados se señalan para revisión, sin asumir una deuda cobrable ni disponer una devolución.
+
+No se fijaron políticas comerciales de vencimiento ni condiciones de reembolso. La validación externa sigue pendiente.

@@ -1,4 +1,4 @@
-import { financeReportView, money, parseMinor } from "./agenda-finance-report-ui.js?v=2";
+import { financeReportView, money, parseMinor } from "./agenda-finance-report-ui.js?v=3";
 
 const path = "/finance";
 const names = {

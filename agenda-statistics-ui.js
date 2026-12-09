@@ -1,4 +1,4 @@
-import { financeReportView } from "./agenda-finance-report-ui.js?v=1";
+import { financeReportView } from "./agenda-finance-report-ui.js?v=3";
 
 const number = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });

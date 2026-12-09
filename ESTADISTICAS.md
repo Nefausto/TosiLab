@@ -41,3 +41,7 @@ El bloque `acquisition` agrupa fichas nuevas, atendidas y recurrentes por origen
 ## Resultado económico y caja (TOSI-021)
 
 El bloque `financial` usa el mismo informe que Finanzas y distingue caja, ingreso estimado de sesiones, saldo registrado, gasto directo y estimación de resultado. La conciliación publicitaria usa únicamente movimientos con campaña explícita y muestra «Sin datos» en costo o retorno cuando la base no se puede sostener. Ver [definiciones y cobertura](docs/FINANZAS.md).
+
+## Vouchers y señas (TOSI-022)
+
+`financial.vouchers` combina actividad en el período y saldos al cierre: primer cobro completo, canjes todavía vigentes, vencidos, crédito disponible, cobros netos, señas y saldo de turnos con seña. Es el mismo cálculo del panel privado y no exporta códigos de vouchers, contactos ni identificadores de clientes. Ver [definiciones](docs/VOUCHERS.md).

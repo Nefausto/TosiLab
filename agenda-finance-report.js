@@ -1,3 +1,4 @@
+const { readVoucherReport } = require("./agenda-voucher-report.js");
 const limit = 20000;
 const cashIn = new Set(["payment", "partial_payment", "deposit", "balance_payment", "other_income", "voucher_sale"]);
 const rentAndCommissions = new Set(["rental", "session_commission", "referral_commission"]);
@@ -149,7 +150,7 @@ function readFinanceReport(database, from, to, clock, retentionMs) {
     ...row, acquisition_cost_minor: id && row.ad_paid_minor > 0 ? rounded(row.ad_paid_minor, row.first_attended) : null,
     cash_return_percent: id && row.income_entries > 0 && row.ad_paid_minor > 0 ? ratio((row.net_income_minor - row.ad_paid_minor) * 100, row.ad_paid_minor) : null
   })).sort((a, b) => b.ad_paid_minor - a.ad_paid_minor || b.net_income_minor - a.net_income_minor || a.name.localeCompare(b.name, "es-AR"));
-  return { from, to: through, totals,
+  return { from, to: through, totals, vouchers: readVoucherReport(database, from, through, clock.day),
     estimated_minor: evidence(totals.known_revenue_sessions, totals.completed_sessions) ? totals.revenue_minor - netRegistered : null,
     ticket_minor: rounded(totals.revenue_minor, totals.known_revenue_sessions),
     hourly_minor: rounded(BigInt(pairedValue) * 60n, pairedMinutes), hourly_sessions: pairedSessions,

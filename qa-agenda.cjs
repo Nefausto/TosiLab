@@ -92,7 +92,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -737,6 +737,9 @@ async function verify(cli, browserType) {
     }
     await admin.setViewportSize(financeSize);
     await admin.getByRole("link", { name: "Vouchers", exact: true }).click();
+    const voucherReport = admin.locator("[data-voucher-report]");
+    await voucherReport.getByRole("heading", { name: "Vouchers y señas" }).waitFor();
+    await voucherReport.getByText("Vouchers vendidos", { exact: true }).waitFor();
     await admin.getByRole("button", { name: "Emitir voucher", exact: true }).click();
     const voucherDialog = admin.locator("#voucher-editor");
     await voucherDialog.getByLabel("Comprador", { exact: true }).fill("Comprador solo de prueba");
@@ -787,6 +790,11 @@ async function verify(cli, browserType) {
     assert.equal((await api("admin/finance?booking=" + id, { admin: true })).account.voucher_minor, 8000);
     const redeemedFinance = await api("admin/finance", { admin: true });
     assert.equal(redeemedFinance.totals.cash_minor, financeAfter.totals.cash_minor + 8000);
+    const totalsVoucher = (await api("admin/vouchers?report=1", { admin: true })).report;
+    assert.deepEqual(totalsVoucher.vouchers, { sold: 2, used: 2, expired: 0, available: 0,
+      available_minor: 0, pending_payment: 0, due_minor: 0, collected_minor: 17000, refunded_minor: 0, net_income_minor: 17000 });
+    assert.equal(totalsVoucher.deposits.net_received_minor, 1000);
+    assert.deepEqual(redeemedFinance.report.vouchers, totalsVoucher);
     for (const row of redeemedFinance.movements.filter(row => row.voucher_id === uiVoucherId)) uiFinanceIds.add(row.id);
     await admin.keyboard.press("Escape");
     await voucherDialog.waitFor({ state: "hidden" });
@@ -794,6 +802,7 @@ async function verify(cli, browserType) {
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Clientes", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Captación", exact: true }).waitFor();
+    await admin.locator("#estadisticas").getByRole("heading", { name: "Vouchers y señas", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByText("Clientes únicos atendidos", { exact: false }).first().waitFor();
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
 
@@ -821,6 +830,7 @@ async function verify(cli, browserType) {
     assert.equal(await admin.locator("[data-client-list]").innerText(), "");
     assert.equal(await admin.locator("[data-finance-movements]").innerText(), "");
     assert.equal(await admin.locator("[data-voucher-list]").innerText(), "");
+    assert.equal(await admin.locator("[data-voucher-report]").innerText(), "");
     assert.deepEqual(errors, []);
   } finally {
     try {
