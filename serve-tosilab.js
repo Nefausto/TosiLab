@@ -13,6 +13,7 @@ const database = adminKey
   : null;
 const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
   originHmacConfigured: Boolean(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY),
+  localFunnel: process.env.TOSILAB_FUNNEL_LOCAL === "1",
   calendar: calendarOptions(process.env),
   limits
 }) : null;
@@ -30,6 +31,7 @@ const files = new Map([
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/script.js", ["script.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-funnel-web.js", ["agenda-funnel-web.js", "text/javascript; charset=utf-8"]],
   ["/mascot.js", ["mascot.js", "text/javascript; charset=utf-8"]],
   ["/mascot.css", ["mascot.css", "text/css; charset=utf-8"]],
   ["/assets/plaza-moreno-preview.webp", ["assets/plaza-moreno-preview.webp", "image/webp"]],
@@ -42,7 +44,10 @@ const files = new Map([
   ["/agenda", ["agenda.html", "text/html; charset=utf-8"]],
   ["/agenda-admin.js", ["agenda-admin.js", "text/javascript; charset=utf-8"]],
   ["/agenda-statistics-ui.js", ["agenda-statistics-ui.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-statistics-export.mjs", ["agenda-statistics-export.mjs", "text/javascript; charset=utf-8"]],
   ["/agenda-clients-ui.js", ["agenda-clients-ui.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-followups-ui.js", ["agenda-followups-ui.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-planning-ui.js", ["agenda-planning-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-attribution-ui.js", ["agenda-attribution-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-finance-ui.js", ["agenda-finance-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-finance-report-ui.js", ["agenda-finance-report-ui.js", "text/javascript; charset=utf-8"]],

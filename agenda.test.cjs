@@ -106,6 +106,21 @@ test("shared statistics aggregate goals and follow-ups and export numbers withou
   assert.equal(statisticsFilename(data), "tosilab-estadisticas-2026-12-01-2026-12-09.csv");
 });
 
+test("planning and follow-up reject unexpected fields without persisting them", async () => {
+  const { db, call } = statisticsFixture();
+  const { client: person } = await call("admin/clients", { action: "create", first_name: "A",
+    last_name: "QA", communication_consent: true }, true);
+  const draft = { action: "draft", kind: "thanks", client_id: person.id, unexpected: "No persistir" };
+  assert.equal((await call("admin/followups", draft, true)).status, 400);
+  assert.equal((await call("admin/followups", ["create"], true)).status, 400);
+  const goal = { action: "save_goal", cadence: "month", kind: "completed", day: "2026-12-09", target: 12, revision: 0 };
+  assert.equal((await call("admin/planning", { ...goal, unexpected: "No persistir" }, true)).status, 400);
+  assert.equal((await call("admin/planning", { action: "constructor" }, true)).status, 400);
+  for (const table of ["agenda_goals", "agenda_followups", "agenda_followup_templates", "agenda_planning_baseline"]) {
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM " + table).get().n, 0);
+  }
+});
+
 test("planning goals share real denominators, calendar periods, revisions and observed progress", async () => {
   const { db, call, add, now } = statisticsFixture();
   const path = "admin/planning";
@@ -2228,8 +2243,9 @@ test("security storage and responses contain neither raw origins nor credentials
   assert.match(readFileSync("serve-tosilab.js", "utf8"), /console\.error\("Agenda request failed\."\)/);
   assert.doesNotMatch(readFileSync("serve-tosilab.js", "utf8"), /console\.(?:log|error)\([^\n]*(?:request\.headers|request\.body|error\.message)/);
   const worker = readFileSync("cloudflare-worker.mjs", "utf8");
-  assert.match(worker, /if \(!this\.handle\) return Response\.json\(\{ error: "agenda_disabled" \}, \{ status: 503, headers \}\)/);
-  assert.match(worker, /"\/api\/agenda\/admin\/statistics" \? \{ "Cache-Control": "no-store" \}/);
+  assert.match(worker, /function apiError\(error, status\) \{\s*return Response\.json\(\{ error \}, \{ status, headers: \{ "Cache-Control": "no-store" \} \}\)/);
+  assert.match(worker, /if \(!this\.handle\) return apiError\("agenda_disabled", 503\)/);
+  assert.match(worker, /return apiError\("agenda_error", 500\)/);
 });
 
 test("rate-limit settings are configurable and reject unsafe values in favor of defaults", () => {

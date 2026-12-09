@@ -18,6 +18,10 @@ const conflict = { status: 409, body: { error: "followup_conflict" } };
 const missing = { status: 404, body: { error: "followup_not_found" } };
 const success = body => ({ status: 200, body });
 const pageSize = 30;
+const actions = {
+  create: ["client_id", "kind", "due_on"], resolve: ["id", "revision", "status", "due_on"],
+  save_template: ["kind", "body", "revision"], draft: ["kind", "client_id"]
+};
 
 function migrateFollowups(database, transact, now) {
   transact(() => {
@@ -79,12 +83,12 @@ function createFollowups(database, transact, validDay) {
   }
 
   function write(input, now, today) {
-    if (!input || typeof input !== "object") return invalid;
+    if (!input || typeof input !== "object" || Array.isArray(input) || !Object.hasOwn(actions, input.action) ||
+        Object.keys(input).some(key => key !== "action" && !actions[input.action].includes(key))) return invalid;
     return transact(() => {
       if (input.action === "create") {
         if (!idValid(input.client_id) || !kinds.includes(input.kind) ||
-            !validDay(input.due_on) || input.due_on < today || Object.keys(input).some(
-              key => !["action", "client_id", "kind", "due_on"].includes(key))) return invalid;
+            !validDay(input.due_on) || input.due_on < today) return invalid;
         if (!readClient.all(input.client_id).length) return missing;
         const id = randomUUID();
         database.prepare(`INSERT INTO agenda_followups(id, client_id, kind, due_on, status, created_at, updated_at)

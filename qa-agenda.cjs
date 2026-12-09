@@ -144,6 +144,7 @@ async function verify(cli, browserType) {
       signal: AbortSignal.timeout(6000)
     });
     assert.equal(response.status, status, route);
+    assert.equal(response.headers.get("cache-control"), "no-store", route);
     return response.json();
   }
   let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId, financeFixture, agreementExpense, voucherFixture;
@@ -333,6 +334,22 @@ async function verify(cli, browserType) {
     assert.equal(statistics.clients.attended, 1);
     assert.equal(statistics.clients.linkCoverage.value, 100);
     assert.equal(statistics.clients.recurring, 0);
+    const paths = ["admin", "admin/catalog", "admin/settings", "admin/history", "admin/statistics",
+      "admin/clients?id=" + qaClient.client.id, "admin/attribution", "admin/finance", "admin/vouchers",
+      "admin/followups", "admin/planning", "admin/funnel"];
+    for (const [index, route] of paths.entries()) {
+      const denied = await api(route, { status: route === "admin/funnel" && !localFunnel ? 404 : 401,
+        origin: "192.0.2." + (200 + index) });
+      assert.deepEqual(Object.keys(denied), ["error"]);
+    }
+    for (const [index, route] of ["admin/clients", "admin/finance", "admin/vouchers", "admin/followups", "admin/planning"].entries()) {
+      const routeOptions = { origin: "192.0.2." + (220 + index), payload: { action: "unused" } };
+      assert.deepEqual(await api(route, { ...routeOptions, status: 401 }), { error: "unauthorized" });
+      assert.deepEqual(Object.keys(await api(route, { ...routeOptions, status: 400, admin: true })), ["error"]);
+    }
+    for (const route of ["catalog", `availability?day=${day}&service=${service}`]) {
+      assert.doesNotMatch(JSON.stringify(await api(route)), /qa@example\.invalid|communication_consent|voucher_id|origin_key|request_hash|cash_minor/);
+    }
     assert.deepEqual(calendarState(state), baseline, "statistics must not mutate retained reservations or catalog");
     assert.ok((await api(availability)).available.includes("09:00"));
     if (process.env.TOSILAB_QA_MODE === "commercial") {
@@ -471,11 +488,17 @@ async function verify(cli, browserType) {
     }
     const admin = await context.newPage();
     const errors = [];
+    const startupPaths = [];
+    admin.on("request", request => startupPaths.push(new URL(request.url()).pathname));
     admin.on("pageerror", error => errors.push(error.message));
     await admin.goto(base + "/agenda#horarios");
+    assert.equal(await admin.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
     await admin.locator("#agenda-key").fill(key);
     await admin.getByRole("button", { name: "Ingresar", exact: true }).click();
     await admin.locator("[data-week-overview]").waitFor();
+    assert.ok(!startupPaths.some(path => /^\/api\/agenda\/admin\/(?:clients|attribution|finance|vouchers|followups|planning|statistics|funnel)$/.test(path) ||
+      /agenda-(?:clients|attribution|finance|vouchers|followups|planning|statistics)-.*\.(?:m?js)$/.test(path)),
+      "Agenda must not preload commercial datasets or modules");
     async function openTurnera(route) {
       const page = await context.newPage();
       page.on("pageerror", error => errors.push(error.message));

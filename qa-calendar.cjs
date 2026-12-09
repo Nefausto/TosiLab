@@ -120,7 +120,20 @@ async function run() {
   }
   assert.equal(archive?.status, "cancelled");
   assert.equal(archive.google_calendar_event_id, "late-fixture@google.com");
-  console.log("PASS: workerd waitUntil, delayed CREATE, compensating DELETE and SQLite integrity (mock only).");
+  const disabled = new Miniflare(convertV4MiniflareOptions({
+    workers: [{ modules: true, script: file, compatibilityDate: config.compatibility_date,
+      compatibilityFlags: config.compatibility_flags,
+      durableObjects: { CALENDAR: { className: "BookingCalendar", useSQLite: true } } }]
+  }));
+  try {
+    for (const route of ["clients", "finance", "vouchers", "statistics", "followups", "planning"]) {
+      const unavailable = await disabled.dispatchFetch("http://localhost/api/agenda/admin/" + route);
+      assert.equal(unavailable.status, 503);
+      assert.equal(unavailable.headers.get("cache-control"), "no-store");
+      assert.deepEqual(await unavailable.json(), { error: "agenda_disabled" });
+    }
+  } finally { await disabled.dispose(); }
+  console.log("PASS: workerd waitUntil, delayed CREATE, compensating DELETE, SQLite integrity and no-store when disabled (mock only).");
 }
 
 run().catch(error => {

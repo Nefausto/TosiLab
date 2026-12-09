@@ -4,6 +4,10 @@ import calendar from "./agenda-calendar.js";
 import funnel from "./agenda-funnel.js";
 import originContext from "./origin-context.js";
 
+function apiError(error, status) {
+  return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
 export class BookingCalendar extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -34,8 +38,7 @@ export class BookingCalendar extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
-    const headers = url.pathname === "/api/agenda/admin/statistics" ? { "Cache-Control": "no-store" } : undefined;
-    if (!this.handle) return Response.json({ error: "agenda_disabled" }, { status: 503, headers });
+    if (!this.handle) return apiError("agenda_disabled", 503);
     let result;
     let init;
     try {
@@ -52,7 +55,7 @@ export class BookingCalendar extends DurableObject {
       await this.refreshCleanupAlarm();
       return result;
     } catch {
-      return Response.json({ error: "agenda_error" }, { status: 500, headers });
+      return apiError("agenda_error", 500);
     }
   }
 
@@ -82,12 +85,14 @@ export default {
     if (url.pathname.startsWith("/api/agenda/")) {
       if (url.pathname === "/api/agenda/funnel" || url.pathname === "/api/agenda/admin/funnel") {
         if (env.TOSILAB_FUNNEL_LOCAL !== "1" || !funnel.isLoopback(url.hostname)) {
-          return Response.json({ error: "not_found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+          return apiError("not_found", 404);
         }
-        if (url.pathname === "/api/agenda/funnel") return env.CALENDAR.getByName("tosilab").fetch(request);
+        if (url.pathname === "/api/agenda/funnel") {
+          return env.CALENDAR.getByName("tosilab").fetch(request).catch(() => apiError("agenda_error", 500));
+        }
       }
       const trustedRequest = originContext.withTrustedOrigin(request, env.TOSILAB_RATE_LIMIT_HMAC_KEY);
-      return env.CALENDAR.getByName("tosilab").fetch(trustedRequest);
+      return env.CALENDAR.getByName("tosilab").fetch(trustedRequest).catch(() => apiError("agenda_error", 500));
     }
     return env.ASSETS.fetch(request);
   }

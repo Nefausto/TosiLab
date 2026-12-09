@@ -3,6 +3,9 @@ const { randomUUID } = require("node:crypto");
 const version = "planning-v14";
 const kindList = ["completed", "new_client", "recurring", "collected", "earned", "result", "occupancy", "conversion", "vouchers"];
 const cadenceList = ["week", "month", "quarter", "year"];
+const actions = {
+  simulate: ["inputs"], save_baseline: ["inputs", "revision"], save_goal: ["kind", "cadence", "day", "target", "revision"]
+};
 const moneyKinds = new Set(["collected", "earned", "result"]);
 const rateKinds = new Set(["occupancy", "conversion"]);
 const maxMinor = 99999999999;
@@ -200,7 +203,8 @@ function createPlanning(database, transact, validDay, observe) {
   }
   return { listing, detail, report,
     write(input, clock) {
-      if (!input || Array.isArray(input)) return invalid;
+      if (!input || typeof input !== "object" || Array.isArray(input) || !Object.hasOwn(actions, input.action) ||
+          Object.keys(input).some(key => key !== "action" && !actions[input.action].includes(key))) return invalid;
       if (input.action === "simulate" || input.action === "save_baseline") {
         const scenario = readScenario(input.inputs);
         if (!scenario) return invalid;

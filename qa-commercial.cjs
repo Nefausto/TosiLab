@@ -57,6 +57,7 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, editO
     operations[group] = (operations[group] ?? 0) + 1;
     responses[response.status] = (responses[response.status] ?? 0) + 1;
     assert.ok(expected.includes(response.status), group + " unexpected status " + response.status);
+    assert.equal(response.headers.get("cache-control"), "no-store", group + " including error responses");
     if (drop) { await response.body.cancel(); return { status: response.status }; }
     return { status: response.status, ...await response.json() };
   }
