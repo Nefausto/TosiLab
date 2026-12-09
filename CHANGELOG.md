@@ -18,6 +18,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-022, panel local: gestión, búsqueda privada, canje desde el turno, consulta desde la ficha y vista de impresión nativa comprobada con un PDF ficticio A4. Sin nueva migración ni despliegue.
 - TOSI-022, indicadores locales en Vouchers, Finanzas y Estadísticas: primer cobro completo, canjes vigentes, vencimientos, crédito pendiente, cobros netos, señas y saldos. 86/86 pruebas Node y conciliación Chrome/Wrangler, sin despliegue.
 - TOSI-023, base local: tareas privadas con fecha y estado, plantillas de WhatsApp editables y borradores sujetos a consentimiento vigente. Migración aditiva `followups-v12`; 88/88 pruebas Node. Sin envíos ni despliegue.
+- TOSI-023, panel local: seguimiento en la ficha de Clientes, filtros por estado, postergación, resolución y revisión de borradores. Copiar es una acción manual; no abre WhatsApp ni envía mensajes.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

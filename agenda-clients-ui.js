@@ -1,3 +1,5 @@
+import { mountFollowups } from "./agenda-followups-ui.js?v=1";
+
 export function mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton }) {
   const view = document.querySelector("#clientes");
   const filters = view.querySelector("[data-client-filters]");
@@ -18,6 +20,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
   const name = client => [client.first_name, client.last_name].join(" ");
   const summary = row => row ? `${row.day.split("-").reverse().join("/")} · ${row.time}` : "Sin registro";
   const pickerStatus = picker.querySelector("[data-dialog-status]");
+  const followups = mountFollowups({ request, run, element, confirmAction, openDialog });
   function button(label, handler, className = "") {
     const control = element("button", label);
     control.type = "button";
@@ -144,6 +147,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     actions.append(voucherButton("Vouchers de la ficha", "client", id));
     if (!client.archived_at) actions.append(voucherButton("Emitir voucher para esta ficha", "issueFor", client));
     profile.append(actions);
+    profile.append(followups.section(client));
     if (data.possible_duplicates.length) {
       const suggestions = element("ul");
       for (const candidate of data.possible_duplicates) {
@@ -235,6 +239,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     }, "Ficha guardada.");
   });
   return { load, pick, edit, openProfile, clear() {
+    followups.clear();
     filters.reset();
     directory.replaceChildren();
     directoryStatus.textContent = "";

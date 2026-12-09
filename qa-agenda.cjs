@@ -97,7 +97,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -654,10 +654,47 @@ async function verify(cli, browserType) {
     const sample = await api("admin/clients", { admin: true, payload: { action: "search", q: "Persona UI" } });
     assert.equal(sample.clients.length, 1);
     uiClientId = sample.clients[0].id;
+    const followups = profile.locator(".client-followups");
+    const followupEditor = admin.locator("#followup-dialog");
+    await followups.locator("summary").press("Enter");
+    await followups.getByText("No hay tareas con ese estado.").waitFor();
+    assert.equal(await followups.getByRole("button", { name: "Preparar mensaje" }).count(), 0);
+    await followups.getByRole("button", { name: "Nueva tarea" }).click();
+    await followupEditor.locator("[name=due_on]").fill(day);
+    await followupEditor.getByRole("button", { name: "Guardar tarea" }).click();
+    await followups.getByText("Seguimiento manual", { exact: true }).waitFor();
+    await followups.getByRole("button", { name: "Postergar" }).click();
+    await followupEditor.getByRole("button", { name: "Guardar tarea" }).click();
+    await followups.getByText(/^Postergada ·/).waitFor();
+    await followups.getByRole("button", { name: "Completar" }).click();
+    await followups.getByText(/^Completada ·/).waitFor();
+    await followups.getByRole("button", { name: "Editar plantillas" }).click();
+    await followupEditor.locator("[name=body]").fill("Turno de prueba para {{nombre}}.");
+    await followupEditor.getByRole("button", { name: "Guardar plantilla" }).click();
+    await followupEditor.waitFor({ state: "hidden" });
+    await admin.getByText("Plantilla guardada.", { exact: true }).waitFor();
     await profile.getByRole("button", { name: "Editar ficha" }).click();
     await editor.locator("[name=phone]").fill("221 555-0198");
     await editor.getByRole("button", { name: "Guardar ficha" }).click();
     await profile.getByText("221 555-0198", { exact: false }).waitFor();
+    await profile.getByRole("button", { name: "Editar ficha" }).click();
+    await editor.locator("[name=communication_consent]").check();
+    await editor.getByRole("button", { name: "Guardar ficha" }).click();
+    await profile.getByText(/Con consentimiento de comunicación/).waitFor();
+    await followups.locator("summary").click();
+    await followups.getByRole("button", { name: "Preparar mensaje" }).click();
+    await followupEditor.locator("[data-followup-message] [name=kind]").selectOption("confirmation");
+    await followupEditor.getByRole("button", { name: "Preparar borrador" }).click();
+    await followupEditor.getByText(/Borrador listo para revisar/).waitFor();
+    const draft = followupEditor.getByRole("textbox", { name: "Borrador para revisar" });
+    assert.equal(await draft.inputValue(), "Turno de prueba para Persona UI.");
+    const previousViewport = admin.viewportSize();
+    await admin.setViewportSize({ width: 320, height: 680 });
+    assert.equal(await followupEditor.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    await admin.screenshot({ path: path.join(dir, "seguimiento-borrador-320.png") });
+    await admin.setViewportSize(previousViewport);
+    await admin.keyboard.press("Escape");
+    await admin.waitForFunction(() => document.querySelector("[data-followup-preview] textarea").value === "");
     await profile.getByRole("button", { name: "Origen del cliente" }).click();
     await sourceEditor.locator("[name=channel]").selectOption("instagram");
     await sourceEditor.getByRole("button", { name: "Guardar revisión" }).click();
@@ -861,6 +898,8 @@ async function verify(cli, browserType) {
   assert.ok(after.agenda_campaigns.find(row => row.id === uiCampaignId).archived_at > 0);
   assert.ok(after.agenda_attributions.some(row => row.subject_id === uiClientId && row.channel === "instagram" && row.evidence === "declared"));
   assert.equal(after.agenda_finance_accounts.find(row => row.booking_id === id).historical_minor, fixtureCatalog[0].price * 100);
+  assert.equal(after.agenda_followups.find(row => row.client_id === uiClientId).status, "completed");
+  assert.equal(after.agenda_followup_templates.find(row => row.kind === "confirmation").body, "Turno de prueba para {{nombre}}.");
   assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id),
     agenda_clients: after.agenda_clients.filter(row => row.id !== uiClientId).map(row => {
       if (row.id !== qaClient.client.id) return row;
@@ -877,7 +916,9 @@ async function verify(cli, browserType) {
     agenda_finance_agreement_versions: after.agenda_finance_agreement_versions.filter(row => row.agreement_id !== uiAgreementId),
     agenda_finance_agreement_applications: after.agenda_finance_agreement_applications.filter(row => row.agreement_id !== uiAgreementId),
     agenda_vouchers: after.agenda_vouchers.filter(row => row.id !== uiVoucherId),
-    agenda_voucher_events: after.agenda_voucher_events.filter(row => row.voucher_id !== uiVoucherId)
+    agenda_voucher_events: after.agenda_voucher_events.filter(row => row.voucher_id !== uiVoucherId),
+    agenda_followups: after.agenda_followups.filter(row => row.client_id !== uiClientId),
+    agenda_followup_templates: after.agenda_followup_templates.filter(row => row.kind !== "confirmation")
   }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);

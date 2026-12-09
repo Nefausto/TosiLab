@@ -254,7 +254,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=14">
+  <link rel="stylesheet" href="/agenda-panel.css?v=15">
 </head>
 <body>
   <div class="layout">
@@ -624,6 +624,24 @@
         <button type="button" data-client-unlink hidden>Desvincular turno</button>
         <p class="dialog-status" role="status" data-dialog-status></p>
       </dialog>
+      <dialog class="panel-dialog panel-dialog-compact" id="followup-dialog" aria-labelledby="followup-title">
+        <div class="dialog-heading"><h2 id="followup-title">Seguimiento</h2></div>
+        <form class="catalog-editor" data-followup-task>
+          <label class="wide">Tipo <select name="kind" required></select></label>
+          <label class="wide">Fecha prevista <input name="due_on" type="date" required></label>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button type="submit" class="primary">Guardar tarea</button></div>
+        </form>
+        <form class="catalog-editor" data-followup-message>
+          <label class="wide">Plantilla <select name="kind" required></select></label>
+          <label class="wide" data-followup-template-body>Texto general <textarea name="body" rows="5" maxlength="500" required></textarea></label>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button type="submit" class="primary" data-followup-message-action>Guardar plantilla</button></div>
+        </form>
+        <div class="catalog-editor" data-followup-preview hidden>
+          <label class="wide">Borrador para revisar <textarea rows="6" readonly></textarea></label>
+          <p class="wide" data-followup-destination></p>
+        </div>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
       <dialog class="panel-dialog panel-dialog-compact" id="confirm-admin-action" aria-labelledby="confirm-admin-title" aria-describedby="confirm-admin-copy">
         <div class="dialog-heading"><h2 id="confirm-admin-title">Confirmar acción</h2></div>
         <form method="dialog" class="confirm-action">
@@ -636,6 +654,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=21"></script>
+  <script src="/agenda-admin.js?v=22"></script>
 </body>
 </html>

@@ -255,6 +255,7 @@ async function run(task, success, options = {}) {
       passwordInput.focus();
     }
     showStatus(error.status === 401 ? (duringLogin ? "La clave no es correcta." : "Tu sesión ya no es válida. Volvé a ingresar.")
+      : error.message === "contact_consent_required" ? "La ficha no tiene consentimiento vigente para preparar un mensaje."
       : error.status === 403 ? "No tenés autorización para realizar esta operación."
       : error.connection ? "No hay conexión con el servidor. Probá de nuevo cuando se restablezca."
       : error.status >= 500 ? "El servidor no pudo completar la solicitud. Revisá el estado antes de volver a intentar."
@@ -268,6 +269,8 @@ async function run(task, success, options = {}) {
       : error.message === "booking_not_editable" ? "Este turno ya no está pendiente ni confirmado. Volvé a cargar la agenda."
       : error.message === "client_conflict" ? "La ficha o el vínculo cambió. Volvé a abrir los datos antes de guardar."
       : error.message === "client_not_found" ? "No se encontró la ficha o el turno. Actualizá los datos."
+      : error.message === "followup_conflict" ? "La tarea o plantilla cambió. Actualizá el seguimiento antes de volver a intentar."
+      : error.message === "followup_not_found" ? "No se encontró la tarea o la ficha no está disponible."
       : error.message === "attribution_conflict" ? "La revisión cambió o ya se usaron esos datos UTM. Recargá la sección y revisá los valores."
       : error.message === "attribution_target_not_found" ? "No se encontró el registro de captación."
       : error.message === "finance_balance_conflict" ? "El importe no coincide con el saldo disponible o el movimiento ya cambió. Revisá los datos."
@@ -1117,7 +1120,7 @@ async function loadStatistics() {
 
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);
-  clientsModule ??= import("/agenda-clients-ui.js?v=4").then(module =>
+  clientsModule ??= import("/agenda-clients-ui.js?v=5").then(module =>
     clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton })
   ).catch(error => { clientsModule = null; throw error; });
   return clientsModule;
