@@ -142,4 +142,4 @@ function createAttribution(database, transact) {
   };
 }
 
-module.exports = { createAttribution, migrateAttribution };
+module.exports = { channels, createAttribution, migrateAttribution };

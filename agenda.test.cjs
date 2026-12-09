@@ -307,6 +307,39 @@ test("attribution migrates without retroactive classification and preserves edit
   assert.equal((await call(path + "?type=booking&id=does-not-exist", null, true)).status, 404);
 });
 
+test("acquisition groups retained bookings, revised discovery and campaign snapshots without assigning unknown data", async () => {
+  const { call, add, statistics } = statisticsFixture();
+  const path = "admin/attribution";
+  const { client: person } = await call("admin/clients", { action: "create", first_name: "Ficticio", last_name: "QA", communication_consent: false }, true);
+  const base = { action: "record", type: "client", dimension: "discovery", id: person.id, evidence: "declared" };
+  assert.equal((await call(path, { ...base, revision: 0, channel: "unknown" }, true)).status, 200);
+  assert.equal((await call(path, { ...base, revision: 1, channel: "referral" }, true)).status, 200);
+  add({ id: "acq-earlier", day: "2026-12-05", client_id: person.id, service_price_snapshot: 1000 });
+  add({ id: "acq-booked", day: "2026-12-08", client_id: person.id, service_price_snapshot: 12000 });
+  add({ id: "acq-other", day: "2026-12-09", client_id: person.id, service_price_snapshot: 18000 });
+  add({ id: "acq-without", day: "2026-12-08", service_price_snapshot: 5000 });
+  const fields = { name: "Etiqueta anterior", channel: "instagram", utm_source: "ig", utm_medium: "social", utm_campaign: "demo" };
+  const { campaign } = await call(path, { action: "campaign_create", ...fields }, true);
+  const booking = (id, dimension, data) => call(path, { action: "record", type: "booking", id, dimension,
+    revision: 0, evidence: "operator", ...data }, true);
+  assert.equal((await booking("acq-booked", "booking_channel", { channel: "whatsapp" })).status, 200);
+  assert.equal((await booking("acq-booked", "campaign", { campaign_id: campaign.id })).status, 200);
+  assert.equal((await call(path, { action: "campaign_update", ...fields, name: "Etiqueta actual", id: campaign.id, revision: 1 }, true)).status, 200);
+  assert.equal((await booking("acq-other", "campaign", { campaign_id: campaign.id })).status, 200);
+  const result = await statistics("period=custom&from=2026-12-07&to=2026-12-09");
+  assert.deepEqual(result.acquisition.origins, [{ name: "Recomendación", registrations: 1, attended: 1, recurring: 1 }]);
+  assert.deepEqual(result.acquisition.booking, [
+    { name: "Sin registro", reservations: 2, completed: 2, priced: 2, value: 23000 },
+    { name: "WhatsApp", reservations: 1, completed: 1, priced: 1, value: 12000 }
+  ]);
+  assert.deepEqual(result.acquisition.campaigns, [
+    { name: "Etiqueta actual", reservations: 2, completed: 2, priced: 2, value: 30000 },
+    { name: "Sin campaña", reservations: 1, completed: 1, priced: 1, value: 5000 }
+  ]);
+  assert.doesNotMatch(JSON.stringify(result.acquisition), /acq-booked|Ficticio/);
+  assert.ok(!JSON.stringify(result.acquisition).includes(person.id));
+});
+
 test("client statistics distinguish attended clients, retained cohorts and price coverage without exposing identities", async () => {
   const { call, db, add, statistics, now } = statisticsFixture();
   const create = async first_name => (await call("admin/clients",

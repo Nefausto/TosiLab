@@ -96,7 +96,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -143,7 +143,7 @@ async function verify(cli, browserType) {
     assert.equal(response.status, status, route);
     return response.json();
   }
-  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign;
+  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -526,6 +526,18 @@ async function verify(cli, browserType) {
     assert.equal(bookingSource.current.campaign.evidence, "technical_utm");
     assert.equal(bookingSource.current.campaign.campaign_name, "Campaña ficticia QA");
     assert.equal(bookingSource.history.length, 2);
+    await results.getByRole("button", { name: "Atribución del turno", exact: true }).click();
+    const sourceEditor = admin.locator("#attribution-editor");
+    await sourceEditor.locator("[name=dimension]").selectOption("campaign");
+    await sourceEditor.getByText(/Campaña ficticia QA · Coincidencia UTM/).waitFor();
+    await sourceEditor.locator("[name=dimension]").selectOption("booking_channel");
+    await sourceEditor.locator("[name=channel]").selectOption("whatsapp");
+    await sourceEditor.getByRole("button", { name: "Guardar revisión" }).click();
+    await sourceEditor.getByText(/WhatsApp · Registro administrativo/).waitFor();
+    await sourceEditor.getByRole("button", { name: "Cerrar", exact: true }).click();
+    const revised = await api("admin/attribution?type=booking&id=" + id, { admin: true });
+    assert.equal(revised.current.booking_channel.channel, "whatsapp");
+    assert.equal(revised.history.length, 3);
     const pricing = initialCatalog.find(item => item.id === service);
     assert.equal(history.rows[0].service_price_snapshot, pricing.price);
     assert.deepEqual((await api("catalog")).services, initialCatalog);
@@ -550,6 +562,11 @@ async function verify(cli, browserType) {
     await editor.locator("[name=phone]").fill("221 555-0198");
     await editor.getByRole("button", { name: "Guardar ficha" }).click();
     await profile.getByText("221 555-0198", { exact: false }).waitFor();
+    await profile.getByRole("button", { name: "Origen del cliente" }).click();
+    await sourceEditor.locator("[name=channel]").selectOption("instagram");
+    await sourceEditor.getByRole("button", { name: "Guardar revisión" }).click();
+    await sourceEditor.getByText(/Instagram · Declarada por el cliente/).waitFor();
+    await sourceEditor.getByRole("button", { name: "Cerrar", exact: true }).click();
     const mobileViewport = admin.viewportSize();
     for (const width of [320, 390, 768, 1024, 1440]) {
       await admin.setViewportSize({ width, height: 850 });
@@ -577,9 +594,38 @@ async function verify(cli, browserType) {
     await profile.getByRole("heading", { name: "Demo QA", exact: true }).waitFor();
     assert.deepEqual((await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true })).history.map(row => row.id).sort(),
       [id, ...baseline.appointment_history.filter(row => row.client_id === qaClient.client.id).map(row => row.id)].sort());
+    await admin.getByRole("link", { name: "Captación", exact: true }).click();
+    await admin.getByRole("button", { name: "Nueva campaña" }).click();
+    const campaignEditor = admin.locator("#campaign-editor");
+    await campaignEditor.locator("[name=name]").fill("Campaña creada en navegador");
+    assert.equal(await campaignEditor.locator("[name=name]").evaluate(el => el === document.activeElement), true);
+    await campaignEditor.locator("[name=channel]").selectOption("facebook");
+    await campaignEditor.locator("[name=utm_source]").fill("facebook");
+    await campaignEditor.locator("[name=utm_medium]").fill("social");
+    await campaignEditor.locator("[name=utm_campaign]").fill("tosi-qa-ui");
+    await campaignEditor.getByRole("button", { name: "Guardar campaña" }).click();
+    const campaignRow = admin.locator("[data-campaign-list] li").filter({ hasText: "Campaña creada en navegador" });
+    await campaignRow.waitFor();
+    await campaignRow.getByRole("button", { name: "Editar campaña" }).click();
+    assert.equal(await campaignEditor.locator("[name=utm_campaign]").evaluate(el => el.readOnly), true);
+    await campaignEditor.locator("[name=name]").fill("Campaña revisada en navegador");
+    await campaignEditor.getByRole("button", { name: "Guardar campaña" }).click();
+    const renamedCampaign = admin.locator("[data-campaign-list] li").filter({ hasText: "Campaña revisada en navegador" });
+    await renamedCampaign.getByRole("button", { name: "Archivar campaña" }).click();
+    await admin.getByRole("dialog", { name: "Archivar campaña" }).getByRole("button", { name: "Archivar campaña" }).click();
+    await renamedCampaign.getByText(/Archivada/).waitFor();
+    uiCampaignId = (await api("admin/attribution", { admin: true })).campaigns.find(row => row.utm_campaign === "tosi-qa-ui").id;
+    const captureSize = admin.viewportSize();
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await admin.setViewportSize({ width, height: 850 });
+      assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Captación overflow at " + width);
+      if (width === 390 || width === 1440) await admin.screenshot({ path: path.join(dir, "captacion-" + width + ".png") });
+    }
+    await admin.setViewportSize(captureSize);
     await admin.getByRole("link", { name: "Estadísticas", exact: true }).click();
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Clientes", exact: true }).waitFor();
+    await admin.locator("#estadisticas").getByRole("heading", { name: "Captación", exact: true }).waitFor();
     await admin.locator("#estadisticas").getByText("Clientes únicos atendidos", { exact: false }).first().waitFor();
     assert.equal(await admin.locator("#estadisticas .statistics-kpi .week-metric").count(), 4);
 
@@ -618,6 +664,8 @@ async function verify(cli, browserType) {
   assert.equal(mergedClient.merged_into, qaClient.client.id);
   const merge = after.agenda_client_merges.find(row => row.source_id === uiClientId);
   assert.deepEqual([merge.target_id, merge.active_count, merge.history_count], [qaClient.client.id, 0, 1]);
+  assert.ok(after.agenda_campaigns.find(row => row.id === uiCampaignId).archived_at > 0);
+  assert.ok(after.agenda_attributions.some(row => row.subject_id === uiClientId && row.channel === "instagram" && row.evidence === "declared"));
   assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id),
     agenda_clients: after.agenda_clients.filter(row => row.id !== uiClientId).map(row => {
       if (row.id !== qaClient.client.id) return row;
@@ -626,7 +674,8 @@ async function verify(cli, browserType) {
       return Object.assign(Object.create(null), row, { revision: original.revision, updated_at: original.updated_at });
     }),
     agenda_client_merges: after.agenda_client_merges.filter(row => row.source_id !== uiClientId),
-    agenda_attributions: after.agenda_attributions.filter(row => row.subject_type !== "booking" || row.subject_id !== id)
+    agenda_campaigns: after.agenda_campaigns.filter(row => row.id !== uiCampaignId),
+    agenda_attributions: after.agenda_attributions.filter(row => row.subject_id !== id && row.subject_id !== uiClientId)
   }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);

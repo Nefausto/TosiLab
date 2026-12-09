@@ -138,6 +138,19 @@ function clientsGroup(clients) {
   return view;
 }
 
+function acquisitionGroup(data) {
+  const view = group("Captación");
+  if (data.origins.length) view.append(table(["Canal de descubrimiento", "Fichas nuevas", "Atendidos", "Recurrentes observados"],
+    data.origins.map(row => [row.name, present(row.registrations), present(row.attended), present(row.recurring)]), "Origen de clientes"));
+  const columns = ["Origen registrado", "Reservas", "Completadas", "Con precio", "Valor histórico"];
+  const cells = row => [row.name, present(row.reservations), present(row.completed), present(row.priced), money(row.value)];
+  if (data.booking.length) view.append(table(columns, data.booking.map(cells), "Canales de reserva"));
+  if (data.campaigns.length) view.append(table(columns, data.campaigns.map(cells),
+    data.campaignRows > data.campaigns.length ? "30 principales campañas y grupos" : "Campañas registradas en reservas"));
+  if (!data.origins.length && !data.booking.length) view.append(node("p", "No hay datos de captación en este período."));
+  return view;
+}
+
 export function renderStatistics(view, data) {
   const { counts, quality, comparison, money: amounts } = data;
   const rangeLine = node("p", "Período: " + range(data.range) + " · Actualizado: " + timestamp.format(data.generatedAt), "statistics-range");
@@ -206,5 +219,6 @@ export function renderStatistics(view, data) {
   ]), node("p", "Exclusiones: " + Object.entries({ duplicates: "duplicados", blocks: "bloqueos", expired: "vencidos", retention: "fuera de retención", invalid: "inválidos" })
     .map(([key, label]) => quality.excluded[key] + " " + label).join(" · ") + "."),
   node("p", "Los registros finalizados se conservan " + quality.retentionDays + " días desde su última modificación si esa fecha existe. No se pueden reconstruir los registros ya depurados; el histórico no equivale a toda la actividad del negocio."));
-  view.replaceChildren(rangeLine, primary, economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []), trends, previous, qualityView);
+  view.replaceChildren(rangeLine, primary, economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []),
+    ...(data.acquisition ? [acquisitionGroup(data.acquisition)] : []), trends, previous, qualityView);
 }

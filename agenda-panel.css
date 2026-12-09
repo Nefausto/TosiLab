@@ -215,6 +215,14 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .clients-profile .history-table { min-width: 35rem; }
 .client-association { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .client-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.layout .catalog-editor label[hidden] { display: none; }
+[data-campaign-status], .attribution-history { margin: 12px 16px; overflow-wrap: anywhere; }
+.attribution-history ol { padding-inline-start: 24px; }
+.attribution-history li { margin-block: 5px; }
+[data-campaign-list] .client-profile-actions { margin-block-start: 8px; }
+[data-campaign-list] p { margin: 4px 0; overflow-wrap: anywhere; }
+.campaign-tags code { display: inline-block; max-width: 100%; font-size: .86em; }
+[data-campaign-list] .client-profile-actions button { width: auto; }
 @media (max-width: 520px) {
   .history-panel .clients-filters { grid-template-columns: minmax(0, 1fr); }
   #clientes button, #client-picker button, #client-editor button, .client-association button { min-height: 44px; }

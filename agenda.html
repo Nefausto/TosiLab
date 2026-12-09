@@ -254,7 +254,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=10">
+  <link rel="stylesheet" href="/agenda-panel.css?v=11">
 </head>
 <body>
   <div class="layout">
@@ -264,6 +264,7 @@
         <a href="#horarios" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>Agenda</a>
         <a href="#historial"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial de turnos</a>
         <a href="#clientes"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 1 1 0 6m2 3a4 4 0 0 1 2 4v2"/></svg>Clientes</a>
+        <a href="#captacion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11v2l13 4V7L3 11Zm13-1h3a2 2 0 0 1 0 4h-3M6 14l2 6h4l-2-5"/></svg>Captación</a>
         <a href="#estadisticas"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V8m5 8V5"/></svg>Estadísticas</a>
         <a href="#servicios"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 14h6"/></svg>Servicios y packs</a>
         <a href="#configuracion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Horarios y disponibilidad</a>
@@ -285,6 +286,7 @@
           <button type="button" data-open-block aria-controls="manual-block" aria-haspopup="dialog" hidden>Bloquear horario</button>
           <button type="button" class="primary" data-open-catalog aria-controls="advanced-catalog" aria-haspopup="dialog" hidden>Crear servicio</button>
           <button type="button" class="primary" data-open-client aria-controls="client-editor" aria-haspopup="dialog" hidden>Nueva ficha</button>
+          <button type="button" class="primary" data-open-campaign aria-controls="campaign-editor" aria-haspopup="dialog" hidden>Nueva campaña</button>
         </div>
       </header>
       <form data-agenda-form class="login" method="post" aria-labelledby="login-title">
@@ -468,6 +470,13 @@
         </div>
         <div class="history-panel clients-profile" data-client-profile hidden></div>
       </section>
+      <section id="captacion" aria-label="Captación" hidden>
+        <div class="history-panel clients-panel">
+          <h2>Campañas registradas</h2>
+          <p role="status" data-campaign-status></p>
+          <ul class="client-directory" data-campaign-list></ul>
+        </div>
+      </section>
       <section id="estadisticas" aria-label="Estadísticas" hidden>
         <form class="statistics-filters" data-statistics-filters>
           <label>Período <select name="period">
@@ -500,6 +509,33 @@
           <div data-exceptions-list></div>
         </section>
       </section>
+      <dialog class="panel-dialog panel-dialog-compact" id="attribution-editor" aria-labelledby="attribution-editor-title">
+        <div class="dialog-heading"><h2 id="attribution-editor-title">Atribución</h2></div>
+        <form class="catalog-editor" data-attribution-form>
+          <label class="wide">Dato <select name="dimension"></select></label>
+          <label class="wide" data-attr-value>Canal <select name="channel"></select></label>
+          <label class="wide" data-attr-campaign hidden>Campaña <select name="campaign_id"></select></label>
+          <label class="wide">Evidencia <select name="evidence"><option value="declared">Declarada por el cliente</option><option value="operator">Registro administrativo</option></select></label>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button type="submit" class="primary">Guardar revisión</button></div>
+        </form>
+        <div class="attribution-history">
+          <h3>Historial de atribución</h3>
+          <ol data-attribution-history></ol>
+        </div>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
+      <dialog class="panel-dialog panel-dialog-compact" id="campaign-editor" aria-labelledby="campaign-title">
+        <div class="dialog-heading"><h2 id="campaign-title">Nueva campaña</h2></div>
+        <form class="catalog-editor" data-campaign-form>
+          <label class="wide">Nombre de campaña <input name="name" maxlength="80" required></label>
+          <label class="wide">Canal <select name="channel" required></select></label>
+          <label class="wide">Fuente UTM <input name="utm_source" pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" autocapitalize="none" required></label>
+          <label class="wide">Medio UTM <input name="utm_medium" pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" autocapitalize="none" required></label>
+          <label class="wide">Campaña UTM <input name="utm_campaign" pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" autocapitalize="none" required></label>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button type="submit" class="primary">Guardar campaña</button></div>
+        </form>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
       <dialog class="panel-dialog panel-dialog-compact" id="client-editor" aria-labelledby="client-editor-title">
         <div class="dialog-heading"><h2 id="client-editor-title">Nueva ficha</h2></div>
         <form class="catalog-editor" data-client-editor>
@@ -535,6 +571,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=16"></script>
+  <script src="/agenda-admin.js?v=17"></script>
 </body>
 </html>
