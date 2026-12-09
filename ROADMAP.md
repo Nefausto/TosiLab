@@ -306,6 +306,20 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 - Pendientes: validar Apps Script y calendario de prueba con autorización expresa. La deduplicación externa y la conciliación durable ante reinicios requieren alcance adicional. Ver [contrato, pruebas y propuestas](docs/GOOGLE-CALENDAR.md).
 - Publicación 2026-12-09: código y migración productivos verificados al 100 % con los secretos existentes. Sigue pendiente la validación de punta a punta con un calendario de prueba; el despliegue no generó eventos de prueba.
 
+## Evolución de la gestión
+
+La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criterios, decisiones, pruebas y puntos de recuperación. La línea base local se verificó con 64 pruebas Node y los recorridos de Wrangler/Chrome y Calendar simulado.
+
+| ID | Funcionalidad | Prioridad | Estado |
+| --- | --- | --- | --- |
+| TOSI-019 | Clientes e historial individual | Muy alta | En análisis |
+| TOSI-020 | Origen y captación | Muy alta | Pendiente |
+| TOSI-021 | Finanzas, pagos, gastos y comisiones | Muy alta | Pendiente |
+| TOSI-022 | Vouchers y señas | Alta | Pendiente |
+| TOSI-023 | Fidelización y seguimiento | Alta | Pendiente |
+| TOSI-024 | Conversión web | Alta | Pendiente |
+| TOSI-025 | Objetivos y punto de equilibrio | Media | Pendiente |
+
 ## Reglas para futuras tareas
 
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
