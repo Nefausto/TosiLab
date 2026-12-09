@@ -222,6 +222,91 @@ test("expiration retains a linked booking; block and inactive client links are r
   assert.equal((await call(path + "?profile=1&id=" + person.id, null, true)).counts.total, 1);
 });
 
+test("declared discovery and operator corrections keep optimistic, private attribution history", async () => {
+  const { call, db, add } = statisticsFixture();
+  const path = "admin/attribution";
+  const { client: record } = await call("admin/clients", { action: "create", first_name: "Demo", last_name: "QA", communication_consent: false }, true);
+  add({ id: "old-record", client_id: record.id });
+  const discovery = { action: "record", type: "client", id: record.id, dimension: "discovery", revision: 0, channel: "referral", evidence: "declared" };
+  assert.equal((await call(path, discovery)).status, 401);
+  assert.equal((await call(path, { ...discovery, evidence: "technical_utm" }, true)).status, 400);
+  assert.equal((await call(path, { ...discovery, channel: "free input" }, true)).status, 400);
+  assert.equal((await call(path, discovery, true)).status, 200);
+  const updates = await Promise.all(["instagram", "facebook"].map(channel =>
+    call(path, { ...discovery, revision: 1, channel, evidence: "operator" }, true)));
+  assert.deepEqual(updates.map(item => item.status).sort(), [200, 409]);
+  const result = await call(path + "?type=client&id=" + record.id, null, true);
+  assert.equal(result.current.discovery.revision, 2);
+  assert.equal(result.history[1].evidence, "declared");
+  assert.equal(result.history[1].channel, "referral");
+  assert.equal(result.headers["Cache-Control"], "no-store");
+  const old = await call(path + "?type=booking&id=old-record", null, true);
+  assert.deepEqual(old.current, {});
+  const manual = await call(path, { action: "record", type: "booking", id: "old-record", dimension: "booking_channel",
+    revision: 0, channel: "whatsapp", evidence: "operator" }, true);
+  assert.equal(manual.current.booking_channel.channel, "whatsapp");
+  assert.equal((await call(path, { ...discovery, type: "booking", id: "old-record" }, true)).status, 400);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_attributions").get().count, 3);
+});
+
+test("web holds match only registered campaigns, keep snapshots and do not reattribute retries", async () => {
+  const { call, db, now } = statisticsFixture();
+  const path = "admin/attribution";
+  const tags = { utm_source: "ig_qa", utm_medium: "social", utm_campaign: "verano" };
+  const config = { name: "Campaña QA", channel: "instagram", ...tags };
+  const { campaign } = await call(path, { action: "campaign_create", ...config }, true);
+  assert.ok(campaign?.id);
+  assert.equal((await call(path, { action: "campaign_create", ...config }, true)).status, 409);
+  assert.equal((await call(path, { action: "campaign_update", ...config, id: campaign.id, revision: 1, utm_campaign: "otro" }, true)).status, 409);
+  const day = "2026-12-11";
+  const input = { day, time: "09:00", service: "cuerpo-completo", attempt_id: "a".repeat(32), campaign_tags: tags };
+  const created = await call("hold", input);
+  assert.equal(created.status, 201);
+  assert.ok(!JSON.stringify(created).includes(campaign.id));
+  const rename = await call(path, { action: "campaign_update", ...config, name: "Nuevo nombre", id: campaign.id, revision: 1 }, true);
+  assert.equal(rename.status, 200);
+  const retry = await call("hold", { ...input, campaign_tags: { ...tags, utm_campaign: "otro" } });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.id, created.id);
+  const endpoint = id => path + "?type=booking&id=" + id;
+  const evidence = await call(endpoint(created.id), null, true);
+  assert.equal(evidence.current.campaign.campaign_name, "Campaña QA");
+  assert.equal(evidence.current.campaign.evidence, "technical_utm");
+  assert.equal(evidence.current.booking_channel.evidence, "web_turnera");
+  assert.equal(evidence.history.length, 2);
+  assert.equal((await call(endpoint(created.id))).status, 401);
+  const spoof = await call("hold", { ...input, time: "10:00", attempt_id: "b".repeat(32),
+    campaign_tags: { ...tags, email: "person@example.invalid" } }, false, "192.0.2.23");
+  assert.equal(spoof.status, 201);
+  assert.equal((await call(endpoint(spoof.id), null, true)).current.campaign, undefined);
+  assert.equal((await call(path, { action: "campaign_archive", id: campaign.id, revision: 2 }, true)).status, 200);
+  const archived = await call("hold", { ...input, time: "11:00", attempt_id: "c".repeat(32) }, false, "192.0.2.24");
+  assert.equal(archived.status, 201);
+  assert.equal((await call(endpoint(archived.id), null, true)).current.campaign, undefined);
+  cleanExpiredState(db, now + 31 * 60000);
+  assert.equal((await call(endpoint(created.id), null, true)).current.campaign.campaign_id, campaign.id);
+  cleanExpiredState(db, now + 366 * 86400000);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_attributions WHERE subject_type='booking'").get().count, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_campaigns").get().count, 1);
+});
+
+test("attribution migrates without retroactive classification and preserves edits across reopening", async () => {
+  const { db, add, call } = statisticsFixture();
+  const path = "admin/attribution";
+  add({ id: "pre-attribution" });
+  db.exec("DROP TABLE agenda_attributions; DROP TABLE agenda_campaigns; DELETE FROM schema_migrations WHERE version='attribution-v8'");
+  const migrated = client(db);
+  const query = path + "?type=booking&id=pre-attribution";
+  assert.deepEqual((await migrated(query, null, true)).current, {});
+  assert.equal((await migrated(path, { action: "record", type: "booking", id: "pre-attribution", dimension: "booking_channel",
+    revision: 0, channel: "unknown", evidence: "operator" }, true)).status, 200);
+  const reopened = client(db);
+  assert.equal((await reopened(query, null, true)).current.booking_channel.channel, "unknown");
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='attribution-v8'").get().count, 1);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+  assert.equal((await call(path + "?type=booking&id=does-not-exist", null, true)).status, 404);
+});
+
 test("client statistics distinguish attended clients, retained cohorts and price coverage without exposing identities", async () => {
   const { call, db, add, statistics, now } = statisticsFixture();
   const create = async first_name => (await call("admin/clients",

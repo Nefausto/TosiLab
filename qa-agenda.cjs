@@ -37,8 +37,9 @@ function calendarState(state) {
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     db.exec("BEGIN");
     try {
-      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges"]
-        .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients", "agenda_client_merges", "agenda_campaigns", "agenda_attributions"]
+        .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY ${table === "agenda_attributions"
+          ? "subject_type, subject_id, dimension, revision" : "rowid"}`).all()]));
     } finally { db.exec("ROLLBACK"); }
   });
 }
@@ -90,7 +91,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -142,7 +143,7 @@ async function verify(cli, browserType) {
     assert.equal(response.status, status, route);
     return response.json();
   }
-  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId;
+  let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -157,6 +158,17 @@ async function verify(cli, browserType) {
     const matches = await api("admin/clients", { admin: true, payload: { action: "search", q: "demo" } });
     assert.equal(matches.clients[0].id, qaClient.client.id);
     assert.equal(qaClient.client.communication_consent_at, null);
+    const attributionPath = "admin/attribution";
+    assert.equal("campaigns" in await api(attributionPath, { status: 401 }), false);
+    qaCampaign = (await api(attributionPath, { admin: true, status: 201, payload: {
+      action: "campaign_create", name: "Campaña ficticia QA", channel: "instagram",
+      utm_source: "instagram", utm_medium: "social", utm_campaign: "tosi-qa"
+    } })).campaign;
+    const declared = await api(attributionPath, { admin: true, payload: {
+      action: "record", type: "client", id: qaClient.client.id, dimension: "discovery",
+      revision: 0, channel: "referral", evidence: "declared"
+    } });
+    assert.equal(declared.current.discovery.channel, "referral");
     const original = await api("admin/catalog", { admin: true });
     for (const entry of original.services.filter(item => item.active && !item.archived)) {
       await api("admin/catalog", { admin: true, payload: { action: "setActive", id: entry.id, active: false } });
@@ -379,7 +391,7 @@ async function verify(cli, browserType) {
       await form.locator("[name=date]").fill(day);
       return { page, form };
     }
-    const customer = await openTurnera("/masajes#turnos");
+    const customer = await openTurnera("/masajes?utm_source=instagram&utm_medium=social&utm_campaign=tosi-qa&other=omit#turnos");
     const contender = await openTurnera("/enlaces");
     await customer.form.locator("[name=time]").selectOption("09:00");
     await contender.form.locator("[name=time]").selectOption("09:00");
@@ -508,6 +520,12 @@ async function verify(cli, browserType) {
     assert.equal(history.rows.length, 1);
     assert.equal(history.rows[0].id, id);
     assert.equal(history.rows[0].client_id, qaClient.client.id);
+    const bookingSource = await api("admin/attribution?type=booking&id=" + id, { admin: true });
+    assert.equal(bookingSource.current.booking_channel.channel, "website");
+    assert.equal(bookingSource.current.campaign.campaign_id, qaCampaign.id);
+    assert.equal(bookingSource.current.campaign.evidence, "technical_utm");
+    assert.equal(bookingSource.current.campaign.campaign_name, "Campaña ficticia QA");
+    assert.equal(bookingSource.history.length, 2);
     const pricing = initialCatalog.find(item => item.id === service);
     assert.equal(history.rows[0].service_price_snapshot, pricing.price);
     assert.deepEqual((await api("catalog")).services, initialCatalog);
@@ -607,7 +625,8 @@ async function verify(cli, browserType) {
       assert.equal(row.revision, original.revision + 1);
       return Object.assign(Object.create(null), row, { revision: original.revision, updated_at: original.updated_at });
     }),
-    agenda_client_merges: after.agenda_client_merges.filter(row => row.source_id !== uiClientId)
+    agenda_client_merges: after.agenda_client_merges.filter(row => row.source_id !== uiClientId),
+    agenda_attributions: after.agenda_attributions.filter(row => row.subject_type !== "booking" || row.subject_id !== id)
   }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);
@@ -625,6 +644,7 @@ async function verify(cli, browserType) {
     assert.deepEqual((await api("catalog")).services, initialCatalog);
     const restoredProfile = await api("admin/clients?id=" + qaClient.client.id + "&profile=1", { admin: true });
     assert.equal(restoredProfile.counts.cancelled, 1);
+    assert.equal((await api("admin/attribution", { admin: true })).campaigns[0].id, qaCampaign.id);
   } finally { await stop(); }
   assert.deepEqual(calendarState(restored), baseline);
   console.log("PASS: browser, intercepted WhatsApp destination and text, calendar writes, SQLite integrity and isolated restore.");

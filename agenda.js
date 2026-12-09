@@ -2,6 +2,7 @@ const { randomUUID, createHash, timingSafeEqual } = require("node:crypto");
 const { parsePeriod, readStatistics } = require("./agenda-statistics.js");
 const { createCalendarSync } = require("./agenda-calendar.js");
 const { createClients, migrateClients } = require("./agenda-clients.js");
+const { createAttribution, migrateAttribution } = require("./agenda-attribution.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -204,6 +205,11 @@ function cleanExpiredState(database, now, limits = defaultRateLimits, retentionM
        service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, google_calendar_event_id, client_id
       FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?`).run(now);
     database.prepare("DELETE FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?").run(now);
+    database.prepare(`DELETE FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id IN (
+      SELECT h.id FROM appointment_history h WHERE h.status IN ('completed', 'cancelled', 'no_show', 'expired')
+        AND h.updated_at IS NOT NULL AND h.updated_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
+    )`).run(now - retentionMs);
     database.prepare(`DELETE FROM appointment_history WHERE status IN ('completed', 'cancelled', 'no_show', 'expired')
       AND updated_at IS NOT NULL AND updated_at <= ?`).run(now - retentionMs);
     database.prepare(`DELETE FROM security_attempts
@@ -423,6 +429,8 @@ function createAgenda(database, adminKey, options = {}) {
   });
   const transact = callback => transactionSync(database, callback);
   migrateClients(database, transact, now());
+  migrateAttribution(database, transact, now());
+  const attribution = createAttribution(database, transact);
   const clients = createClients(database, transact);
   const syncCalendar = createCalendarSync(database, options.calendar);
   const calendarName = syncCalendar && database.prepare("SELECT client_name FROM appointments WHERE id = ? AND day = ? AND status = 'confirmed'");
@@ -531,7 +539,8 @@ function createAgenda(database, adminKey, options = {}) {
     const adminHistory = url.pathname === "/api/agenda/admin/history";
     const adminStatistics = url.pathname === "/api/agenda/admin/statistics";
     const adminClients = url.pathname === "/api/agenda/admin/clients";
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients;
+    const adminAttribution = url.pathname === "/api/agenda/admin/attribution";
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -576,6 +585,10 @@ function createAgenda(database, adminKey, options = {}) {
     }
     if (adminClients) {
       const result = get ? clients.list(url.searchParams, requestNow) : clients.write(input, requestNow);
+      return json(response, result.status, result.body);
+    }
+    if (adminAttribution) {
+      const result = get ? attribution.read(url.searchParams) : attribution.write(input, requestNow);
       return json(response, result.status, result.body);
     }
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });
@@ -934,6 +947,7 @@ function createAgenda(database, adminKey, options = {}) {
         booking ? "booking" : "block", requestNow, requestNow,
         service?.id ?? null, service?.name ?? null, service?.price ?? null, service?.price_mode ?? null,
         service?.duration_minutes ?? duration, start, end, prep, clientName, manualBooking ? input.client_id ?? null : null);
+      if (result.changes && hold) attribution.recordWebBooking(bookingId, input.campaign_tags, requestNow);
       return result.changes ? { id: bookingId, start_time: rowTime, end_time: minutesToTime(startMinute + duration), duration_minutes: duration } : { conflict: true };
     });
     if (outcome.invalidClient) return json(response, 409, { error: "client_conflict" });

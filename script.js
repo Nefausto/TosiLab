@@ -403,7 +403,11 @@ function initBookingForm(bookingForm) {
 
   async function requestHold(service) {
     const attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("");
-    const body = JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service, attempt_id: attempt });
+    const search = new URLSearchParams(location.search);
+    const campaignKeys = ["utm_source", "utm_medium", "utm_campaign"];
+    const campaignTags = campaignKeys.every(key => search.getAll(key).length === 1 && /^[a-z][a-z0-9_-]{0,47}$/.test(search.get(key)))
+      ? Object.fromEntries(campaignKeys.map(key => [key, search.get(key)])) : undefined;
+    const body = JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service, attempt_id: attempt, campaign_tags: campaignTags });
     for (let retry = 0; retry < 2; retry++) {
       try {
         const response = await fetch("/api/agenda/hold", {
