@@ -144,13 +144,15 @@ async function accessibility(browser, base, tools, out) {
           incomplete: result.incomplete.map(item => item.id),
           violations: result.violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target) })) });
       }
-      for (const route of ["/enlaces", "/masajes", "/agenda"]) {
+      for (const route of ["/", "/enlaces", "/masajes", "/agenda"]) {
         await page.goto(base + route);
         await audit(route);
-        if (route === "/enlaces") {
+        if (route === "/" || route === "/enlaces") {
           await page.locator("[data-booking-disclosure] > summary").press("Enter");
           await page.locator("[data-booking-form]").waitFor();
-          await audit("Enlaces · turnera");
+          const target = await page.locator("[data-booking-source]").boundingBox();
+          assert.ok(target && target.height >= 44, "booking link target height");
+          await audit(route + " · turnera");
         }
       }
       const created = await fetch(base + "/api/agenda/admin/clients", {

@@ -28,6 +28,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - Fase E, estabilidad local: 294 solicitudes, 4.800 sesiones sintéticas y cuatro reinicios en Wrangler. Conciliación sin duplicados ni solapamientos; restaurada la operación interrumpida de forma controlada. No sustituye corridas prolongadas.
 - Fase E, revisión de seguridad local: errores de API sin caché, validación de campos y corrección de módulos del servidor Node. 95/95 pruebas Node y regresión en Chromium, Firefox y WebKit.
 - Fase E, pulido medido: los botones del mini calendario usan su texto visible como nombre accesible y una descripción aparte. Estadísticas carga en paralelo su informe financiero al entrar en la vista.
+- El enlace a Masajes dentro de la turnera desplegable tiene un área táctil de 44 px en Inicio y Enlaces; conserva el destino y el texto.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.
