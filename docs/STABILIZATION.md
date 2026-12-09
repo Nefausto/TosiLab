@@ -1,6 +1,47 @@
 # Estabilización de la gestión TOSI LAB
 
-Seguimiento actual: **TOSI-026 — Validación preproducción**. Baseline en `da06e38`: 97/97; tras añadir la prueba del límite de Estadísticas: 98/98.
+Seguimiento actual: **TOSI-026 — Validación preproducción**. Baseline en `da06e38`: 97/97; seguimiento de la etapa a continuación. No confundir las pruebas locales con aprobación para publicar.
+
+## TOSI-026: matriz de aprobación
+
+| Requisito | Resultado | Evidencia | Estado | Bloqueo |
+| --- | --- | --- | --- | --- |
+| INTENSIVE (2 h) | Corrida independiente iniciada desde `a759ddb`. Primer control: 43 solicitudes, 8 rechazos esperados, 0 inesperados, p50/p95/p99 18,7/535,2/537 ms, 3 reinicios, SQLite OK y sin solapamientos ni huérfanos. | `tosilab-026-intensive-97356a7032834e6d9b4572286d853e3e/results/tosilab-qa-NtmMAg/commercial-results.json` y `commercial-checkpoints.ndjson` en Temp; PID inicial 31148 | En curso al checkpoint | Falta cierre definitivo y verificar operaciones reales, recursos y tendencia |
+| SOAK (8 h) | No iniciado para no compartir recursos con INTENSIVE. | Perfil con base separada, controles de memoria, disco y reinicios | Pendiente | Cierre y análisis de INTENSIVE |
+| DAILY (24 h) | No iniciado. La mezcla prolongada actual cubre reservas, cierres y finanzas, pero aún no replica recurrencia, seguimientos y horarios de todo un día real. | Perfil y límites definidos | Pendiente | INTENSIVE y SOAK aprobados; completar esa mezcla antes de certificar el ciclo |
+| Prueba piloto | Primer intento rechazó una comisión anterior a la fecha de la sesión ficticia; artefacto conservado, sin alterar la regla. Piloto corregido: 134 HTTP, 33 errores esperados, 0 inesperados, 6 reinicios, 22 movimientos conciliados, p50/p95/p99 22/635,8/644 ms, SQLite OK. | `tosilab-qa-vKdttA` y `tosilab-qa-PCzanE` en Temp | Aprobado tras corregir el escenario; no sustituye un perfil largo | Sin bloqueo para iniciar INTENSIVE |
+| Estadísticas | Medición con 100 a 25.000 filas y optimización sin cambiar la definición ni el límite de respuesta. | `node qa-statistics-profile.cjs`, tabla abajo y prueba de 20.000/20.001 | Verificado en servidor local | Repetir Chrome frío y aislar ejecución de gráficos en staging |
+| Recuperación | Dos bases históricas, fallo de migración y arranque repetido; caída de escritura financiera en piloto y fallo de canje con nuevo manejador sobre la misma base. Se preserva el crédito, el movimiento y la caja. | 99/99 Node, `tosilab-migrations-RgppGN`, pilotos y restauración SQLite previa | Verificado localmente | PITR en staging y conciliación tras restauración remota |
+| Google Calendar | Casos simulados: fallos ambiguos sin reintento, referencia conservada y DELETE compensatorio. El reinicio no repite la confirmación guardada; un evento sin ID conocido todavía requiere conciliación manual. | `agenda-calendar.test.cjs`, `qa-calendar.cjs`, [procedimiento](GOOGLE-CALENDAR.md) | Verificado en local; Apps Script real pendiente | Calendario privado y autorización explícita |
+| Staging | Paquete y servidor loopback en la configuración separada: catálogo ficticio 200, fichas sin sesión 401 y sin caché, conversión apagada 404 y contacto local. | `qa-staging.cjs check/serve`; sin recursos en Cloudflare | Preparado localmente | Crear entorno remoto protegido solo con autorización |
+| Privacidad | Sin nuevas fuentes, datos clínicos, destinatarios ni accesos a proveedores financieros; sin borrar seguimientos resueltos ni habilitar conversión. | Regresiones de autorización, exportación agregada y [revisión de seguridad](SECURITY-REVIEW.md) | Aprobación local acotada | Revisar controles, registros y retención del entorno remoto |
+| iPhone / publicación | Safari físico y VoiceOver no ejecutados. | Guía manual y plan de rollback más abajo | Pendiente | Intervención del propietario y autorización |
+
+**Riesgos abiertos.** Alto: resistencia comercial sin cierre y restauración remota no demostrada. Medio: tiempo de Estadísticas bajo carga, cobertura de DAILY y conciliación de un evento de Calendar cuyo ID se pierde tras un fallo ambiguo. Bajo: Lighthouse no dio FCP válido en la comparación anterior. No se detectó una vulnerabilidad crítica nueva en las comprobaciones ejecutadas; no es una auditoría externa.
+
+### Estadísticas: comparación del servidor local
+
+41 muestras por volumen tras 3 de calentamiento, mismo fixture en SQLite en memoria y reloj fijo, antes y después del ajuste. Valores HTTP simulados sin transferencia, en ms (p50/p95/p99). La instrumentación separa preparación/lectura SQL (incluye materialización Node), serialización y tiempo restante (agregación y otras tareas del manejador).
+
+| Filas | Antes | Después | Respuesta |
+| --- | --- | --- | --- |
+| 100 | 6,47 / 7,79 / 8,12 | 6,38 / 7,90 / 9,10 | 200; 4.685 B |
+| 1.000 | 36,65 / 39,36 / 43,02 | 29,92 / 33,90 / 34,36 | 200; 4.768 B |
+| 5.000 | 161,47 / 175,40 / 183,80 | 134,96 / 142,87 / 150,61 | 200; 4.777 B |
+| 10.000 | 320,99 / 343,22 / 465,38 | 260,78 / 298,84 / 360,31 | 200; 5.092 B |
+| 25.000 | 170,41 / 208,10 / 222,11 | 2,29 / 3,19 / 3,30 | 422 intencional; 38 B |
+
+El recorte de la proyección JavaScript evitó copiar campos sin uso; el chequeo liviano evita materializar 20.001 filas y consultar atribución cuando se excede el límite. A 10.000 filas la mediana de SQL fue 153,76 → 168,56 ms (la verificación cuesta una lectura adicional), el resto bajó de 166,07 a 92,19 ms y JSON se mantuvo en ~0,09 ms. El plan usa índices de atribución y finanzas y escanea el intervalo pedido; no se agregaron índices ni cachés. A 100 filas no se observa un beneficio claro. No es una nueva medición de los 311 → 426 ms de navegador: esos valores incluían transferencia, módulos e inicialización del panel. No se midió aisladamente el tiempo de gráficos.
+
+### iPhone real: comprobaciones del propietario (pendientes)
+
+1. Abrir la URL de staging protegida en Safari y confirmar que el dominio **no** es `tosilab.com.ar`. Usar solo la clave y los datos de prueba. En Configuración → Accesibilidad → VoiceOver, activarlo y volver a Safari.
+2. Recorrer login, mostrar/ocultar clave y navegar entre Agenda, Clientes, Finanzas, Vouchers y Estadísticas. Confirmar que VoiceOver anuncia sección activa, estado, campo, botón y error sin tener que adivinar por el color.
+3. En Agenda crear un bloqueo ficticio, abrir y cerrar su modal y verificar el regreso del foco al botón que lo abrió. Probar el selector de fecha y hora. En Clientes crear una ficha ficticia con nombre largo; con teclado virtual abierto, verificar que Guardar, Cancelar y avisos se puedan encontrar.
+4. Registrar una seña ficticia en Finanzas y emitir, registrar la venta externa y canjear un voucher ficticio. Confirmar que cada acción se realiza una vez, que los avisos se anuncian y que no se abre un sitio de cobros ni WhatsApp real.
+5. En Estadísticas cambiar el período, revisar la tabla alternativa al gráfico y volver atrás. Probar orientación horizontal, zoom, movimiento reducido y áreas táctiles. Registrar versión de iOS, pasos, resultado y captura sin credenciales. WebKit y axe de laboratorio no acreditan esta lista.
+
+**Comandos preparados para staging:** `node qa-staging.cjs check` o `npm exec --offline --package=wrangler@4.171.0 -- node qa-staging.cjs serve` con Wrangler previamente disponible. Empaqueta un snapshot de Git en una carpeta temporal, rechaza rutas, configuración de enlace remoto y webhook, elimina variables heredadas y no permite pasar comandos adicionales. El único comando de Wrangler es `dev --local` en loopback con persistencia nueva; no puede aplicar una migración remota.
 
 Alcance local: candidato `9c8ebda`, documentación `5d26fc8`, rama `integration/consolidacion`. Los cambios de Mini Tosi permanecen aparte. No se publicaron cambios ni se usaron datos, secretos, webhooks o pagos productivos.
 

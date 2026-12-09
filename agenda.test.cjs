@@ -701,6 +701,29 @@ test("voucher sales move cash exactly once and concurrent partial redemptions ca
   assert.doesNotMatch(JSON.stringify(await call("catalog")), /Regalo ficticio|TL-/);
 });
 
+test("an interrupted voucher redemption restores both ledgers and a restart applies the operation once", async () => {
+  const { call, add, db, write, payload, now } = voucherFixture();
+  const route = "admin/vouchers";
+  add({ id: "qa-voucher-recovery" });
+  const { voucher } = await write("issue", { kind: "amount", buyer_name: "Compra QA", beneficiary_name: "Regalo QA", face_minor: 100000 });
+  assert.equal((await write("payment", { voucher_id: voucher.id, amount_minor: 100000, method: "cash" })).status, 201);
+  const input = payload("redeem", { voucher_id: voucher.id, booking_id: "qa-voucher-recovery", amount_minor: 65000 });
+  db.exec(`CREATE TRIGGER qa_interrupt_voucher BEFORE INSERT ON agenda_finance_movements
+    WHEN NEW.kind = 'voucher_redeem' BEGIN SELECT RAISE(ABORT, 'isolated voucher interruption'); END`);
+  await assert.rejects(call(route, input, true), /isolated voucher interruption/);
+  assert.equal((await call(route + "?id=" + voucher.id, null, true)).voucher.remaining_minor, 100000);
+  assert.equal((await call("admin/finance?booking=qa-voucher-recovery", null, true)).account, null);
+  db.exec("DROP TRIGGER qa_interrupt_voucher");
+  const reopened = client(db, { now: () => now });
+  const attempts = await Promise.all([reopened(route, input, true), reopened(route, input, true)]);
+  assert.deepEqual(attempts.map(x => x.status).sort(), [200, 201]);
+  assert.equal(attempts[0].voucher.remaining_minor, 35000);
+  assert.equal((await reopened("admin/finance", null, true)).totals.cash_minor, 100000);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_finance_movements WHERE id = ?").get(input.id).count, 1);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
 test("service vouchers honor the issue snapshot after price changes and reverse a canje without moving cash", async () => {
   const { call, add, db, write } = voucherFixture();
   const { voucher } = await write("issue", { kind: "service", buyer_name: "Compra QA", beneficiary_name: "Regalo QA",

@@ -331,3 +331,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - La versión activa de Cloudflare fue publicada desde Dashboard y no tiene SHA verificable; una versión anterior está anotada con `764c262`. No se modificó producción.
 - `node --test agenda.test.cjs`: 4 aprobadas, 0 fallidas. Se ejecutó smoke test local con clave ficticia y SQLite en memoria, sin turnos reales. No hubo cambios funcionales.
 - Se autorizó crear un commit local en `integration/consolidacion`; no se hizo push, merge a main ni despliegue.
+
+## TOSI-026 — Checkpoint de validación preproducción
+- 99 pruebas Node; migraciones históricas y webhook simulado verificados. Se ensayó una interrupción de canje sin duplicar ni mover caja.
+- Banco de Estadísticas hasta 25.000 filas y rechazo temprano sin cambiar el límite. Staging comprobado en loopback; se inició INTENSIVE aislado sin darlo por aprobado. [Matriz y próximos controles](docs/STABILIZATION.md).

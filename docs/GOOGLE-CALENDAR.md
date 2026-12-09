@@ -73,6 +73,8 @@ Antes de activar: con autorización expresa y en un Worker de prueba, configurar
 
 ## Propuestas futuras, sin implementar
 
+**Prueba externa pendiente (TOSI-026):** usar primero un calendario privado exclusivo y un Apps Script con despliegue e identificador independientes de producción. Autorizar únicamente esa prueba, cargar sus secretos de forma separada y guardar la referencia del turno ficticio. Validar una confirmación, una edición y una cancelación, y revisar la permanencia de otra sesión completada. No forzar un reintento ante una respuesta ambigua: reconciliar en el calendario de prueba antes de retirar la configuración. Comprobar que el borrado final afecta solo eventos del ejercicio. Los fallos de transporte y reinicios se ensayan localmente con el webhook simulado, no contra el Apps Script real.
+
 | Propuesta | Cambios necesarios |
 | --- | --- |
 | Identificador idempotente / deduplicación CREATE | TosiLab envía referencia opaca estable; Apps Script persiste o busca su asociación con el evento. |
