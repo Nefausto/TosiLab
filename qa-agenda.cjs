@@ -97,7 +97,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -146,7 +146,7 @@ async function verify(cli, browserType) {
   }
   let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId, financeFixture, agreementExpense, voucherFixture;
   const uiFinanceIds = new Set();
-  let uiAgreementId;
+  let uiAgreementId, uiVoucherId;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -736,6 +736,60 @@ async function verify(cli, browserType) {
       if (width === 390 || width === 1440) await admin.screenshot({ path: path.join(dir, "finanzas-" + width + ".png") });
     }
     await admin.setViewportSize(financeSize);
+    await admin.getByRole("link", { name: "Vouchers", exact: true }).click();
+    await admin.getByRole("button", { name: "Emitir voucher", exact: true }).click();
+    const voucherDialog = admin.locator("#voucher-editor");
+    await voucherDialog.getByLabel("Comprador", { exact: true }).fill("Comprador solo de prueba");
+    await voucherDialog.getByLabel("Beneficiario", { exact: true }).fill("Beneficiaria de prueba");
+    await voucherDialog.getByLabel("Importe del voucher (ARS)").fill("80,00");
+    await voucherDialog.getByLabel("Vencimiento (opcional)").fill("2029-12-31");
+    await voucherDialog.getByRole("button", { name: "Emitir voucher", exact: true }).click();
+    const codeTitle = voucherDialog.locator("#voucher-editor-title");
+    await voucherDialog.getByRole("heading", { name: /^TL-/ }).waitFor();
+    const code = await codeTitle.innerText();
+    const fetchedVoucher = await api("admin/vouchers", { admin: true, payload: { action: "lookup", code } });
+    uiVoucherId = fetchedVoucher.voucher.id;
+    await voucherDialog.getByRole("button", { name: "Registrar cobro" }).click();
+    await voucherDialog.getByLabel("Medio de pago").selectOption("cash");
+    await voucherDialog.getByRole("button", { name: "Guardar cobro" }).click();
+    await voucherDialog.getByRole("button", { name: "Vista imprimible" }).click();
+    const sheet = voucherDialog.locator(".voucher-print-sheet");
+    await sheet.getByText("Beneficiaria de prueba").waitFor();
+    assert.equal(await sheet.getByText("Comprador solo de prueba").count(), 0);
+    assert.equal(await sheet.getByText(code, { exact: true }).count(), 1);
+    await admin.emulateMedia({ media: "print" });
+    await admin.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    assert.equal(await admin.locator("aside").isVisible(), false);
+    assert.equal(await sheet.isVisible(), true);
+    if (browserType.name() === "chromium") {
+      const pdf = await admin.pdf({ path: path.join(dir, "voucher-ficticio.pdf"), format: "A4" });
+      assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+      assert.ok(pdf.length > 1000);
+    }
+    await admin.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await admin.emulateMedia({ media: "screen" });
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await admin.setViewportSize({ width, height: 850 });
+      assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Vouchers overflow at " + width);
+      if (width === 390 || width === 1440) await admin.screenshot({ path: path.join(dir, "voucher-" + width + ".png") });
+    }
+    await admin.setViewportSize(financeSize);
+    await admin.keyboard.press("Escape");
+    await voucherDialog.waitFor({ state: "hidden" });
+    await admin.getByRole("link", { name: "Historial de turnos", exact: true }).click();
+    await results.getByRole("button", { name: "Canjear voucher", exact: true }).click();
+    await voucherDialog.getByLabel("Código del voucher").fill(code);
+    await voucherDialog.getByRole("button", { name: "Buscar voucher" }).click();
+    await voucherDialog.getByRole("button", { name: "Confirmar canje" }).click();
+    await voucherDialog.getByRole("heading", { name: code, exact: true }).waitFor();
+    const redeemed = await api("admin/vouchers?id=" + uiVoucherId, { admin: true });
+    assert.equal(redeemed.voucher.commercial_status, "used");
+    assert.equal((await api("admin/finance?booking=" + id, { admin: true })).account.voucher_minor, 8000);
+    const redeemedFinance = await api("admin/finance", { admin: true });
+    assert.equal(redeemedFinance.totals.cash_minor, financeAfter.totals.cash_minor + 8000);
+    for (const row of redeemedFinance.movements.filter(row => row.voucher_id === uiVoucherId)) uiFinanceIds.add(row.id);
+    await admin.keyboard.press("Escape");
+    await voucherDialog.waitFor({ state: "hidden" });
     await admin.getByRole("link", { name: "Estadísticas", exact: true }).click();
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Clientes", exact: true }).waitFor();
@@ -766,6 +820,7 @@ async function verify(cli, browserType) {
     assert.equal(await profile.innerText(), "");
     assert.equal(await admin.locator("[data-client-list]").innerText(), "");
     assert.equal(await admin.locator("[data-finance-movements]").innerText(), "");
+    assert.equal(await admin.locator("[data-voucher-list]").innerText(), "");
     assert.deepEqual(errors, []);
   } finally {
     try {
@@ -796,7 +851,9 @@ async function verify(cli, browserType) {
     agenda_finance_movements: after.agenda_finance_movements.filter(row => !uiFinanceIds.has(row.id)),
     agenda_finance_agreements: after.agenda_finance_agreements.filter(row => row.id !== uiAgreementId),
     agenda_finance_agreement_versions: after.agenda_finance_agreement_versions.filter(row => row.agreement_id !== uiAgreementId),
-    agenda_finance_agreement_applications: after.agenda_finance_agreement_applications.filter(row => row.agreement_id !== uiAgreementId)
+    agenda_finance_agreement_applications: after.agenda_finance_agreement_applications.filter(row => row.agreement_id !== uiAgreementId),
+    agenda_vouchers: after.agenda_vouchers.filter(row => row.id !== uiVoucherId),
+    agenda_voucher_events: after.agenda_voucher_events.filter(row => row.voucher_id !== uiVoucherId)
   }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);

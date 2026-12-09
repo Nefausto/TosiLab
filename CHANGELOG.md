@@ -15,6 +15,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - TOSI-021, panel local: movimientos por período, acceso desde Agenda e Historial, gestión de gastos y acuerdos y reintento seguro en formularios. 80/80 pruebas Node y recorrido en Chrome/Wrangler con movimientos ficticios; sin nueva migración ni despliegue.
 - TOSI-021, informe local: caja y resultado económico estimado, saldos, gastos, márgenes parciales y conciliación publicitaria con cobros congelados a su campaña. 81/81 pruebas Node, validación Chrome/Wrangler y restauración aislada. Sin nueva migración ni despliegue.
 - TOSI-022, primer bloque local: emisión, cobro, canje, reversión, cancelación y reembolso de vouchers con código único e historial. Cambia el saldo del turno sin duplicar caja. Migración aditiva `vouchers-v11`, 85/85 pruebas Node y restauración Wrangler/Chrome. Sin operaciones ni despliegues reales.
+- TOSI-022, panel local: gestión, búsqueda privada, canje desde el turno, consulta desde la ficha y vista de impresión nativa comprobada con un PDF ficticio A4. Sin nueva migración ni despliegue.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

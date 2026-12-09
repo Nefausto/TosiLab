@@ -127,4 +127,10 @@ Estos contratos son propuestas hasta que se implementen y prueben. Cada fase deb
 
 - Verificación: 85/85 pruebas Node, incluida venta y reintento, pagos parciales, canjes concurrentes, corrección de precio del voucher de servicio, reversión, vencimiento con excepción, cancelación sin devolución automática, fusión explícita de beneficiario e integridad referencial. Wrangler/Chrome verificó emisión, cobro y canje ficticios, reintento y restauración de SQLite; Calendar simulado pasó.
 - Archivos: `agenda-vouchers.js`, `agenda-finance.js`, `agenda-finance-report.js`, `agenda.js`, `agenda.test.cjs`, `qa-agenda.cjs` y documentación.
-- Siguiente paso: panel de emisión y canje, vista de impresión y estadísticas que distingan valor disponible, cobros y señas. Sin pagos, enlaces ni datos reales.
+- Checkpoint de operaciones: `942d4fd`.
+
+## TOSI-022 — Panel e impresión de vouchers
+
+- Implementada la sección privada para emitir, cobrar, buscar, cancelar, reembolsar y revertir. Agenda e Historial permiten canjear desde el turno; Clientes consulta y emite para fichas vinculadas. El voucher imprimible muestra solo datos de la entrega, sin compradores o información administrativa. El navegador permite imprimir/guardar PDF de forma nativa. No cambia catálogo ni medios de pago y no agrega dependencias.
+- Chrome/Wrangler probó emisión ficticia, cobro, vista móvil, impresión A4 de una página, canje sin segundo cobro, limpieza al cerrar sesión, restauración SQLite y Calendar simulado. Revisadas capturas de 390/1440 px y verificado el ajuste del documento a 320/390/768/1024/1440 px. No se usaron datos reales.
+- Siguiente paso: incorporar estadísticas de vouchers y señas que distingan saldo utilizable, cobros, reembolsos y vouchers pendientes de pago. TOSI-022 no se cierra todavía.

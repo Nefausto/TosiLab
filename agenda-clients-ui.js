@@ -1,4 +1,4 @@
-export function mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton }) {
+export function mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton }) {
   const view = document.querySelector("#clientes");
   const filters = view.querySelector("[data-client-filters]");
   const directory = view.querySelector("[data-client-list]");
@@ -141,6 +141,8 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     }
     actions.append(attributionButton("Origen del cliente", "client", id));
     if (!client.archived_at) actions.append(financeButton("Registrar otro ingreso", "income", id));
+    actions.append(voucherButton("Vouchers de la ficha", "client", id));
+    if (!client.archived_at) actions.append(voucherButton("Emitir voucher para esta ficha", "issueFor", client));
     profile.append(actions);
     if (data.possible_duplicates.length) {
       const suggestions = element("ul");

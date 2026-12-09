@@ -13,6 +13,11 @@ export function money(minor) {
   return (value < 0n ? "−" : "") + "$ " + integer.format(abs / 100n) + "," + String(abs % 100n).padStart(2, "0");
 }
 
+export function parseMinor(text) {
+  const match = /^(\d{1,9})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  return match ? Number(BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))) : null;
+}
+
 function node(tag, text, style) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = text;

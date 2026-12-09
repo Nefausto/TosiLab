@@ -224,6 +224,37 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .campaign-tags code { display: inline-block; max-width: 100%; font-size: .86em; }
 [data-campaign-list] .client-profile-actions button { width: auto; }
 .history-panel .finance-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+.history-panel .voucher-filters { grid-template-columns: minmax(0, 1fr) auto auto; }
+[data-voucher-list] .client-profile-actions button { width: auto; }
+[data-voucher-status]:empty { display: none; }
+.voucher-price { font-variant-numeric: tabular-nums; }
+.voucher-print-sheet { padding: 24px; border: 1px solid var(--gold); border-radius: 8px; background: var(--bone); color: var(--navy); overflow-wrap: anywhere; }
+.voucher-print-sheet header { display: flex; gap: 12px; align-items: center; justify-content: flex-start; }
+.voucher-print-sheet header picture { display: grid; place-items: center; flex: 0 0 64px; }
+.voucher-print-sheet img { object-fit: contain; }
+.voucher-print-sheet header p { margin: 2px 0; }
+.voucher-print-sheet h2 { font: bold 28px/1.15 Georgia, serif; margin-block: 18px 10px; }
+.voucher-benefit { border-block: 1px solid var(--line); padding-block: 4px; font-weight: 700; }
+.voucher-print-sheet dl { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.voucher-print-sheet dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.voucher-print-sheet a { color: var(--navy); }
+@media print {
+  body.printing-voucher { display: block; margin: 0; background: white; }
+  .printing-voucher .layout { display: block; min-height: 0; }
+  .printing-voucher aside, .printing-voucher main > :not(#voucher-editor),
+  .printing-voucher #voucher-editor > :not([data-voucher-content]),
+  .printing-voucher [data-voucher-content] > :not(.voucher-print-sheet) { display: none; }
+  .printing-voucher main { margin: 0; padding: 0; max-width: none; }
+  .printing-voucher #voucher-editor { position: static; inset: auto; width: auto; max-width: none; max-height: none; margin: 0; overflow: visible; border: 0; box-shadow: none; }
+  .printing-voucher #voucher-editor::backdrop { background: transparent; }
+  .printing-voucher .voucher-print-sheet { break-inside: avoid; max-width: 155mm; margin: 12mm auto; color: var(--navy); background: white; }
+  .printing-voucher .voucher-print-sheet a::after { content: none; }
+}
+@media (max-width: 520px) {
+  .history-panel .voucher-filters { grid-template-columns: minmax(0, 1fr); }
+  #vouchers button, #voucher-editor button { min-height: 44px; }
+  .voucher-print-sheet { padding: 16px; }
+}
 .finance-view-content, .finance-dialog-content { padding: 12px 16px; }
 .finance-dialog-content { overflow-wrap: anywhere; }
 .finance-agreements-panel { margin-block: 16px; }

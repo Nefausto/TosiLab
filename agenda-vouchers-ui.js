@@ -1,0 +1,358 @@
+import { money, parseMinor } from "./agenda-finance-report-ui.js?v=2";
+
+const path = "/vouchers";
+const states = { issued: "Emitido", partially_used: "Parcialmente utilizado", used: "Utilizado", expired: "Vencido", cancelled: "Cancelado",
+  paid: "Pagado", partial: "Pago parcial", pending: "Pendiente de pago", refunded: "Reembolsado" };
+const verbs = { issue: "Emisión", payment: "Cobro", refund: "Reembolso", redeem: "Canje", reverse: "Reversión de canje", cancel: "Cancelación" };
+const methods = { cash: "Efectivo", transfer: "Transferencia", mercado_pago: "Mercado Pago", other: "Otro" };
+const reasons = { administrative_correction: "Corrección administrativa", honor_issued_terms: "Respetar las condiciones de emisión" };
+const date = iso => iso?.split("-").reverse().join("/");
+
+export function mountVouchers({ request, run, element, openDialog, showStatus, pickClient }) {
+  const page = document.querySelector("#vouchers");
+  const search = page.querySelector("[data-voucher-search]");
+  const list = page.querySelector("[data-voucher-list]");
+  const status = page.querySelector("[data-voucher-status]");
+  const more = page.querySelector("[data-voucher-more]");
+  const dialog = document.querySelector("#voucher-editor");
+  const title = dialog.querySelector("h2");
+  const content = dialog.querySelector("[data-voucher-content]");
+  const printTemplate = document.querySelector("#voucher-print-template");
+  let settings, listing;
+
+  const button = (label, click, style = "") => {
+    const control = element("button", label);
+    control.type = "button";
+    if (style) control.className = style;
+    control.addEventListener("click", () => click(control));
+    return control;
+  };
+  const internal = task => control => run(task, "", { control, quiet: true });
+  function input(name, type, value = "") {
+    const input = element("input");
+    input.name = name;
+    input.type = type;
+    input.value = value;
+    input.autocomplete = "off";
+    return input;
+  }
+  function field(text, control) {
+    const label = element("label", text);
+    label.className = "wide";
+    label.append(control);
+    return label;
+  }
+  function selector(name, options, placeholder) {
+    const select = element("select");
+    select.name = name;
+    if (placeholder) select.append(new Option(placeholder, ""));
+    select.append(...options.map(([value, label]) => new Option(label, value)));
+    return select;
+  }
+  function dateField() {
+    const control = input("day", "date", settings.today);
+    control.required = true;
+    control.max = settings.today;
+    return field("Fecha de la operación", control);
+  }
+  function decimal(minor) {
+    return minor == null ? "" : (BigInt(minor) / 100n) + "," + String(BigInt(minor) % 100n).padStart(2, "0");
+  }
+  function amountField(key, caption, minor, required = true) {
+    const control = input(key, "text", decimal(minor));
+    control.inputMode = "decimal";
+    control.maxLength = 12;
+    control.required = required;
+    return field(caption, control);
+  }
+  function parsedAmount(form, field, value) {
+    const minor = parseMinor(value);
+    if (minor == null || minor <= 0 || minor > 99999999900) {
+      showStatus("Ingresá un importe válido con hasta dos decimales.", "error");
+      form.elements[field].focus();
+      return null;
+    }
+    return minor;
+  }
+  function display(heading, ...nodes) {
+    title.textContent = heading;
+    content.replaceChildren(...nodes);
+    if (dialog.open) (content.querySelector("form input:not([type=hidden]), form select") || title).focus();
+  }
+  async function launch(loader) {
+    if (dialog.open) return;
+    if (await run(async () => {
+      settings = await request("/finance?options=1");
+      await loader();
+    }, "", { quiet: true })) openDialog(dialog);
+  }
+  function formFor(command, fields, build, saved, back) {
+    const form = element("form");
+    form.className = "catalog-editor";
+    const controls = element("div");
+    controls.className = "dialog-actions wide";
+    const backButton = button(back ? "Volver" : "Cancelar", () => {
+      if (dialog.querySelector("[data-pending]")) return;
+      if (back) run(back, "", { quiet: true });
+      else dialog.close();
+    });
+    const submit = element("button", command);
+    submit.type = "submit";
+    submit.className = "primary";
+    controls.append(backButton, submit);
+    form.append(...fields, controls);
+    let id, signature;
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const payload = build(Object.fromEntries(new FormData(form)), form);
+      if (!payload) return;
+      const snapshot = JSON.stringify(payload);
+      if (!id) { id = crypto.randomUUID(); signature = snapshot; }
+      else if (signature !== snapshot) {
+        showStatus("Hay un intento sin confirmar. Revisá el voucher antes de cambiar los datos o repetir la operación.", "error");
+        return;
+      }
+      run(async () => {
+        let result;
+        try { result = await request(path, { id, ...payload }); }
+        catch (error) {
+          if (error.status >= 400 && error.status < 500) id = undefined;
+          throw error;
+        }
+        await saved(result.voucher);
+      }, "Operación guardada.", { control: submit });
+    });
+    return form;
+  }
+  const benefit = item => item.kind === "service" ? item.service_name : money(item.face_minor);
+  const printable = item => item.payment_status === "paid" && ["issued", "partially_used"].includes(item.commercial_status);
+
+  function relatedName(key, caption, preset) {
+    const group = element("div");
+    group.className = "wide";
+    const text = input(key + "_name", "text", preset ? preset.first_name + " " + preset.last_name : "");
+    text.required = true;
+    text.maxLength = 120;
+    const id = input(key + "_client_id", "hidden", preset?.id ?? "");
+    const actions = element("div");
+    actions.className = "client-association";
+    const linked = element("span", preset ? "Ficha vinculada" : "");
+    const clear = button("Quitar vínculo", () => { id.value = ""; linked.textContent = ""; clear.hidden = true; });
+    clear.hidden = !preset;
+    actions.append(button("Elegir ficha", () => pickClient({
+      title: caption + ": elegir ficha",
+      apply(item) { id.value = item.id; text.value = item.first_name + " " + item.last_name; linked.textContent = "Ficha vinculada"; clear.hidden = false; }
+    })), linked, clear);
+    group.append(field(caption, text), id, actions);
+    return group;
+  }
+  async function issue(preset) {
+    const { services } = await request("/catalog");
+    const choices = services.filter(item => item.active && !item.archived && item.booking_mode === "appointment");
+    const kind = selector("kind", [["amount", "Por importe"], ["service", "Por servicio"]]);
+    const service = selector("service_id", choices.map(item => [item.id, item.name]), "Elegí un servicio");
+    const serviceField = field("Servicio", service);
+    const expiry = input("expires_on", "date");
+    const face = amountField("face_minor", "Importe del voucher (ARS)");
+    function changeKind() {
+      const isService = kind.value === "service";
+      serviceField.hidden = service.disabled = !isService;
+      service.required = isService;
+    }
+    function suggestPrice() {
+      const item = choices.find(x => x.id === service.value);
+      if (item?.price_mode === "fixed" && item.price > 0) face.firstElementChild.value = decimal(item.price * 100);
+    }
+    kind.addEventListener("change", changeKind);
+    service.addEventListener("change", suggestPrice);
+    changeKind();
+    const form = formFor("Emitir voucher",
+      [field("Tipo", kind), relatedName("buyer", "Comprador"), relatedName("beneficiary", "Beneficiario", preset), serviceField,
+        face, dateField(), field("Vencimiento (opcional)", expiry)], (values, form) => {
+        const minor = parsedAmount(form, "face_minor", values.face_minor);
+        if (minor === null) return null;
+        return { action: "issue", kind: values.kind, buyer_name: values.buyer_name, beneficiary_name: values.beneficiary_name,
+          day: values.day, face_minor: minor, ...(values.service_id ? { service_id: values.service_id } : {}),
+          ...(values.expires_on ? { expires_on: values.expires_on } : {}),
+          ...(values.buyer_client_id ? { buyer_client_id: values.buyer_client_id } : {}),
+          ...(values.beneficiary_client_id ? { beneficiary_client_id: values.beneficiary_client_id } : {}) };
+      }, afterSave);
+    display("Nuevo voucher", form);
+  }
+  function printPreview(voucher) {
+    const sheet = printTemplate.content.firstElementChild.cloneNode(true);
+    sheet.querySelector("[data-print-beneficiary]").textContent = voucher.beneficiary_name;
+    sheet.querySelector("[data-print-benefit]").textContent = voucher.kind === "service" ? voucher.service_name : money(voucher.remaining_minor);
+    sheet.querySelector("[data-print-code]").textContent = voucher.code;
+    sheet.querySelector("[data-print-expiry-row]").hidden = !voucher.expires_on;
+    sheet.querySelector("[data-print-expiry]").textContent = date(voucher.expires_on) ?? "";
+    const actions = element("div");
+    actions.className = "client-profile-actions";
+    actions.append(button("Volver", () => showVoucher(voucher)), button("Imprimir o guardar PDF", () => {
+      document.body.classList.add("printing-voucher");
+      try { window.print(); }
+      catch (error) { document.body.classList.remove("printing-voucher"); throw error; }
+    }, "primary"));
+    display("Vista previa para imprimir", sheet, actions);
+  }
+  function showVoucher(voucher) {
+    const facts = [
+      element("p", `${states[voucher.commercial_status]} · ${states[voucher.payment_status]}`),
+      element("p", `Comprador: ${voucher.buyer_name} · Beneficiario: ${voucher.beneficiary_name}`),
+      element("p", `Emitido: ${date(voucher.issued_on)} · Vence: ${date(voucher.expires_on) ?? "Sin vencimiento"}`),
+      element("p", `${benefit(voucher)} · Pagado: ${money(voucher.paid_minor)} · Saldo de canje: ${money(voucher.remaining_minor)}`, "voucher-price")
+    ];
+    const actions = element("div");
+    actions.className = "client-profile-actions";
+    if (!["expired", "cancelled"].includes(voucher.commercial_status) && voucher.paid_minor < voucher.face_minor) {
+      actions.append(button("Registrar cobro", () => changeVoucher("payment", voucher), "primary"));
+    }
+    if (printable(voucher)) actions.append(button("Vista imprimible", () => printPreview(voucher)));
+    if (voucher.commercial_status !== "cancelled" && !voucher.spent_minor) actions.append(
+      button("Cancelar voucher", () => changeVoucher("cancel", voucher), "action-danger"));
+    const history = element("ul");
+    const reversed = new Set(voucher.history.map(item => item.reverses_id).filter(Boolean));
+    const refunds = new Map();
+    for (const entry of voucher.history) if (entry.kind === "refund" && entry.parent_id) {
+      refunds.set(entry.parent_id, (refunds.get(entry.parent_id) ?? 0) + entry.amount_minor);
+    }
+    for (const entry of voucher.history) {
+      const item = element("li");
+      const descriptors = [date(entry.day), verbs[entry.kind], entry.amount_minor != null ? money(entry.amount_minor) : null,
+        entry.method && methods[entry.method], entry.reason && reasons[entry.reason]].filter(Boolean);
+      item.append(element("p", descriptors.join(" · ")));
+      if (entry.kind === "redeem" && !reversed.has(entry.id)) item.append(button("Revertir canje", () => changeVoucher("reverse", voucher, entry)));
+      if (entry.kind === "payment" && !voucher.spent_minor && entry.amount_minor > (refunds.get(entry.id) ?? 0)) {
+        item.append(button("Registrar reembolso", () => changeVoucher("refund", voucher, entry, entry.amount_minor - (refunds.get(entry.id) ?? 0))));
+      }
+      history.append(item);
+    }
+    display(voucher.code, ...facts, actions, element("h3", "Historial del voucher"), history);
+  }
+  async function afterSave(voucher) {
+    showVoucher(voucher);
+    if (!page.hidden) await load();
+  }
+  function changeVoucher(action, voucher, previous, refundable) {
+    const fields = [dateField()];
+    const isMoney = ["payment", "refund"].includes(action);
+    if (isMoney) {
+      const method = selector("method", settings.methods.map(key => [key, methods[key]]), "Elegí un medio");
+      method.required = true;
+      fields.push(amountField("amount_minor", "Importe (ARS)", action === "payment" ? voucher.face_minor - voucher.paid_minor : refundable),
+        field("Medio de pago", method));
+    } else if (action === "cancel") {
+      fields.push(field("Motivo", selector("reason", Object.entries(reasons))));
+    }
+    const affirmative = { payment: "Guardar cobro", refund: "Guardar reembolso", cancel: "Confirmar cancelación", reverse: "Confirmar reversión" };
+    const heading = { payment: "Cobro del voucher", refund: "Reembolso del cobro", cancel: "Cancelar voucher", reverse: "Revertir canje" };
+    const form = formFor(affirmative[action], fields, (values, form) => {
+      const minor = isMoney ? parsedAmount(form, "amount_minor", values.amount_minor) : null;
+      if (isMoney && minor === null) return null;
+      return { action, day: values.day, voucher_id: voucher.id, ...(previous ? { parent_id: previous.id } : {}),
+        ...(isMoney ? { amount_minor: minor, method: values.method } : { reason: values.reason ?? "administrative_correction" }) };
+    }, afterSave, () => showVoucher(voucher));
+    const explanation = action === "cancel" ? "La cancelación impide nuevos canjes y no devuelve dinero." : action === "reverse"
+      ? "La reversión devuelve el crédito al voucher y corrige el saldo del turno, sin reembolsar dinero." : "";
+    display(heading[action], ...(explanation ? [element("p", explanation)] : []), form);
+  }
+  async function redeemEditor(voucher, booking, back) {
+    const { account, historical_minor } = await request("/finance?booking=" + encodeURIComponent(booking));
+    const remaining = account?.remaining_minor ?? historical_minor;
+    const fields = [dateField()];
+    if (voucher.kind === "amount") fields.push(amountField("credit", "Importe a canjear (ARS)",
+      remaining == null ? undefined : Math.min(remaining, voucher.remaining_minor)));
+    if (voucher.commercial_status === "expired") fields.push(field("Excepción de vencimiento",
+      selector("expired_reason", Object.entries(reasons), "Sin excepción")));
+    if (voucher.commercial_status === "expired") fields.at(-1).firstElementChild.required = true;
+    const form = formFor("Confirmar canje", fields, (values, form) => {
+      const amount = voucher.kind === "amount" ? parsedAmount(form, "credit", values.credit) : null;
+      if (voucher.kind === "amount" && amount === null) return null;
+      return { action: "redeem", voucher_id: voucher.id, booking_id: booking, day: values.day,
+        ...(amount == null ? {} : { amount_minor: amount }), ...(values.expired_reason ? { expired_reason: values.expired_reason } : {}) };
+    }, afterSave, back);
+    display("Canjear " + voucher.code, element("p", `${benefit(voucher)} · Saldo del turno: ${money(remaining)}`), form);
+  }
+  function codeLookup(booking) {
+    const fields = element("form");
+    fields.className = "catalog-editor";
+    const code = input("code", "search");
+    code.maxLength = 26;
+    code.required = true;
+    const lookup = element("button", "Buscar voucher");
+    lookup.type = "submit";
+    lookup.className = "primary";
+    fields.append(field("Código del voucher", code), lookup);
+    fields.addEventListener("submit", event => {
+      event.preventDefault();
+      run(async () => {
+        const { voucher } = await request(path, { action: "lookup", code: code.value.trim() });
+        if (voucher.payment_status !== "paid" || ["used", "cancelled"].includes(voucher.commercial_status)) {
+          showStatus("Este voucher no tiene crédito disponible para aplicar.", "error");
+          return;
+        }
+        await redeemEditor(voucher, booking, () => codeLookup(booking));
+      }, "", { control: lookup, quiet: true });
+    });
+    display("Canjear voucher en el turno", fields);
+  }
+  function listItem(item, open) {
+    const li = element("li");
+    const text = element("p", `${item.beneficiary_name} · ${benefit(item)} · ${states[item.commercial_status]} · ${states[item.payment_status]}`);
+    li.append(button(item.code, open, "action-quiet"), text);
+    return li;
+  }
+  async function load(after = null) {
+    const value = search.elements.code.value.trim();
+    if (!after && value) {
+      const { voucher } = await request(path, { action: "lookup", code: value });
+      list.replaceChildren(listItem(voucher, () => launch(() => showVoucher(voucher))));
+      status.textContent = "1 voucher encontrado.";
+      listing = null;
+      more.hidden = true;
+      return;
+    }
+    listing = await request(path + (after ? "?after=" + encodeURIComponent(after) : ""));
+    if (!after) list.replaceChildren();
+    list.append(...listing.vouchers.map(item => listItem(item, () => launch(async () => {
+      const fresh = await request(path + "?id=" + encodeURIComponent(item.id));
+      showVoucher(fresh.voucher);
+    }))));
+    more.hidden = !listing.next;
+    status.textContent = list.children.length ? list.children.length + " vouchers." : "No hay vouchers emitidos.";
+  }
+  async function forClient(client, after = null) {
+    const { vouchers, next } = await request(path + "?" + new URLSearchParams({ client, ...(after ? { after } : {}) }));
+    const items = element("ul");
+    items.className = "client-directory";
+    items.append(...vouchers.map(voucher => listItem(voucher, internal(async () => {
+      const detail = await request(path + "?id=" + encodeURIComponent(voucher.id));
+      showVoucher(detail.voucher);
+    }))));
+    display("Vouchers de la ficha", vouchers.length ? items : element("p", "No hay vouchers vinculados a esta ficha."),
+      ...(next ? [button("Página siguiente", internal(() => forClient(client, next)))] : []),
+      ...(after ? [button("Volver al inicio", internal(() => forClient(client)))] : []));
+  }
+  search.addEventListener("submit", event => { event.preventDefault(); run(() => load(), "", { quiet: true }); });
+  search.addEventListener("reset", event => {
+    event.preventDefault();
+    search.elements.code.value = "";
+    run(() => load(), "", { quiet: true });
+  });
+  more.addEventListener("click", () => { if (listing?.next) run(() => load(listing.next), "", { quiet: true }); });
+  window.addEventListener("beforeprint", () => {
+    if (dialog.open && content.querySelector(".voucher-print-sheet")) document.body.classList.add("printing-voucher");
+  });
+  window.addEventListener("afterprint", () => document.body.classList.remove("printing-voucher"));
+  dialog.addEventListener("close", () => { content.replaceChildren(); document.body.classList.remove("printing-voucher"); });
+  return { load, issue: () => launch(issue), booking: id => launch(() => codeLookup(id)), client: id => launch(() => forClient(id)),
+    issueFor: client => launch(() => issue(client)), clear() {
+      settings = listing = null;
+      search.elements.code.value = "";
+      status.textContent = "";
+      list.replaceChildren();
+      content.replaceChildren();
+      more.hidden = true;
+      document.body.classList.remove("printing-voucher");
+    } };
+}

@@ -20,4 +20,10 @@ La venta aparece en caja cuando se registra un cobro. El canje no es otro ingres
 
 Respaldar vouchers, eventos y libro financiero en el mismo corte de SQLite. Revertir solo código impediría consultar o seguir operando los créditos; no volver a una versión anterior con escrituras habilitadas. No usar el código impreso como credencial pública ni publicar un voucher real.
 
-Faltan la sección privada de gestión, su vista imprimible y estadísticas de vouchers y señas. No se fijaron políticas comerciales de vencimiento ni condiciones de reembolso.
+## Panel e impresión
+
+- En «Vouchers» se emite, busca por código, registra cobro o reembolso, cancela y consulta el historial. La búsqueda desde el panel envía el código en el cuerpo de una consulta privada, no en la URL. En Agenda e Historial se canjea desde el turno correcto. En Clientes se consultan los asociados a la ficha, incluidas fusiones explícitas, y se puede emitir para un beneficiario ya vinculado.
+- «Vista imprimible» se habilita para un voucher pagado y utilizable. Imprime solo la hoja del voucher con logo, beneficiario, beneficio, código, vencimiento cuando existe y contacto de TosiLab. No incluye comprador, registro financiero ni contenido del panel. «Imprimir o guardar PDF» usa el diálogo nativo; no hay archivo público, envío automático ni dependencia nueva.
+- El formulario conserva el mismo identificador mientras se reintenta tras una pérdida de respuesta. Si se abandona el formulario, revisar el historial antes de repetir. El código no es la clave del panel ni autoriza un canje sin administración.
+
+Faltan estadísticas de vouchers y señas. No se fijaron políticas comerciales de vencimiento ni condiciones de reembolso.

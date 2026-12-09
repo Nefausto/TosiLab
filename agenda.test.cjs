@@ -422,6 +422,8 @@ test("voucher migration preserves ledger history and honors an explicitly merged
   assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: "gift-same-name", amount_minor: 50000 })).status, 409);
   await call("admin/clients", { action: "merge", id: original.id, revision: 1, target_id: target.id, target_revision: 1 }, true);
   assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: "gift-canonical", amount_minor: 50000 })).status, 201);
+  assert.equal((await call("admin/vouchers?client=" + target.id, null, true)).vouchers[0].id, voucher.id);
+  assert.equal((await call("admin/vouchers?booking=gift-canonical", null, true)).vouchers[0].id, voucher.id);
   assert.equal((await client(db)("admin/vouchers?id=" + voucher.id, null, true)).voucher.beneficiary_client_id, original.id);
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });

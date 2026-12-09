@@ -45,7 +45,7 @@ function createVouchers(database, transact, ledger) {
   };
   const row = database.prepare("SELECT * FROM agenda_vouchers WHERE id = ?");
   const privateEventFields = `e.id, e.kind, e.day, e.recorded_at, e.booking_id, e.reason, e.spent_minor, e.credit_minor, e.adjustment_minor, e.reverses_id,
-    m.amount_minor, m.method`;
+    m.amount_minor, m.method, m.parent_id`;
   const history = database.prepare(`SELECT ${privateEventFields} FROM agenda_voucher_events e
     LEFT JOIN agenda_finance_movements m ON m.id = e.id WHERE e.voucher_id = ? ORDER BY e.recorded_at DESC, e.id DESC`);
   const event = database.prepare(`INSERT INTO agenda_voucher_events(id, voucher_id, kind, day, recorded_at, booking_id,
@@ -120,6 +120,8 @@ function createVouchers(database, transact, ledger) {
 
   function write(input, now, today) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
+    if (input.action === "lookup") return typeof input.code === "string" && Object.keys(input).every(key => ["action", "code"].includes(key))
+      ? read(new URLSearchParams({ code: input.code }), today) : invalid;
     const { action, id, day, voucher_id, amount_minor: amount, method, booking_id, parent_id, reason, expired_reason } = input;
     if (typeof action !== "string" || !Object.hasOwn(fields, action) || !ledger.operationId(id) ||
         !ledger.day(day) || day > today || (action !== "issue" && !ledger.operationId(voucher_id))) return invalid;
@@ -207,9 +209,10 @@ function createVouchers(database, transact, ledger) {
   }
 
   function read(params, today) {
-    if ([...params.keys()].some(key => !["id", "code", "after", "client"].includes(key) || params.getAll(key).length > 1) ||
-        params.size > 1) return invalid;
-    const id = params.get("id"), code = params.get("code"), cursor = params.get("after"), clientId = params.get("client");
+    if ([...params.keys()].some(key => !["id", "code", "after", "client", "booking"].includes(key) || params.getAll(key).length > 1) ||
+        [...params.keys()].filter(key => key !== "after").length > 1 ||
+        (params.has("after") && (params.has("id") || params.has("code")))) return invalid;
+    const id = params.get("id"), code = params.get("code"), cursor = params.get("after"), clientId = params.get("client"), booking = params.get("booking");
     if (id !== null) return ledger.operationId(id) ? detail(id, today) : invalid;
     if (code !== null) {
       const normalized = code.trim().toUpperCase();
@@ -218,13 +221,19 @@ function createVouchers(database, transact, ledger) {
       return match ? detail(match.id, today) : missing;
     }
     if (clientId !== null && !ledger.operationId(clientId)) return invalid;
+    if (booking !== null && !ledger.opaqueId(booking)) return invalid;
     if (cursor !== null && !ledger.operationId(cursor)) return invalid;
     const anchor = cursor ? row.all(cursor)[0] : null;
     if (cursor && !anchor) return invalid;
-    const rows = database.prepare(`SELECT * FROM agenda_vouchers
-      WHERE (? IS NULL OR (? = buyer_client_id OR ? = beneficiary_client_id))
+    const root = clientId ? canonical.all(clientId)[0]?.id : null;
+    if (clientId && !root) return missing;
+    const rows = database.prepare(`WITH RECURSIVE aliases(id) AS (
+      SELECT ? WHERE ? IS NOT NULL UNION SELECT c.id FROM agenda_clients c JOIN aliases a ON c.merged_into = a.id
+    ) SELECT * FROM agenda_vouchers v
+      WHERE (? IS NULL OR buyer_client_id IN (SELECT id FROM aliases) OR beneficiary_client_id IN (SELECT id FROM aliases))
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM agenda_voucher_events e WHERE e.booking_id = ? AND e.voucher_id = v.id))
         AND (? IS NULL OR (issued_on,id) < (?,?)) ORDER BY issued_on DESC,id DESC LIMIT 31`)
-      .all(clientId, clientId, clientId, anchor?.id ?? null, anchor?.issued_on ?? null, anchor?.id ?? null);
+      .all(root, root, root, booking, booking, anchor?.id ?? null, anchor?.issued_on ?? null, anchor?.id ?? null);
     const next = rows.length > 30 ? (rows.pop(), rows.at(-1).id) : null;
     return ok({ vouchers: rows.map(item => state(item, today, false)), next, methods: ledger.methods, override_reasons: reasons });
   }

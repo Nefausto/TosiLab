@@ -1,4 +1,4 @@
-import { financeReportView, money } from "./agenda-finance-report-ui.js?v=1";
+import { financeReportView, money, parseMinor } from "./agenda-finance-report-ui.js?v=2";
 
 const path = "/finance";
 const names = {
@@ -20,15 +20,14 @@ const withMethod = new Set([...incoming, "refund", "expense_payment", "expense_r
 const movementNames = {
   charge: "Importe acordado", payment: "Pago completo", partial_payment: "Pago parcial", deposit: "Seña",
   balance_payment: "Pago de saldo", discount: "Descuento", refund: "Reembolso", other_income: "Otro ingreso",
-  expense: "Gasto", expense_payment: "Pago de gasto", expense_refund: "Reintegro de gasto", expense_void: "Anulación de saldo impago"
+  expense: "Gasto", expense_payment: "Pago de gasto", expense_refund: "Reintegro de gasto", expense_void: "Anulación de saldo impago",
+  voucher_sale: "Cobro de voucher", voucher_refund: "Reembolso de voucher", voucher_redeem: "Crédito por voucher",
+  voucher_reverse: "Reversión de crédito", voucher_adjustment: "Ajuste por voucher de servicio",
+  voucher_adjustment_reverse: "Reversión de ajuste de voucher"
 };
 const canCharge = new Set(["pending", "confirmed", "completed"]);
 const formatDay = day => day.split("-").reverse().join("/");
 const decimal = minor => (BigInt(minor) / 100n).toString() + "," + (BigInt(minor) % 100n).toString().padStart(2, "0");
-function minorOf(text) {
-  const match = /^(\d{1,9})(?:[.,](\d{1,2}))?$/.exec(text.trim());
-  return match ? Number(BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"))) : null;
-}
 
 export function mountFinance({ request, run, element, openDialog, confirmAction, showStatus }) {
   const view = document.querySelector("#finanzas");
@@ -134,7 +133,7 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
     return form;
   }
   function setAmount(form, fieldName, text, max = 99999999900) {
-    const result = minorOf(text);
+    const result = parseMinor(text);
     if (result == null || result <= 0 || result > max) {
       showStatus(fieldName === "rate" ? "Ingresá un porcentaje válido hasta 100,00." : "Ingresá un importe válido con hasta dos decimales.", "error");
       form.elements[fieldName].focus();
@@ -256,7 +255,7 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
     actions.className = "client-profile-actions";
     const historical = result.historical_minor;
     const remaining = account?.remaining_minor ?? historical;
-    const summary = element("p", `Precio histórico: ${money(historical)} · Importe acordado: ${money(account?.amount_minor)} · Saldo registrado: ${money(account?.remaining_minor)}`);
+    const summary = element("p", `Precio histórico: ${money(historical)} · Importe acordado: ${money(account?.amount_minor)} · Crédito por voucher: ${money(account?.voucher_minor)} · Saldo registrado: ${money(account?.remaining_minor)}`);
     const register = (kind, preferred) => button(label(kind), inside(() => movementEditor(kind, { booking: id, bookingStatus: status, preferred, back })));
     if (!account && canCharge.has(status)) actions.append(register("charge", historical));
     if (remaining > 0 && canCharge.has(status)) {

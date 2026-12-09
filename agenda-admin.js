@@ -40,6 +40,9 @@ const attributionEditor = document.querySelector("#attribution-editor");
 let attributionView, attributionModule;
 const financeEditor = document.querySelector("#finance-editor");
 let financeView, financeModule;
+const voucherEditor = document.querySelector("#voucher-editor");
+const openVoucher = document.querySelector("[data-open-voucher]");
+let voucherView, voucherModule;
 let clientsView, clientsModule, bookingClient;
 const renameForm = document.querySelector("[data-rename-booking]");
 const renameDialog = renameForm.closest("dialog");
@@ -145,11 +148,12 @@ function locked() {
   login.hidden = false;
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
-  panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = openClient.hidden = openCampaign.hidden = true;
-  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#captacion", "#finanzas"]) document.querySelector(section).hidden = true;
+  panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = openClient.hidden = openCampaign.hidden = openVoucher.hidden = true;
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#captacion", "#finanzas", "#vouchers"]) document.querySelector(section).hidden = true;
   clientsView?.clear();
   attributionView?.clear();
   financeView?.clear();
+  voucherView?.clear();
   setBookingClient(null);
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
@@ -271,6 +275,9 @@ async function run(task, success, options = {}) {
       : error.message === "finance_agreement_base_unknown" ? "Falta el importe acordado del turno para calcular la comisión."
       : error.message === "finance_target_not_found" ? "No se encontró el turno, cliente o movimiento."
       : error.message === "finance_range_too_large" ? "Elegí un período más corto para consultar los movimientos."
+      : error.message === "voucher_not_found" ? "No se encontró el voucher, turno o ficha. Revisá los datos."
+      : error.message === "voucher_conflict" ? "El voucher o el turno no admite esta operación. Revisá el saldo, el estado y el beneficiario."
+      : error.message === "voucher_expired" ? "El voucher venció. Para canjearlo, registrá una excepción explícita."
       : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio visible en las turneras y con duración configurada."
       : error.message === "slot" ? "Revisá el día y la hora. Elegí un horario futuro en múltiplos de 5 minutos."
       : error.message === "unavailable" ? "Ese horario no está libre o queda fuera de la atención. Elegí otro."
@@ -346,6 +353,7 @@ function renderSlot(day, slot) {
       controls.append(bookingClientButton(slot, () => loadWeek(null, day)));
       controls.append(attributionButton("Atribución del turno", "booking", slot.id));
       controls.append(financeButton("Finanzas del turno", "booking", slot.id, slot.status));
+      if (["pending", "confirmed"].includes(slot.status)) controls.append(voucherButton("Canjear voucher", "booking", slot.id));
       if (slot.status === "pending" && !slot.client_id) {
         controls.append(bookingClientButton(slot, () => loadWeek(null, day), true));
       }
@@ -1109,18 +1117,47 @@ async function loadStatistics() {
 
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);
-  clientsModule ??= import("/agenda-clients-ui.js?v=3").then(module =>
-    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton })
+  clientsModule ??= import("/agenda-clients-ui.js?v=4").then(module =>
+    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton })
   ).catch(error => { clientsModule = null; throw error; });
   return clientsModule;
 }
 
 function financeUI() {
   if (financeView) return Promise.resolve(financeView);
-  financeModule ??= import("/agenda-finance-ui.js?v=2").then(module =>
+  financeModule ??= import("/agenda-finance-ui.js?v=3").then(module =>
     financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus })
   ).catch(error => { financeModule = null; throw error; });
   return financeModule;
+}
+
+function voucherUI() {
+  if (voucherView) return Promise.resolve(voucherView);
+  voucherModule ??= import("/agenda-vouchers-ui.js?v=1").then(module =>
+    voucherView = module.mountVouchers({ request, run, element, openDialog, showStatus,
+      pickClient: options => withClientUI(ui => ui.pick(options)) })
+  ).catch(error => { voucherModule = null; throw error; });
+  return voucherModule;
+}
+
+async function withVoucherUI(action, target) {
+  if (busy || !authorization) return;
+  try {
+    const ui = await voucherUI();
+    if (!busy && authorization) await ui[action](target);
+  } catch {
+    showStatus("No se pudo abrir Vouchers. Volvé a intentar.", "error");
+  }
+}
+
+function voucherButton(label, action, target) {
+  const control = element("button", label);
+  control.type = "button";
+  control.className = "action-quiet";
+  control.setAttribute("aria-haspopup", "dialog");
+  control.setAttribute("aria-controls", voucherEditor.id);
+  control.addEventListener("click", () => withVoucherUI(action, target));
+  return control;
 }
 
 function financeButton(label, action, id, status) {
@@ -1214,15 +1251,17 @@ async function showSection(hash) {
   const clients = hash === "#clientes";
   const acquisition = hash === "#captacion";
   const finance = hash === "#finanzas";
+  const vouchers = hash === "#vouchers";
   if (catalog) renderCatalog((await request("/catalog")).services);
   else if (history) await loadHistory();
   else if (configuration) await loadSettings();
   else if (clients) await (await clientUI()).load();
   else if (acquisition) await (await attributionUI()).load();
   else if (finance) await (await financeUI()).load();
+  else if (vouchers) await (await voucherUI()).load();
   else if (stats && !login.hidden) await loadStatistics();
   else if (!stats) await loadWeek();
-  document.querySelector("#horarios").hidden = catalog || configuration || history || stats || clients || acquisition || finance;
+  document.querySelector("#horarios").hidden = catalog || configuration || history || stats || clients || acquisition || finance || vouchers;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
@@ -1230,16 +1269,18 @@ async function showSection(hash) {
   document.querySelector("#clientes").hidden = !clients;
   document.querySelector("#captacion").hidden = !acquisition;
   document.querySelector("#finanzas").hidden = !finance;
-  document.querySelector("[data-title]").textContent = finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
-  document.querySelector("[data-panel-location]").textContent = finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  document.querySelector("#vouchers").hidden = !vouchers;
+  document.querySelector("[data-title]").textContent = vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-panel-location]").textContent = vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
   panelTopline.hidden = false;
-  openBlock.hidden = catalog || history || configuration || stats || clients || acquisition || finance;
+  openBlock.hidden = catalog || history || configuration || stats || clients || acquisition || finance || vouchers;
   openBooking.hidden = openBlock.hidden;
   openCatalog.hidden = !catalog;
   openClient.hidden = !clients;
   openCampaign.hidden = !acquisition;
+  openVoucher.hidden = !vouchers;
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (finance ? "#finanzas" : acquisition ? "#captacion" : clients ? "#clientes" : catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (vouchers ? "#vouchers" : finance ? "#finanzas" : acquisition ? "#captacion" : clients ? "#clientes" : catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (stats && login.hidden) await loadStatistics();
@@ -1307,6 +1348,7 @@ async function loadHistory() {
         association.className = "client-association";
         association.append(bookingClientButton(row, loadHistory), attributionButton("Atribución del turno", "booking", row.id),
           financeButton("Finanzas del turno", "booking", row.id, row.status));
+        if (["pending", "confirmed", "completed"].includes(row.status)) association.append(voucherButton("Canjear voucher", "booking", row.id));
         cell.append(association);
       }
       tr.append(cell);
@@ -1517,6 +1559,7 @@ openBlock.addEventListener("click", () => {
 openCatalog.addEventListener("click", () => openDialog(catalogDialog));
 openClient.addEventListener("click", () => withClientUI(ui => ui.edit()));
 openCampaign.addEventListener("click", () => { if (!busy) attributionView?.openCampaign(); });
+openVoucher.addEventListener("click", () => withVoucherUI("issue"));
 bookingForm.querySelector("[data-choose-booking-client]").addEventListener("click", () =>
   withClientUI(ui => ui.pick({ title: "Elegir ficha para el turno", apply: setBookingClient })));
 bookingForm.querySelector("[data-clear-booking-client]").addEventListener("click", () => setBookingClient(null));
@@ -1554,7 +1597,7 @@ renameForm.addEventListener("submit", event => {
     selectDay(day, id);
   }, "Nombre actualizado.");
 });
-for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor]) {
+for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
   dialog.addEventListener("click", event => {
     if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
   });
