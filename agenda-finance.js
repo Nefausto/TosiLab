@@ -174,7 +174,9 @@ function createFinance(database, transact) {
   }
 
   function read(params, today) {
-    if ([...params.keys()].some(key => !["booking", "agreements", "expense", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
+    if ([...params.keys()].some(key => !["booking", "agreements", "expense", "options", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
+    if (params.has("options")) return params.size === 1 && params.get("options") === "1"
+      ? success({ today, methods, categories, expense_classes: expenseClasses }) : invalid;
     if (params.has("agreements")) return params.size === 1 ? agreements.read(params.get("agreements")) : invalid;
     if (params.has("expense")) {
       const expenseId = params.get("expense");

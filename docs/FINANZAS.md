@@ -22,4 +22,10 @@ Estado: en implementación local. Es un registro interno en ARS, no un sistema c
 
 Restaurar y comprobar las tablas junto con Agenda, Clientes y Captación como un mismo respaldo privado. No volver a un código que no muestra movimientos mientras se sigan tomando decisiones financieras; no limpiar estas tablas como parte de la purga de turnos. La política de retención financiera, exportación y revisión externa sigue pendiente. No probar con medios de pago ni datos reales.
 
-Faltan la interfaz, conciliación, indicadores económicos y costos/retorno de captación. Los movimientos con voucher y su redención dependen de TOSI-022. No se inventan precios comerciales, comisiones, renta ni condiciones de reintegro.
+## Panel privado
+
+- **Finanzas:** elegir rango, consultar caja, abrir el detalle de un gasto, registrar otro ingreso y administrar acuerdos. Un gasto puede pagarse, recibir un reintegro del pago o anularse por la parte impaga. El formulario de publicidad admite una campaña, sin forzarla.
+- **Agenda e Historial:** «Finanzas del turno» permite consultar el histórico y la cuenta, registrar importes, señas, descuentos y cobros, reembolsar un pago y aplicar un acuerdo a una sesión completada. Desde Clientes se puede asociar otro ingreso a una ficha.
+- Las operaciones no llaman a un proveedor. Se acepta coma o punto decimal sin separadores de miles y la conversión se hace con enteros. Si se pierde la respuesta al guardar, el mismo formulario conserva el identificador y los datos del intento; si se lo cierra, revisar el registro antes de volver a cargar el movimiento. El navegador no persiste movimientos ni la sesión al cerrar sesión.
+
+Faltan conciliación, indicadores económicos y costos/retorno de captación. Los movimientos con voucher y su redención dependen de TOSI-022. No se inventan precios comerciales, comisiones, renta ni condiciones de reintegro.

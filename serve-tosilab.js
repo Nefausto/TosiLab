@@ -44,6 +44,7 @@ const files = new Map([
   ["/agenda-statistics-ui.js", ["agenda-statistics-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-clients-ui.js", ["agenda-clients-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-attribution-ui.js", ["agenda-attribution-ui.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-finance-ui.js", ["agenda-finance-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-panel.css", ["agenda-panel.css", "text/css; charset=utf-8"]],
   ["/assets/logo-tosilab.png", ["assets/logo-tosilab.png", "image/png"]],
   ["/assets/logo-tosilab.webp", ["assets/logo-tosilab.webp", "image/webp"]],

@@ -38,6 +38,8 @@ const openCampaign = document.querySelector("[data-open-campaign]");
 const campaignEditor = document.querySelector("#campaign-editor");
 const attributionEditor = document.querySelector("#attribution-editor");
 let attributionView, attributionModule;
+const financeEditor = document.querySelector("#finance-editor");
+let financeView, financeModule;
 let clientsView, clientsModule, bookingClient;
 const renameForm = document.querySelector("[data-rename-booking]");
 const renameDialog = renameForm.closest("dialog");
@@ -144,9 +146,10 @@ function locked() {
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
   panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = openClient.hidden = openCampaign.hidden = true;
-  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#captacion"]) document.querySelector(section).hidden = true;
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#captacion", "#finanzas"]) document.querySelector(section).hidden = true;
   clientsView?.clear();
   attributionView?.clear();
+  financeView?.clear();
   setBookingClient(null);
   document.querySelector("[data-title]").textContent = "Agenda de masajes";
   list.replaceChildren();
@@ -263,6 +266,11 @@ async function run(task, success, options = {}) {
       : error.message === "client_not_found" ? "No se encontró la ficha o el turno. Actualizá los datos."
       : error.message === "attribution_conflict" ? "La revisión cambió o ya se usaron esos datos UTM. Recargá la sección y revisá los valores."
       : error.message === "attribution_target_not_found" ? "No se encontró el registro de captación."
+      : error.message === "finance_balance_conflict" ? "El importe no coincide con el saldo disponible o el movimiento ya cambió. Revisá los datos."
+      : error.message === "finance_agreement_conflict" ? "El acuerdo cambió, fue archivado o ya se aplicó a este registro."
+      : error.message === "finance_agreement_base_unknown" ? "Falta el importe acordado del turno para calcular la comisión."
+      : error.message === "finance_target_not_found" ? "No se encontró el turno, cliente o movimiento."
+      : error.message === "finance_range_too_large" ? "Elegí un período más corto para consultar los movimientos."
       : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio visible en las turneras y con duración configurada."
       : error.message === "slot" ? "Revisá el día y la hora. Elegí un horario futuro en múltiplos de 5 minutos."
       : error.message === "unavailable" ? "Ese horario no está libre o queda fuera de la atención. Elegí otro."
@@ -337,6 +345,7 @@ function renderSlot(day, slot) {
       controls.append(rename);
       controls.append(bookingClientButton(slot, () => loadWeek(null, day)));
       controls.append(attributionButton("Atribución del turno", "booking", slot.id));
+      controls.append(financeButton("Finanzas del turno", "booking", slot.id, slot.status));
       if (slot.status === "pending" && !slot.client_id) {
         controls.append(bookingClientButton(slot, () => loadWeek(null, day), true));
       }
@@ -1100,10 +1109,36 @@ async function loadStatistics() {
 
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);
-  clientsModule ??= import("/agenda-clients-ui.js?v=2").then(module =>
-    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton })
+  clientsModule ??= import("/agenda-clients-ui.js?v=3").then(module =>
+    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton })
   ).catch(error => { clientsModule = null; throw error; });
   return clientsModule;
+}
+
+function financeUI() {
+  if (financeView) return Promise.resolve(financeView);
+  financeModule ??= import("/agenda-finance-ui.js?v=1").then(module =>
+    financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus })
+  ).catch(error => { financeModule = null; throw error; });
+  return financeModule;
+}
+
+function financeButton(label, action, id, status) {
+  const control = element("button", label);
+  control.type = "button";
+  control.className = "action-quiet";
+  control.setAttribute("aria-haspopup", "dialog");
+  control.setAttribute("aria-controls", financeEditor.id);
+  control.addEventListener("click", async () => {
+    if (busy || !authorization) return;
+    try {
+      const ui = await financeUI();
+      if (!busy && authorization) await ui[action](id, status);
+    } catch {
+      showStatus("No se pudo abrir Finanzas. Volvé a intentar.", "error");
+    }
+  });
+  return control;
 }
 
 function attributionUI() {
@@ -1178,30 +1213,33 @@ async function showSection(hash) {
   const stats = hash === "#estadisticas";
   const clients = hash === "#clientes";
   const acquisition = hash === "#captacion";
+  const finance = hash === "#finanzas";
   if (catalog) renderCatalog((await request("/catalog")).services);
   else if (history) await loadHistory();
   else if (configuration) await loadSettings();
   else if (clients) await (await clientUI()).load();
   else if (acquisition) await (await attributionUI()).load();
+  else if (finance) await (await financeUI()).load();
   else if (stats && !login.hidden) await loadStatistics();
   else if (!stats) await loadWeek();
-  document.querySelector("#horarios").hidden = catalog || configuration || history || stats || clients || acquisition;
+  document.querySelector("#horarios").hidden = catalog || configuration || history || stats || clients || acquisition || finance;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
   statistics.hidden = !stats;
   document.querySelector("#clientes").hidden = !clients;
   document.querySelector("#captacion").hidden = !acquisition;
-  document.querySelector("[data-title]").textContent = acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
-  document.querySelector("[data-panel-location]").textContent = acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  document.querySelector("#finanzas").hidden = !finance;
+  document.querySelector("[data-title]").textContent = finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-panel-location]").textContent = finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
   panelTopline.hidden = false;
-  openBlock.hidden = catalog || history || configuration || stats || clients || acquisition;
+  openBlock.hidden = catalog || history || configuration || stats || clients || acquisition || finance;
   openBooking.hidden = openBlock.hidden;
   openCatalog.hidden = !catalog;
   openClient.hidden = !clients;
   openCampaign.hidden = !acquisition;
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (acquisition ? "#captacion" : clients ? "#clientes" : catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (finance ? "#finanzas" : acquisition ? "#captacion" : clients ? "#clientes" : catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (stats && login.hidden) await loadStatistics();
@@ -1267,7 +1305,8 @@ async function loadHistory() {
       if (index === 2 && row.record_type === "booking") {
         const association = element("div");
         association.className = "client-association";
-        association.append(bookingClientButton(row, loadHistory), attributionButton("Atribución del turno", "booking", row.id));
+        association.append(bookingClientButton(row, loadHistory), attributionButton("Atribución del turno", "booking", row.id),
+          financeButton("Finanzas del turno", "booking", row.id, row.status));
         cell.append(association);
       }
       tr.append(cell);
@@ -1515,7 +1554,7 @@ renameForm.addEventListener("submit", event => {
     selectDay(day, id);
   }, "Nombre actualizado.");
 });
-for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor]) {
+for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor]) {
   dialog.addEventListener("click", event => {
     if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
   });

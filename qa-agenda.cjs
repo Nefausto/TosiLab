@@ -97,7 +97,7 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-clients-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -145,6 +145,8 @@ async function verify(cli, browserType) {
     return response.json();
   }
   let browser, traceContext, id, day, service, baseline, baselineWeek, baselineHistory, initialCatalog, past, qaClient, uiClientId, qaCampaign, uiCampaignId, financeFixture, agreementExpense;
+  const uiFinanceIds = new Set();
+  let uiAgreementId;
   try {
     await start(state);
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
@@ -562,6 +564,44 @@ async function verify(cli, browserType) {
     const revised = await api("admin/attribution?type=booking&id=" + id, { admin: true });
     assert.equal(revised.current.booking_channel.channel, "whatsapp");
     assert.equal(revised.history.length, 3);
+    const financeEditor = admin.locator("#finance-editor");
+    await results.getByRole("button", { name: "Finanzas del turno", exact: true }).click();
+    await financeEditor.getByRole("heading", { name: "Finanzas del turno", exact: true }).waitFor();
+    await financeEditor.getByRole("button", { name: "Registrar seña", exact: true }).click();
+    await financeEditor.getByLabel("Importe (ARS)").fill("12,34");
+    await financeEditor.getByLabel("Medio de pago").selectOption("cash");
+    const financeRequests = [];
+    const paymentRoute = async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      const body = route.request().postDataJSON();
+      financeRequests.push(body);
+      if (financeRequests.length !== 1) return route.continue();
+      const saved = await route.fetch();
+      assert.equal(saved.status(), 201);
+      await route.abort("failed");
+    };
+    await admin.route("**/api/agenda/admin/finance", paymentRoute);
+    await financeEditor.getByRole("button", { name: "Guardar movimiento" }).click();
+    await financeEditor.getByText(/No hay conexión/).waitFor();
+    await financeEditor.getByRole("button", { name: "Guardar movimiento" }).click();
+    await financeEditor.getByRole("heading", { name: "Finanzas del turno", exact: true }).waitFor();
+    assert.equal(financeRequests.length, 2);
+    assert.deepEqual(financeRequests[0], financeRequests[1]);
+    uiFinanceIds.add(financeRequests[0].id);
+    const account = await api("admin/finance?booking=" + id, { admin: true });
+    assert.equal(account.account.paid_minor, 1234);
+    assert.equal(account.movements.length, 1);
+    await admin.unroute("**/api/agenda/admin/finance", paymentRoute);
+    await financeEditor.getByRole("button", { name: "Reembolsar" }).click();
+    await financeEditor.getByLabel("Importe (ARS)").fill("2,34");
+    await financeEditor.getByLabel("Medio de pago").selectOption("cash");
+    await financeEditor.getByRole("button", { name: "Guardar movimiento" }).click();
+    await financeEditor.getByRole("heading", { name: "Finanzas del turno", exact: true }).waitFor();
+    const corrected = await api("admin/finance?booking=" + id, { admin: true });
+    assert.equal(corrected.account.refunded_minor, 234);
+    uiFinanceIds.add(corrected.movements.find(row => row.kind === "refund").id);
+    await admin.keyboard.press("Escape");
+    await financeEditor.waitFor({ state: "hidden" });
     const pricing = initialCatalog.find(item => item.id === service);
     assert.equal(history.rows[0].service_price_snapshot, pricing.price);
     assert.deepEqual((await api("catalog")).services, initialCatalog);
@@ -646,6 +686,32 @@ async function verify(cli, browserType) {
       if (width === 390 || width === 1440) await admin.screenshot({ path: path.join(dir, "captacion-" + width + ".png") });
     }
     await admin.setViewportSize(captureSize);
+    await admin.getByRole("link", { name: "Finanzas", exact: true }).click();
+    const finance = admin.locator("#finanzas");
+    await finance.getByText("Resultado de caja").waitFor();
+    await finance.getByRole("button", { name: "Nuevo acuerdo" }).click();
+    await financeEditor.getByLabel("Nombre").fill("Acuerdo creado desde Finanzas");
+    await financeEditor.getByLabel("Tipo de acuerdo").selectOption("custom_fixed");
+    await financeEditor.getByLabel("Importe fijo (ARS)").fill("20,05");
+    await financeEditor.getByRole("button", { name: "Guardar acuerdo" }).click();
+    const agreementRow = finance.locator("[data-finance-agreements] li").filter({ hasText: "Acuerdo creado desde Finanzas" });
+    await agreementRow.getByRole("button", { name: "Aplicar acuerdo" }).click();
+    await financeEditor.getByRole("button", { name: "Registrar obligación" }).click();
+    await financeEditor.waitFor({ state: "hidden" });
+    const uiAgreement = (await api("admin/finance?agreements=1", { admin: true })).agreements.find(row => row.name === "Acuerdo creado desde Finanzas");
+    uiAgreementId = uiAgreement.id;
+    const financeAfter = await api("admin/finance", { admin: true });
+    const uiExpense = financeAfter.movements.find(row => row.amount_minor === 2005 && row.kind === "expense");
+    assert.equal((await api("admin/finance?expense=" + uiExpense.id, { admin: true })).agreement.agreement_id, uiAgreementId);
+    assert.equal(financeAfter.totals.cash_minor, financeFixture.totals.cash_minor + 1000);
+    uiFinanceIds.add(uiExpense.id);
+    const financeSize = admin.viewportSize();
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await admin.setViewportSize({ width, height: 850 });
+      assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "Finanzas overflow at " + width);
+      if (width === 390 || width === 1440) await admin.screenshot({ path: path.join(dir, "finanzas-" + width + ".png") });
+    }
+    await admin.setViewportSize(financeSize);
     await admin.getByRole("link", { name: "Estadísticas", exact: true }).click();
     await admin.getByRole("heading", { name: "Calidad de los datos" }).waitFor();
     await admin.locator("#estadisticas").getByRole("heading", { name: "Clientes", exact: true }).waitFor();
@@ -675,6 +741,7 @@ async function verify(cli, browserType) {
     await admin.getByRole("button", { name: "Cerrar sesión" }).click();
     assert.equal(await profile.innerText(), "");
     assert.equal(await admin.locator("[data-client-list]").innerText(), "");
+    assert.equal(await admin.locator("[data-finance-movements]").innerText(), "");
     assert.deepEqual(errors, []);
   } finally {
     try {
@@ -690,6 +757,7 @@ async function verify(cli, browserType) {
   assert.deepEqual([merge.target_id, merge.active_count, merge.history_count], [qaClient.client.id, 0, 1]);
   assert.ok(after.agenda_campaigns.find(row => row.id === uiCampaignId).archived_at > 0);
   assert.ok(after.agenda_attributions.some(row => row.subject_id === uiClientId && row.channel === "instagram" && row.evidence === "declared"));
+  assert.equal(after.agenda_finance_accounts.find(row => row.booking_id === id).historical_minor, fixtureCatalog[0].price * 100);
   assert.deepEqual({ ...after, appointment_history: after.appointment_history.filter(row => row.id !== id),
     agenda_clients: after.agenda_clients.filter(row => row.id !== uiClientId).map(row => {
       if (row.id !== qaClient.client.id) return row;
@@ -699,7 +767,12 @@ async function verify(cli, browserType) {
     }),
     agenda_client_merges: after.agenda_client_merges.filter(row => row.source_id !== uiClientId),
     agenda_campaigns: after.agenda_campaigns.filter(row => row.id !== uiCampaignId),
-    agenda_attributions: after.agenda_attributions.filter(row => row.subject_id !== id && row.subject_id !== uiClientId)
+    agenda_attributions: after.agenda_attributions.filter(row => row.subject_id !== id && row.subject_id !== uiClientId),
+    agenda_finance_accounts: after.agenda_finance_accounts.filter(row => row.booking_id !== id),
+    agenda_finance_movements: after.agenda_finance_movements.filter(row => !uiFinanceIds.has(row.id)),
+    agenda_finance_agreements: after.agenda_finance_agreements.filter(row => row.id !== uiAgreementId),
+    agenda_finance_agreement_versions: after.agenda_finance_agreement_versions.filter(row => row.agreement_id !== uiAgreementId),
+    agenda_finance_agreement_applications: after.agenda_finance_agreement_applications.filter(row => row.agreement_id !== uiAgreementId)
   }, baseline);
   const matching = after.appointment_history.filter(row => row.id === id);
   assert.equal(matching.length, 1);
