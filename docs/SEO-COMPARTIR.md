@@ -1,5 +1,7 @@
 # Vistas previas para compartir TOSI LAB
 
+**Publicación verificada:** el 2026-12-09 se activó en Cloudflare la versión `c6e6b0da-78d9-4697-bb08-660220c6ca4c` al 100 %, desde `d5c1a5de444ae7a8ad004a9a4d7372d3efdb3226`. HTML, JPG, icono, robots, sitemap y recursos existentes coincidieron por SHA-256 vía HTTPS. Los tres JPG respondieron `image/jpeg`, Agenda envió `X-Robots-Tag: noindex, nofollow` y el catálogo público devolvió 200. La versión conserva el código del Worker, los bindings y el namespace SQLite anteriores; no se ejecutaron migraciones ni se cambiaron rutas, DNS o secretos. Versión anterior para reversión de código y assets: `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`.
+
 Preparado en `release/seo-open-graph` desde el código de la versión activa `3458a7f`. Inicio, Masajes y Enlaces tienen metadatos propios en el HTML inicial bajo `https://tosilab.com.ar`, con Open Graph y Twitter Cards. Las tarjetas usan el logo oficial sobre hueso, la foto existente y Georgia para los titulares. No se modificaron las imágenes originales ni el diseño de las páginas.
 
 | Página | Tarjeta JPG | Dimensiones | Peso |
