@@ -77,6 +77,77 @@ function statisticsFixture() {
   return { db, call, add, statistics, now };
 }
 
+test("private client records have stable IDs, opt-in and optimistic revision checks", async () => {
+  const { db, call } = statisticsFixture();
+  const path = "admin/clients";
+  const values = { first_name: "Ana", last_name: "Prueba", phone: "+54 (221) 555-0100",
+    email: "ana@example.invalid", communication_consent: false };
+  assert.equal((await call(path, { action: "create", ...values }, false)).status, 401);
+  assert.equal((await call(path, { action: "create", ...values, communication_consent: "true" }, true)).status, 400);
+  assert.equal((await call(path, { action: "create", ...values, notes: "not accepted" }, true)).status, 400);
+  assert.equal((await call(path, { action: "create", ...values, phone: "none" }, true)).status, 400);
+  assert.equal((await call(path, { action: "create", ...values, first_name: "a\u0000b" }, true)).status, 400);
+  const created = await call(path, { action: "create", ...values }, true);
+  assert.equal(created.status, 201);
+  assert.equal(created.headers["Cache-Control"], "no-store");
+  assert.equal(created.client.communication_consent_at, null);
+  const { id, revision } = created.client;
+  const update = { action: "update", id, revision, ...values, communication_consent: true };
+  const results = await Promise.all([call(path, update, true), call(path, update, true)]);
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+  const detail = await call(path + "?id=" + id, null, true);
+  assert.equal(detail.client.id, id);
+  assert.equal(detail.client.revision, 2);
+  assert.ok(detail.client.communication_consent_at > 0);
+  const contactChanged = await call(path, { ...update, revision: 2, email: "new-qa@example.invalid" }, true);
+  assert.equal(contactChanged.client.communication_consent_at, null);
+  assert.equal((await call(path + "?id=" + id)).status, 401);
+  assert.equal((await call("clients", null, true)).status, 404);
+  assert.doesNotMatch(JSON.stringify(await call("catalog")), /example\.invalid|client_id|communication_consent/);
+  assert.equal((await call(path, { action: "archive", id, revision: 3 }, true)).status, 200);
+  assert.deepEqual((await call(path, null, true)).clients, []);
+  assert.equal((await call(path + "?state=archived", null, true)).clients[0].id, id);
+  assert.equal((await call(path, { ...update, revision: 4 }, true)).status, 409);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM agenda_clients").get().count, 1);
+});
+
+test("client search accepts accentless or reverse names and formatted phones without auto-merging", async () => {
+  const { db, call, add } = statisticsFixture();
+  const path = "admin/clients";
+  add({ id: "previous", client_name: "María Prueba" });
+  db.exec("DROP TABLE agenda_clients; DELETE FROM schema_migrations WHERE version='clients-v6'");
+  const upgraded = client(db);
+  const values = { first_name: "María", last_name: "Prueba", phone: "221 555-0101",
+    email: "test@example.invalid", communication_consent: false };
+  const a = await upgraded(path, { action: "create", ...values }, true);
+  const b = await upgraded(path, { action: "create", ...values, email: "TEST@example.invalid" }, true);
+  assert.notEqual(a.client.id, b.client.id);
+  assert.deepEqual(b.possible_duplicates.map(item => [item.id, item.same_name, item.same_phone, item.same_email]), [[a.client.id, 1, 1, 1]]);
+  assert.equal((await call(path + "?q=Maria", null, true)).status, 400);
+  for (const q of ["prueba maria", "555-0101", "MARIA"]) {
+    assert.equal((await call(path, { action: "search", q }, true)).clients.length, 2);
+  }
+  const importPreviousAgain = client(db);
+  assert.equal((await importPreviousAgain(path, null, true)).clients.length, 2);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM schema_migrations WHERE version='clients-v6'").get().count, 1);
+  assert.equal(db.prepare("SELECT client_name FROM appointment_history WHERE id='previous'").get().client_name, "María Prueba");
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
+test("client directory pages without dropping or repeating people with the same name", async () => {
+  const { call } = statisticsFixture();
+  const path = "admin/clients";
+  for (let i = 0; i < 31; i++) {
+    assert.equal((await call(path, { action: "create", first_name: "Prueba", last_name: "QA", communication_consent: false }, true)).status, 201);
+  }
+  const first = await call(path, null, true);
+  const second = await call(path + "?after=" + first.next, null, true);
+  assert.equal(first.clients.length, 30);
+  assert.equal(second.clients.length, 1);
+  assert.equal(second.next, null);
+  assert.equal(new Set([...first.clients, ...second.clients].map(row => row.id)).size, 31);
+});
+
 test("statistics keeps historical snapshots, monetary coverage and exact denominators", async () => {
   const { db, add, statistics, now } = statisticsFixture();
   add({ id: "repeated" });

@@ -4,6 +4,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 
 ## Evolución integral: línea base local
 - Registrados TOSI-019 a TOSI-025 y sus dependencias en la [hoja de ruta maestra](docs/MASTER-ROADMAP.md). Línea base: 64/64 pruebas Node y regresiones de Chrome/Wrangler y Calendar simulado aprobadas. Sin despliegue ni cambios funcionales en este checkpoint.
+- TOSI-019, primer bloque local: fichas privadas con alta, edición, búsqueda, archivo y aviso de duplicados; migración aditiva `clients-v6`. 67/67 pruebas Node y verificación Chrome/Wrangler y Calendar simulado. Pendientes interfaz, asociación a turnos, perfil y fusión.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

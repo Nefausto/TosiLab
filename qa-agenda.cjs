@@ -37,7 +37,7 @@ function calendarState(state) {
     assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
     db.exec("BEGIN");
     try {
-      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions"]
+      return Object.fromEntries(["appointments", "appointment_history", "booking_catalog", "agenda_settings", "agenda_weekly_hours", "agenda_exceptions", "agenda_clients"]
         .map(table => [table, db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
     } finally { db.exec("ROLLBACK"); }
   });
@@ -90,7 +90,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
@@ -150,6 +150,13 @@ async function verify(cli, browserType) {
     day = date.toISOString().slice(0, 10);
     const week = "admin?week=" + day;
     assert.equal("days" in await api(week, { status: 401 }), false);
+    assert.equal("clients" in await api("admin/clients", { status: 401 }), false);
+    const qaClient = await api("admin/clients", { admin: true, status: 201, payload: {
+      action: "create", first_name: "Demo", last_name: "QA", email: "qa@example.invalid", communication_consent: false
+    } });
+    const matches = await api("admin/clients", { admin: true, payload: { action: "search", q: "demo" } });
+    assert.equal(matches.clients[0].id, qaClient.client.id);
+    assert.equal(qaClient.client.communication_consent_at, null);
     const original = await api("admin/catalog", { admin: true });
     for (const entry of original.services.filter(item => item.active && !item.archived)) {
       await api("admin/catalog", { admin: true, payload: { action: "setActive", id: entry.id, active: false } });

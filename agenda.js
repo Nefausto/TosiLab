@@ -1,6 +1,7 @@
 const { randomUUID, createHash, timingSafeEqual } = require("node:crypto");
 const { parsePeriod, readStatistics } = require("./agenda-statistics.js");
 const { createCalendarSync } = require("./agenda-calendar.js");
+const { createClients, migrateClients } = require("./agenda-clients.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -420,6 +421,9 @@ function createAgenda(database, adminKey, options = {}) {
     database.prepare("DELETE FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?").run(now());
     database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES ('states-v4', ?)").run(now());
   });
+  const transact = callback => transactionSync(database, callback);
+  migrateClients(database, transact, now());
+  const clients = createClients(database, transact);
   const syncCalendar = createCalendarSync(database, options.calendar);
   const calendarName = syncCalendar && database.prepare("SELECT client_name FROM appointments WHERE id = ? AND day = ? AND status = 'confirmed'");
   catalogColumns = new Set(database.prepare("PRAGMA table_info(booking_catalog)").all().map(column => column.name));
@@ -526,20 +530,22 @@ function createAgenda(database, adminKey, options = {}) {
     const adminSettings = url.pathname === "/api/agenda/admin/settings";
     const adminHistory = url.pathname === "/api/agenda/admin/history";
     const adminStatistics = url.pathname === "/api/agenda/admin/statistics";
-    if (!admin && !availability && !hold && !publicCatalog && !adminCatalog && !adminSettings && !adminHistory && !adminStatistics) {
+    const adminClients = url.pathname === "/api/agenda/admin/clients";
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients;
+    if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
     const get = request.method === "GET";
     if ((get && hold) || (!get && (request.method !== "POST" || availability || publicCatalog || adminStatistics))) {
       return json(response, 405, { error: "method" });
     }
-    const protectedOrigin = hold || admin || adminCatalog || adminSettings || adminHistory || adminStatistics;
+    const protectedOrigin = hold || adminOperation;
     if (protectedOrigin && (!options.originHmacConfigured || typeof originKey !== "string" || !/^[a-f0-9]{64}$/.test(originKey))) {
       return json(response, 503, { error: "rate_limit_unavailable" });
     }
     const requestNow = now();
     if (!adminStatistics) cleanExpiredState(database, requestNow, limits);
-    if (admin || adminCatalog || adminSettings || adminHistory || adminStatistics) {
+    if (adminOperation) {
       const authState = transactionSync(database, () => {
         const recent = attemptRows.all("admin", originKey, requestNow - limits.adminWindowMs);
         if (timingSafeEqual(keyHash, digest(request.headers.authorization || ""))) {
@@ -567,6 +573,10 @@ function createAgenda(database, adminKey, options = {}) {
       input = get ? { day: url.searchParams.get("day"), week: url.searchParams.get("week") } : await readBody(request);
     } catch {
       return json(response, 400, { error: "input" });
+    }
+    if (adminClients) {
+      const result = get ? clients.list(url.searchParams) : clients.write(input, requestNow);
+      return json(response, result.status, result.body);
     }
     if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });
     if (adminHistory) {

@@ -312,7 +312,7 @@ La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criteri
 
 | ID | Funcionalidad | Prioridad | Estado |
 | --- | --- | --- | --- |
-| TOSI-019 | Clientes e historial individual | Muy alta | En análisis |
+| TOSI-019 | Clientes e historial individual | Muy alta | En implementación: fichas y API local verificadas; faltan vínculos, fusión, perfil e interfaz |
 | TOSI-020 | Origen y captación | Muy alta | Pendiente |
 | TOSI-021 | Finanzas, pagos, gastos y comisiones | Muy alta | Pendiente |
 | TOSI-022 | Vouchers y señas | Alta | Pendiente |
