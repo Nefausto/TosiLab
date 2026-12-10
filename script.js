@@ -471,6 +471,7 @@ function initBookingForm(bookingForm) {
     let funnelSession;
     try { funnelSession = localFunnel?.reservation(); } catch {}
     const body = JSON.stringify({ day: bookingDate.value, time: bookingTime.value, service, attempt_id: attempt,
+      client_name: bookingForm.elements.name.value.trim(),
       campaign_tags: campaignTags, ...(funnelSession ? { funnel_session: funnelSession } : {}) });
     for (let retry = 0; retry < 2; retry++) {
       try {
@@ -490,6 +491,14 @@ function initBookingForm(bookingForm) {
   bookingForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submitting) return;
+    const nameField = bookingForm.elements.name;
+    const clientName = nameField.value.trim().replace(/\s+/gu, " ");
+    if (!clientName || clientName.length > 80 || /[\p{Cc}\p{Cf}]/u.test(nameField.value)) {
+      bookingNote.textContent = "Ingresá tu nombre (hasta 80 caracteres).";
+      nameField.focus();
+      signalHold("error");
+      return;
+    }
     const selectedService = servicesById.get(bookingService.value);
     if (!selectedService) {
       bookingNote.textContent = "Elegí una opción del catálogo para continuar.";
@@ -511,6 +520,11 @@ function initBookingForm(bookingForm) {
         const { response, id } = await requestHold(bookingService.value);
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
+          if (error.error === "client_name") {
+            bookingNote.textContent = "Ingresá tu nombre (hasta 80 caracteres).";
+            nameField.focus();
+            return;
+          }
           if (response.status === 429) {
             bookingNote.textContent = "Realizaste varias solicitudes en poco tiempo. Esperá unos minutos antes de volver a intentar";
             return;

@@ -251,7 +251,7 @@ async function verify(cli, browserType) {
     initialCatalog = (await api("catalog")).services;
     assert.deepEqual(initialCatalog.map(item => item.id), fixtureIds);
     const hold = async (date, time, host) => (await api("hold", { origin: `192.0.2.${host}`, status: 201,
-      payload: { day: date, time, service } })).id;
+      payload: { day: date, time, service, client_name: "Cliente QA" } })).id;
     const change = (date, id, action) => api("admin", { admin: true, payload: { day: date, id, action } });
     const live = shiftDay(day, 1);
     await hold(live, "09:00", 21);
@@ -416,7 +416,7 @@ async function verify(cli, browserType) {
     if (process.env.TOSILAB_QA_MODE === "expiry") {
       const opened = Date.now();
       const { id: heldId } = await api("hold", {
-        status: 201, origin: "192.0.2.123", payload: { day, time: "09:00", service }
+        status: 201, origin: "192.0.2.123", payload: { day, time: "09:00", service, client_name: "Cliente QA" }
       });
       const first = calendarState(state).appointments.find(row => row.id === heldId);
       assert.equal(first.expires - first.created_at, 30 * 60000, "the application must use its actual 30-minute TTL");
@@ -528,6 +528,33 @@ async function verify(cli, browserType) {
       await form.locator("[name=date]").fill(day);
       return { page, form };
     }
+    if (process.env.TOSILAB_QA_MODE === "booking-name") {
+      for (const [index, route] of ["/masajes#turnos", "/enlaces"].entries()) {
+        const { page, form } = await openTurnera(route);
+        const time = ["09:00", "10:00"][index];
+        const name = ["Rocio QA", "Ana QA"][index];
+        const submit = form.locator('button[type="submit"]');
+        const field = form.locator("[name=name]");
+        await form.locator("[name=time]").selectOption(time);
+        await submit.click();
+        assert.equal(await field.evaluate(input => input.validity.valueMissing && input === document.activeElement), true);
+        await field.fill(name);
+        const held = page.waitForResponse(response => response.url() === base + "/api/agenda/hold");
+        await submit.click();
+        const response = await held;
+        assert.equal(response.status(), 201);
+        assert.equal(response.request().postDataJSON().client_name, name);
+        const { id } = await response.json();
+        assert.equal(calendarState(state).appointments.find(row => row.id === id).client_name, name);
+        await api("admin", { admin: true, payload: { action: "confirm", day, id } });
+        assert.equal(calendarState(state).appointments.find(row => row.id === id).client_name, name);
+        await handoff(index);
+        await page.close();
+      }
+      assert.deepEqual(errors, []);
+      console.log("PASS: both public forms require, send and persist the name; WhatsApp intercepted.");
+      return;
+    }
     if (localFunnel) {
       const sample = await context.newPage();
       const visited = () => sample.waitForResponse(response =>
@@ -559,6 +586,7 @@ async function verify(cli, browserType) {
     }, day);
     await contender.form.locator("[name=time]").selectOption("09:00");
     await customer.form.locator("[name=name]").fill("Persona ficticia QA");
+    await contender.form.locator("[name=name]").fill("Otra persona ficticia QA");
     await customer.form.locator("[name=notes]").fill("Dato de prueba: se\u00f1al & espacio + 10%");
     if (localFunnel) {
       await customer.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("tosilab-local-funnel-v1"))?.id);
@@ -571,6 +599,7 @@ async function verify(cli, browserType) {
     let submittedAttempt;
     await customer.page.route(holdUrl, async route => {
       const submitted = route.request().postDataJSON();
+      assert.equal(submitted.client_name, "Persona ficticia QA");
       const attempt = submitted.attempt_id;
       if (localFunnel) assert.match(submitted.funnel_session, /^[0-9a-f-]{36}$/);
       else assert.equal(submitted.funnel_session, undefined);
@@ -1077,9 +1106,10 @@ async function verify(cli, browserType) {
     const beforeInquiry = await api(week, { admin: true });
     await inquiry.form.locator("[name=service]").selectOption(fixtureIds[1]);
     assert.ok(await inquiry.form.locator("[name=time]").isDisabled());
+    await inquiry.form.locator("[name=name]").fill("Persona consulta QA");
     await inquiry.form.locator('button[type="submit"]').click();
     assertWhatsApp(await handoff(1), [
-      "\u00a1Hola!",
+      "Hola, soy Persona consulta QA.",
       "Quisiera coordinar un turno. \u00bfMe pueden orientar sobre qu\u00e9 masaje elegir?"
     ]);
     await inquiry.page.close();

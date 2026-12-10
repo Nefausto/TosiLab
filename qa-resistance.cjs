@@ -68,7 +68,9 @@ async function runResistance({ base, key, day, service, dir, inspect, seconds, c
       harnessRssBytes: process.memoryUsage().rss }, null, 2) + "\n");
   }
 
-  const book = (source, time, expected) => call("hold", { source, expected, body: { day, time, service } });
+  const book = (source, time, expected) => call("hold", {
+    source, expected, body: { day, time, service, client_name: "Cliente QA" }
+  });
   const change = (id, action) => call("admin", { admin: true, body: { day, id, action } });
   const slot = async () => (await call(`availability?day=${day}&service=${service}`)).available;
   const initialCatalog = (await call("catalog")).services;

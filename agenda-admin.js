@@ -322,8 +322,8 @@ function renderSlot(day, slot) {
   checkbox.setAttribute("aria-label", `Bloqueo: ${weekdayFormat.format(asDate(day))} ${dateFormat.format(asDate(day))}, ${slot.start_time || slot.time}`);
   label.append(checkbox, element("strong", `${slot.start_time || slot.time}–${slot.end_time || ""}`));
   row.append(label, stateBadge(slot.status));
-  if (slot.service_name_snapshot) {
-    const detail = element("span", `${slot.client_name ? slot.client_name + " · " : ""}${slot.service_name_snapshot} · ${slot.duration_minutes} min${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
+  if (slot.record_type === "booking") {
+    const detail = element("span", `${slot.client_name || "Sin nombre registrado"} · ${slot.service_name_snapshot || "Servicio sin dato histórico"} · ${slot.duration_minutes == null ? "Sin duración registrada" : slot.duration_minutes + " min"}${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
     detail.className = "slot-detail";
     row.append(detail);
   } else if (slot.status === "blocked") row.append(element("span", slot.legacy_duration ? "Bloqueo histórico · duración no registrada" : "Bloqueo manual"));
@@ -523,11 +523,12 @@ function renderCalendar() {
       button.type = "button";
       button.className = "calendar-event";
       button.dataset.state = slot.status;
-      const name = slot.service_name_snapshot || "Bloqueo";
+      const name = slot.service_name_snapshot || (slot.record_type === "booking" ? "Servicio sin dato histórico" : "Bloqueo");
+      const client = slot.record_type === "booking" ? slot.client_name || "Sin nombre registrado" : "";
       const hours = fullDay ? "Todo el día" : `${slot.start_time || slot.time}–${slot.end_time}`;
-      button.setAttribute("aria-label", `${weekdayFormat.format(asDate(day.day))}, ${hours}, ${slot.client_name ? slot.client_name + ", " : ""}${name}, ${labels[slot.status]}`);
+      button.setAttribute("aria-label", `${weekdayFormat.format(asDate(day.day))}, ${hours}, ${client ? client + ", " : ""}${name}, ${labels[slot.status]}`);
       button.title = button.getAttribute("aria-label");
-      button.append(element("small", hours), element("strong", slot.client_name || name), stateBadge(slot.status));
+      button.append(element("small", hours), element("strong", client || name), stateBadge(slot.status));
       button.addEventListener("click", () => selectDay(day.day, slot.id));
       if (fullDay) {
         hasAllDay = true;
@@ -1412,7 +1413,7 @@ async function loadHistory() {
   for (const row of result.rows) {
     const tr = element("tr");
     const values = [dateFormat.format(asDate(row.day)), `${row.start_time || row.time}–${row.end_time || "No disponible"}`,
-      row.client_name || "—",
+      row.record_type === "booking" ? row.client_name || "Sin nombre registrado" : "—",
       row.record_type === "block" ? "Bloqueo administrativo" : row.service_name_snapshot || "Servicio sin dato histórico",
       row.duration_minutes == null ? "No disponible" : `${row.duration_minutes} min`, historyPrice(row)];
     values.forEach((value, index) => {

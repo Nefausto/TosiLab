@@ -85,7 +85,7 @@ async function run() {
     const availability = await call(`availability?day=${day}&service=${service}`);
     assert.equal(availability.status, 200);
     const [time] = availability.available;
-    const pending = await call("hold", { day, time, service });
+    const pending = await call("hold", { day, time, service, client_name: "Cliente QA" });
     assert.equal(pending.status, 201);
     id = pending.id;
     assert.equal(requests.length, 0);

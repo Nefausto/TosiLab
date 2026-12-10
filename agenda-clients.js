@@ -78,7 +78,7 @@ function createClients(database, transact, partsAt, validDay) {
   const invalid = { status: 400, body: { error: "input" } };
   const bookingId = value => typeof value === "string" && value.length > 0 && value.length <= 128 && /^[\w-]+$/.test(value);
   const appointmentTables = ["appointments", "appointment_history"];
-  const sessionColumns = `id, day, time, status, start_at_ms, end_at_ms, service_id, service_name_snapshot,
+  const sessionColumns = `id, day, time, status, client_name, start_at_ms, end_at_ms, service_id, service_name_snapshot,
     service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot`;
   const sessions = `WITH sessions AS (
     SELECT ${sessionColumns} FROM appointments WHERE client_id = ? AND record_type = 'booking'

@@ -99,7 +99,8 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     const tbody = holder.querySelector("tbody");
     for (const item of rows) {
       const tr = element("tr");
-      tr.append(element("td", summary(item)), element("td", item.service_name_snapshot || "Sin servicio registrado"),
+      tr.append(element("td", summary(item)), element("td", item.client_name || "Sin nombre registrado"),
+        element("td", item.service_name_snapshot || "Sin servicio registrado"),
         element("td", item.service_duration_snapshot == null ? "Sin dato" : item.service_duration_snapshot + " min"),
         element("td", historyPrice(item)));
       const state = element("td");
@@ -282,7 +283,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
       table.className = "history-table";
       const head = element("thead");
       const tr = element("tr");
-      for (const title of ["Fecha y hora", "Servicio", "Duración", "Precio histórico", "Estado", "Finanzas"]) {
+      for (const title of ["Fecha y hora", "Nombre registrado", "Servicio", "Duración", "Precio histórico", "Estado", "Finanzas"]) {
         const th = element("th", title);
         th.scope = "col";
         tr.append(th);
