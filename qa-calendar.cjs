@@ -120,21 +120,26 @@ async function run() {
   }
   assert.equal(archive?.status, "cancelled");
   assert.equal(archive.google_calendar_event_id, "late-fixture@google.com");
-  const disabled = new Miniflare(convertV4MiniflareOptions({
-    workers: [{ modules: true, script: file, compatibilityDate: config.compatibility_date,
-      compatibilityFlags: config.compatibility_flags }]
-  }));
-  try {
-    for (const route of ["catalog", "availability", "hold", "admin", "admin/history", "admin/clients", "admin/finance",
-      "admin/vouchers", "admin/statistics", "admin/followups", "admin/planning"]) {
-      const unavailable = await disabled.dispatchFetch("http://localhost/api/agenda/" + route,
-        { method: route === "hold" ? "POST" : "GET" });
-      assert.equal(unavailable.status, 503);
-      assert.equal(unavailable.headers.get("cache-control"), "no-store");
-      assert.deepEqual(await unavailable.json(), { error: "agenda_disabled" });
-    }
-    assert.equal((await disabled.dispatchFetch("http://localhost/api/agenda/funnel")).status, 404);
-  } finally { await disabled.dispose(); }
+  for (const missing of [
+    { durableObjects: { CALENDAR: { className: "BookingCalendar", useSQLite: true } } },
+    { bindings: { TOSILAB_AGENDA_KEY: key } }
+  ]) {
+    const disabled = new Miniflare(convertV4MiniflareOptions({
+      workers: [{ modules: true, script: file, compatibilityDate: config.compatibility_date,
+        compatibilityFlags: config.compatibility_flags, ...missing }]
+    }));
+    try {
+      for (const route of ["catalog", "availability", "hold", "admin", "admin/history", "admin/clients", "admin/finance",
+        "admin/vouchers", "admin/statistics", "admin/followups", "admin/planning"]) {
+        const unavailable = await disabled.dispatchFetch("http://localhost/api/agenda/" + route,
+          { method: route === "hold" ? "POST" : "GET" });
+        assert.equal(unavailable.status, 503);
+        assert.equal(unavailable.headers.get("cache-control"), "no-store");
+        assert.deepEqual(await unavailable.json(), { error: "agenda_disabled" });
+      }
+      assert.equal((await disabled.dispatchFetch("http://localhost/api/agenda/funnel")).status, 404);
+    } finally { await disabled.dispose(); }
+  }
   console.log("PASS: workerd waitUntil, delayed CREATE, compensating DELETE, SQLite integrity and no-store when disabled (mock only).");
 }
 
