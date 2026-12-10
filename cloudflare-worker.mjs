@@ -83,13 +83,14 @@ export default {
   fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/agenda/")) {
-      if (url.pathname === "/api/agenda/funnel" || url.pathname === "/api/agenda/admin/funnel") {
-        if (env.TOSILAB_FUNNEL_LOCAL !== "1" || !funnel.isLoopback(url.hostname)) {
-          return apiError("not_found", 404);
-        }
-        if (url.pathname === "/api/agenda/funnel") {
-          return env.CALENDAR.getByName("tosilab").fetch(request).catch(() => apiError("agenda_error", 500));
-        }
+      const funnelRoute = url.pathname === "/api/agenda/funnel" || url.pathname === "/api/agenda/admin/funnel";
+      if (funnelRoute && (env.TOSILAB_FUNNEL_LOCAL !== "1" || !funnel.isLoopback(url.hostname))) {
+        return apiError("not_found", 404);
+      }
+      // Contingency must not depend on waking a Durable Object with incomplete configuration.
+      if (!env.TOSILAB_AGENDA_KEY || !env.CALENDAR) return apiError("agenda_disabled", 503);
+      if (url.pathname === "/api/agenda/funnel") {
+        return env.CALENDAR.getByName("tosilab").fetch(request).catch(() => apiError("agenda_error", 500));
       }
       const trustedRequest = originContext.withTrustedOrigin(request, env.TOSILAB_RATE_LIMIT_HMAC_KEY);
       return env.CALENDAR.getByName("tosilab").fetch(trustedRequest).catch(() => apiError("agenda_error", 500));
