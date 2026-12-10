@@ -78,7 +78,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=17">
-<link rel="stylesheet" href="/mascot.css?v=15">
+<link rel="stylesheet" href="/mascot.css?v=18">
 </head>
   <body>
     <header class="site-header" data-header>
@@ -281,8 +281,13 @@
             <input type="text" name="name" autocomplete="given-name" maxlength="80" placeholder="Tu nombre" required pattern=".*\S.*">
           </label>
           <label>
-            Observaciones (opcional)
-            <textarea name="notes" rows="3" maxlength="400"></textarea>
+            Observación sobre la reserva (opcional)
+            <select name="notes">
+              <option value="">Sin observaciones</option>
+              <option value="confirm_time">Quiero coordinar el horario</option>
+              <option value="arrival">Quiero consultar cómo llegar</option>
+              <option value="reschedule">Quiero consultar cómo reprogramar</option>
+            </select>
           </label>
           <button class="btn btn-primary full" type="submit">Consultar por WhatsApp</button>
           <p class="form-note" role="status" data-booking-note>El turno se confirma por WhatsApp.</p>
@@ -437,7 +442,7 @@
       </a>
     </div>
 
-    <script src="/script.js?v=booking-categories-1"></script>
-<script src="/mascot.js?v=18" defer></script>
+    <script src="/script.js?v=booking-consolidation-1"></script>
+<script src="/mascot.js?v=20" defer></script>
   </body>
 </html>

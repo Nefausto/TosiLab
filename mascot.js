@@ -2,7 +2,7 @@
   const settings = {
     assetRoot: "/assets/mascot/",
     assetVersion: "?v=2",
-    reviewVersion: "?v=5",
+    reviewVersion: "?v=6",
     storageKey: "tosilab-mini-tosi",
     desktop: "(min-width: 880px)",
     roamingSize: 96,
@@ -17,8 +17,8 @@
       loading: "Estoy buscando los horarios disponibles.",
       time: "¿Qué horario te queda más cómodo?",
       unavailable: "Revisá el aviso de la turnera antes de seguir.",
-      name: "Si querés, contame cómo te llamás.",
-      notes: "Contame un poco más sobre qué te molesta y si tenés alguna lesión o patología que deba tener en cuenta. Es opcional.",
+      name: "Ingresá tu nombre para coordinar el turno.",
+      notes: "Podés elegir una consulta sobre tu reserva. Es opcional.",
       ready: "¡Listo! Podemos coordinar tu sesión por WhatsApp.",
       inquiry: "Esta opción se coordina directamente por WhatsApp.",
       sending: "Estoy esperando la respuesta de la agenda.",
@@ -343,7 +343,9 @@
     if (!outer && ["curious", "peek"].includes(name)) return null;
     if (bounds.width <= 0 || bounds.bottom <= 0 || bounds.top >= innerHeight) return null;
     const label = name === "social" ? target.querySelector(".mini-tosi-social-label")?.getBoundingClientRect() : null;
-    const size = inside ? (label ? 48 : 68) : name === "curious" ? settings.curiousSize : settings.roamingSize;
+    const reviewSize = bounds.width <= 420 ? 82 : 92;
+    const size = inside ? (label ? 48 : name === "review" ? reviewSize : 68)
+      : name === "curious" ? settings.curiousSize : settings.roamingSize;
     const roomLeft = bounds.left >= size + 4;
     const roomRight = innerWidth - bounds.right >= size + 4;
     if (!inside && !roomLeft && !roomRight) return null;

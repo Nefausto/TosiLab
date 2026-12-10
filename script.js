@@ -443,7 +443,11 @@ function initBookingForm(bookingForm) {
     const date = formData.get("date");
     const time = formData.get("time");
     const name = formData.get("name").trim();
-    const notes = formData.get("notes").trim();
+    const notes = new Map([
+      ["confirm_time", "Quiero coordinar el horario"],
+      ["arrival", "Quiero consultar cómo llegar"],
+      ["reschedule", "Quiero consultar cómo reprogramar"]
+    ]).get(formData.get("notes"));
     const lines = [name ? `Hola, soy ${name}.` : "¡Hola!"];
     const selectedService = servicesById.get(service);
 

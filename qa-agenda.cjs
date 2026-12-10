@@ -587,7 +587,7 @@ async function verify(cli, browserType) {
     await contender.form.locator("[name=time]").selectOption("09:00");
     await customer.form.locator("[name=name]").fill("Persona ficticia QA");
     await contender.form.locator("[name=name]").fill("Otra persona ficticia QA");
-    await customer.form.locator("[name=notes]").fill("Dato de prueba: se\u00f1al & espacio + 10%");
+    await customer.form.locator("[name=notes]").selectOption("arrival");
     if (localFunnel) {
       await customer.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("tosilab-local-funnel-v1"))?.id);
       await contender.page.waitForFunction(() => JSON.parse(sessionStorage.getItem("tosilab-local-funnel-v1"))?.id);
@@ -662,7 +662,7 @@ async function verify(cli, browserType) {
       "Plan: Turno individual",
       "D\u00eda preferido: " + day.split("-").reverse().join("/"),
       "Horario preferido: 09:00",
-      "Observaciones: Dato de prueba: se\u00f1al & espacio + 10%",
+      "Observaciones: Quiero consultar c\u00f3mo llegar",
       "C\u00f3digo de turno: " + id
     ]);
     assert.ok(!(await api(availability)).available.includes("09:00"));
