@@ -422,7 +422,8 @@
           <div class="dialog-heading"><h2 id="catalog-dialog-title">Crear servicio</h2><p>Se guarda como borrador oculto.</p></div>
           <form class="catalog-editor" data-catalog-create>
             <label>Nombre <input name="name" maxlength="80" required></label>
-            <label>Categoría <input name="category" maxlength="40" value="Masajes" required></label>
+            <label>Categoría <select name="category" required><option value="Masajes">Masajes</option><option value="Packs">Packs</option><option value="other">Otra categoría</option></select></label>
+            <label hidden>Nombre de la categoría <input name="custom_category" maxlength="40" pattern=".*\S.*" disabled></label>
             <label>Tipo
               <select name="service_type"><option value="massage">Masaje individual</option><option value="pack">Pack</option><option value="gift_card">Gift Card</option><option value="consultation">Consulta u orientación</option><option value="other">Otro</option></select>
             </label>
@@ -680,6 +681,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=28"></script>
+  <script src="/agenda-admin.js?v=29"></script>
 </body>
 </html>

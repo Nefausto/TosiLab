@@ -157,6 +157,7 @@ function cleanReviewEdges(rgba, width, height) {
   const alpha = new Uint8Array(width * height);
   for (let p = 0; p < alpha.length; p++) alpha[p] = rgba[p * 4 + 3];
   const clear = pixel => { rgba[pixel * 4 + 3] = 0; };
+  const dark = p => alpha[p] && Math.max(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2]) < 85;
   let floor = 0;
   for (let y = 2; y < height - 2; y++) {
     let content = 0;
@@ -167,7 +168,11 @@ function cleanReviewEdges(rgba, width, height) {
       const min = Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
       const max = Math.max(rgba[i], rgba[i + 1], rgba[i + 2]);
       const onEdge = !alpha[p - 2] || !alpha[p + 2] || !alpha[p - 2 * width] || !alpha[p + 2 * width];
-      if (onEdge && min >= 105 && max - min <= 24) clear(p);
+      const hairFringe = y < 216 && min >= 88 && max - min <= 43 &&
+        (dark(p - 2) || dark(p + 2) || dark(p - 2 * width) || dark(p + 2 * width));
+      // This gap closes around the thumb in the source; border flood fill cannot reach it.
+      const thumbGap = x >= 365 && y >= 228 && min >= 140 && max - min <= 34;
+      if (thumbGap || (onEdge && ((min >= 105 && max - min <= 24) || hairFringe))) clear(p);
       else content++;
     }
     if (content >= 12) floor = y;
