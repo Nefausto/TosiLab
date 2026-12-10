@@ -1,5 +1,7 @@
 param(
   [Parameter(Mandatory)][string] $IntensiveReport,
+  [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string] $IntensiveSource,
+  [string] $PilotReport,
   [Parameter(Mandatory)][string] $ResultsRoot,
   [Parameter(Mandatory)][string] $Repo,
   [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string] $Candidate
@@ -8,6 +10,12 @@ $ErrorActionPreference = 'Stop'
 $IntensiveReport = [IO.Path]::GetFullPath($IntensiveReport)
 $ResultsRoot = [IO.Path]::GetFullPath($ResultsRoot)
 if (!(Test-Path -LiteralPath $IntensiveReport -PathType Leaf)) { throw 'The existing INTENSIVE report is required.' }
+if ($PilotReport) {
+  $PilotReport = [IO.Path]::GetFullPath($PilotReport)
+  if (!(Test-Path -LiteralPath $PilotReport -PathType Leaf)) { throw 'The specified DAILY-PILOT report is missing.' }
+}
+if ((& git -C $PSScriptRoot rev-parse HEAD) -ne $Candidate -or $LASTEXITCODE) { throw 'The runner must be checked out at Candidate.' }
+if ((& git -C $PSScriptRoot status --porcelain) -or $LASTEXITCODE) { throw 'The runner checkout must be clean.' }
 if (Test-Path -LiteralPath $ResultsRoot) { throw 'Use a fresh directory for certification results.' }
 New-Item -ItemType Directory -Path $ResultsRoot | Out-Null
 $statusFile = Join-Path $ResultsRoot 'certification.json'
@@ -15,7 +23,7 @@ $stop = Join-Path $ResultsRoot 'STOP'
 $step = 'waiting-intensive'
 $evidence = [ordered]@{ INTENSIVE = $IntensiveReport }
 function Record($state, $reason = '') {
-  [ordered]@{ state = $state; step = $step; candidate = $Candidate; at = (Get-Date -Format o); reason = $reason; evidence = $evidence } |
+  [ordered]@{ state = $state; step = $step; candidate = $Candidate; intensiveSource = $IntensiveSource; at = (Get-Date -Format o); reason = $reason; evidence = $evidence } |
     ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $statusFile -Encoding utf8
 }
 function GuardStop {
@@ -61,7 +69,14 @@ try {
     Start-Sleep -Seconds 45
   }
   VerifyReport $IntensiveReport 'INTENSIVE' 'audit-INTENSIVE.log'
-  RunProfile 'DAILY-PILOT'
+  if ($PilotReport) {
+    $step = 'DAILY-PILOT'
+    $evidence['DAILY-PILOT'] = $PilotReport
+    Record 'running'
+    VerifyReport $PilotReport 'DAILY-PILOT' 'audit-DAILY-PILOT.log'
+  } else {
+    RunProfile 'DAILY-PILOT'
+  }
   RunProfile 'SOAK'
   RunProfile 'DAILY'
   Remove-Item Env:TOSILAB_QA_MODE -ErrorAction SilentlyContinue
@@ -84,7 +99,7 @@ try {
   RunNode (Join-Path $PSScriptRoot 'qa-ui-review.cjs') @() 'statistics-browser.log'
   $step = 'regression'
   Record 'running'
-  RunNode '--test' @('agenda.test.cjs','agenda-calendar.test.cjs') 'regression-node.log'
+  RunNode '--test' @('agenda.test.cjs','agenda-calendar.test.cjs','qa-storage.test.cjs') 'regression-node.log'
   $env:TOSILAB_QA_RESULTS = Join-Path $ResultsRoot 'regression-browser'
   $env:TOSILAB_QA_CHANNEL = 'chrome'
   RunNode (Join-Path $PSScriptRoot 'qa-agenda.cjs') @() 'regression-wrangler-chrome.log'

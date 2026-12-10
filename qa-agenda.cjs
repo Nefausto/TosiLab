@@ -7,6 +7,7 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const { setTimeout: wait } = require("node:timers/promises");
+const { measureBytes } = require("./qa-storage.cjs");
 
 const fixtureCatalog = [
   { name: "Sesion ficticia QA", service_type: "massage", price_mode: "fixed", price: 12345, duration_minutes: 35, booking_mode: "appointment" },
@@ -369,10 +370,8 @@ async function verify(cli, browserType) {
     if (process.env.TOSILAB_QA_MODE === "commercial") {
       await require("./qa-commercial.cjs").runCommercial({
         base, key, today: financeDay, day, service, dir,
-        bytes: () => fs.readdirSync(state, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
-          .reduce((sum, file) => sum + fs.statSync(path.join(state, file)).size, 0),
-        stateBytes: () => fs.readdirSync(state, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
-          .reduce((sum, file) => sum + (fs.statSync(path.join(file.parentPath, file.name), { throwIfNoEntry: false })?.size ?? 0), 0),
+        bytes: () => measureBytes(state, { sqliteOnly: true }),
+        stateBytes: () => measureBytes(state),
         trace: () => ({ bytes: commercialLogBytes, cap: commercialTraceLimit, truncated: commercialLogTruncated }),
         async editOffline(task) {
           await stop();
@@ -406,8 +405,7 @@ async function verify(cli, browserType) {
         base, key, day: shiftDay(day, 3), service, dir,
         read() {
           return { ...calendarState(state),
-            bytes: fs.readdirSync(state, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
-              .reduce((sum, file) => sum + fs.statSync(path.join(state, file)).size, 0),
+            bytes: measureBytes(state, { sqliteOnly: true }),
             securityCounters: withCalendar(state, true, db => db.prepare("SELECT COUNT(*) AS n FROM security_attempts").get().n) };
         },
         restart: async () => { await stop(); await start(state); }
@@ -1223,8 +1221,7 @@ async function verify(cli, browserType) {
           }
           assert.deepEqual(booking_catalog, baseline.booking_catalog);
           assert.deepEqual(appointment_history.filter(row => baseline.appointment_history.some(item => item.id === row.id)), baseline.appointment_history);
-          current.bytes = fs.readdirSync(loadState, { recursive: true }).filter(file => /\.sqlite(?:-wal)?$/.test(file))
-            .reduce((total, file) => total + fs.statSync(path.join(loadState, file)).size, 0);
+          current.bytes = measureBytes(loadState, { sqliteOnly: true });
           return current;
         }
       });

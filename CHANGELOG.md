@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-026: recuperación del medidor de QA
+- El SOAK histórico quedó detenido al desaparecer un WAL entre la enumeración y la lectura de tamaño. El medidor registra cero para ese archivo temporal si desaparece, sin silenciar fallos de acceso, E/S ni archivos de base faltantes. Tres pruebas específicas cubren la contabilización, la carrera y la propagación de errores. Sin cambios en el código de producción ni en la evidencia anterior.
+
 ## Estabilización del candidato de gestión
 - Se amplió a 44 px el enlace de consulta de la turnera. 97 pruebas Node, SMOKE comercial, Calendar simulado, migraciones interrumpidas y nueva matriz de accesibilidad verificados. [Resultados y pendientes](docs/STABILIZATION.md). Sin publicación.
 
