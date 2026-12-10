@@ -9,8 +9,7 @@
     curiousSize: 122,
     curiousHandRows: [108, 108, 108, 108, 104, 104, 104, 104, 99, 99, 99, 101],
     walkSpeed: 110,
-    contact: { peek: [94, 82], push: [91, 62], point: [93, 46] },
-    pushTravel: [0, 0, 0, 0, 0, 0, 2, 5, 2, 0, 0, 0],
+    contact: { peek: [94, 82], point: [93, 46] },
     copy: {
       welcome: "¡Hola! Soy Faus. Te ayudo a coordinar tu sesión. ¿Qué tipo de masaje te interesa?",
       service: "¿Qué tipo de masaje te interesa?",
@@ -146,17 +145,15 @@
     canvas.setAttribute("aria-hidden", "true");
     const ctx = canvas.getContext("2d");
     parent.append(canvas);
-    let request = 0, timer, motion, pushMotion;
+    let request = 0, timer, motion;
     const clock = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
     function stop() {
       ++request;
       clearTimeout(timer);
       motion?.cancel();
       motion = null;
-      pushMotion?.cancel();
-      pushMotion = null;
     }
-    async function play(name, { flip = false, done, pressTarget, pressOrigin } = {}) {
+    async function play(name, { flip = false, done } = {}) {
       if (!ctx || !enabled || document.hidden) return;
       stop();
       const token = request;
@@ -186,17 +183,6 @@
         ctx.drawImage(img, index % columns * width, Math.floor(index / columns) * height,
           width, height, 0, offsetY, width, height);
         if (reduced.matches) return;
-        if (selected === "push" && pressTarget && settings.pushTravel[index] !== undefined) {
-          // Sample the visual response on the same clock as the sprite.
-          if (!pushMotion) {
-            pushMotion = pressTarget.animate(
-              settings.pushTravel.map(distance => ({ scale: String(1 - distance * .005), transformOrigin: pressOrigin })),
-              { duration: settings.pushTravel.length - 1, fill: "both" }
-            );
-            pushMotion.pause();
-          }
-          pushMotion.currentTime = index;
-        }
         clock(() => index < delays.length - 1 ? next(index + 1) : done?.(), delays[index]);
       }
       next(0);
@@ -206,10 +192,11 @@
 
   function park(parent = home) {
     roaming?.target.removeAttribute("data-mini-tosi-actor");
+    roaming?.anchor?.classList.remove("mini-tosi-contact");
     roaming = null;
     delete document.documentElement.dataset.miniTosiRoaming;
     canvas.hidden = false;
-    canvas.classList.remove("mini-tosi-roaming");
+    canvas.classList.remove("mini-tosi-roaming", "mini-tosi-contact-sprite");
     canvas.style.removeProperty("left");
     canvas.style.removeProperty("top");
     canvas.style.clipPath = "";
@@ -349,32 +336,30 @@
   }
 
   function placement(target, name) {
-    const pressTarget = name === "visit" ? target.querySelector(".visit") : name === "push" ? target : null;
-    if (name === "visit" && !pressTarget) return null;
-    const bounds = (pressTarget || target).getBoundingClientRect();
+    const bounds = target.getBoundingClientRect();
     const outer = desktop.matches && !touch.matches;
     const inside = ["social", "review"].includes(name) || !outer;
     // On narrow screens the map and Google stars occupy the only artwork slot.
     if (!outer && ["curious", "peek"].includes(name)) return null;
     if (bounds.width <= 0 || bounds.bottom <= 0 || bounds.top >= innerHeight) return null;
     const label = name === "social" ? target.querySelector(".mini-tosi-social-label")?.getBoundingClientRect() : null;
-    const size = inside ? (label ? 48 : name === "visit" ? 56 : name === "push" ? 76 : 68) : name === "curious" ? settings.curiousSize : settings.roamingSize;
+    const size = inside ? (label ? 48 : 68) : name === "curious" ? settings.curiousSize : settings.roamingSize;
     const roomLeft = bounds.left >= size + 4;
     const roomRight = innerWidth - bounds.right >= size + 4;
     if (!inside && !roomLeft && !roomRight) return null;
-    const action = pressTarget ? "push" : name;
+    const action = name;
     const flip = !inside && !roomLeft;
     const [anchorX, anchorY] = settings.contact[action] || [128, 56];
     const icon = action === "curious" ? target.querySelector(".icon")?.getBoundingClientRect() : null;
     const left = label ? label.left + (label.width - size) / 2 : inside
-      ? bounds.right - (pressTarget ? anchorX / 128 : 1) * size - 5
+      ? bounds.right - size - 5
       : action === "curious"
         ? (icon ? icon.left + icon.width / 2 : bounds.left + 39) - size * 61 / 128
         : flip ? bounds.right - (128 - anchorX) * size / 128 : bounds.left - anchorX * size / 128;
     const top = label ? Math.max(label.bottom + 4, bounds.bottom - size * 7 / 8 - 5)
       : action === "curious" ? bounds.top - size * 109 / 128 + 2
       : bounds.top + bounds.height / 2 - anchorY * size / 128;
-    return { action, pressTarget, size, left: Math.min(innerWidth - size, Math.max(0, left)), top, flip, inside, anchorX };
+    return { action, size, left: Math.min(innerWidth - size, Math.max(0, left)), top, flip, anchorX };
   }
 
   function positionSprite({ action, size, left, top, flip, anchorX }) {
@@ -391,7 +376,7 @@
   function reposition() {
     syncActor();
     if (!roaming) { nextTouchCard(); return; }
-    if (roaming.name === "massage") {
+    if (roaming.anchor || roaming.name === "massage") {
       if (!roaming.target.isConnected) rest();
       return;
     }
@@ -403,9 +388,31 @@
     }
   }
 
+  function playContact(target, name) {
+    const anchor = target.querySelector(name === "visit" ? ".visit-label" : ".icon");
+    if (!anchor) return false;
+    const bounds = anchor.getBoundingClientRect();
+    if (!bounds.width || bounds.bottom <= 0 || bounds.top >= innerHeight) return false;
+    park(anchor);
+    roaming = { target, name, anchor };
+    target.setAttribute("data-mini-tosi-actor", "");
+    anchor.classList.add("mini-tosi-contact");
+    canvas.classList.add("mini-tosi-contact-sprite");
+    const away = "translateX(-8%)";
+    function walk(from, to, done, flip = false) {
+      play("walk", { flip });
+      const movement = canvas.animate([{ transform: from }, { transform: to }], { duration: 280, easing: "ease-out" });
+      ambient.track(movement);
+      movement.onfinish = done;
+    }
+    walk(away, "none", () => play("push", { done: () => walk("none", away, rest, true) }));
+    return true;
+  }
+
   function react(target, name) {
     if (!enabled || document.hidden || guideOwnsSpace || reduced.matches || !name) return false;
     if (roaming?.target === target) return false;
+    if (name === "push" || name === "visit") return playContact(target, name);
     if (name === "massage") {
       const bookingLink = target.querySelector(":scope > [data-booking-service-id]");
       if (!bookingLink) return false;
@@ -417,25 +424,14 @@
     }
     const position = placement(target, name);
     if (!position) return false;
-    const { action, pressTarget, flip, inside } = position;
+    const { action, flip } = position;
     bubble.hidden = true;
     park(document.body);
     roaming = { target, name };
     target.setAttribute("data-mini-tosi-actor", "");
     canvas.classList.add("mini-tosi-roaming");
     positionSprite(position);
-    if (!pressTarget) { play(action, { flip, done: rest }); return true; }
-    const approach = inside ? "translateY(12px)" : `translateX(${flip ? 68 : -68}px)`;
-    function travel(from, to, done, reverse = false) {
-      play("walk", { flip: reverse ? !flip : flip });
-      const movement = canvas.animate([{ transform: from }, { transform: to }], { duration: inside ? 280 : 465, easing: "ease-out" });
-      ambient.track(movement);
-      movement.onfinish = done;
-    }
-    travel(approach, "none", () => play("push", {
-      flip, pressTarget, pressOrigin: inside || flip ? "right center" : "left center",
-      done: () => travel("none", approach, rest, true)
-    }));
+    play(action, { flip, done: rest });
     return true;
   }
 

@@ -229,6 +229,13 @@ function initBookingForm(bookingForm) {
   }
 
   const { service: bookingService, plan: bookingPlan, date: bookingDate, time: bookingTime } = bookingForm.elements;
+  const bookingCategory = document.createElement("select");
+  const categoryField = document.createElement("label");
+  bookingCategory.name = "booking_category";
+  bookingCategory.disabled = true;
+  categoryField.hidden = true;
+  categoryField.append("Categor\u00eda", bookingCategory);
+  bookingService.closest("label").before(categoryField);
   const bookingNote = bookingForm.querySelector("[data-booking-note]");
   const bookingSubmit = bookingForm.querySelector("button[type=submit]");
   const signalHold = phase => bookingForm.dispatchEvent(new CustomEvent("tosilab:hold", {
@@ -241,6 +248,7 @@ function initBookingForm(bookingForm) {
   let catalogLoaded = false;
   let offeredFor = "";
   let servicesById = new Map();
+  let servicesByCategory = new Map();
   let requestedServiceId = "";
   let applyingRequestedService = false;
 
@@ -280,6 +288,31 @@ function initBookingForm(bookingForm) {
   bookingDate.min = agendaDate.format(today);
   bookingDate.max = agendaDate.format(new Date(+today + 30 * 86400000));
 
+  function updateOptions(select, options, value) {
+    const current = Array.from(select.options);
+    // Polling should not rebuild an unchanged native menu while it is open.
+    if (current.length !== options.length || current.some((option, index) =>
+      option.value !== options[index].value || option.text !== options[index].text)) select.replaceChildren(...options);
+    if (select.value !== value) select.value = value;
+  }
+
+  function serviceCategory(item) {
+    return item.category || "Otras opciones";
+  }
+
+  function showServiceChoices(selected = "") {
+    const options = (servicesByCategory.get(bookingCategory.value) || []).map(item => {
+      const labels = [item.name];
+      if (item.duration_minutes && !serviceNameIncludesDuration(item)) labels.push(`${item.duration_minutes} min`);
+      labels.push(catalogPriceLabel(item));
+      return new Option(labels.join(" · "), item.id);
+    });
+    const placeholder = new Option("Elegí una opción", "", true, true);
+    placeholder.disabled = true;
+    updateOptions(bookingService, [placeholder, ...options], selected);
+    bookingService.disabled = options.length === 0;
+  }
+
   async function loadCatalog() {
     if (loadingCatalog) return;
     loadingCatalog = true;
@@ -291,33 +324,34 @@ function initBookingForm(bookingForm) {
       syncPublicHours(weekly_hours);
       const selected = requestedServiceId || bookingService.value;
       servicesById = new Map(services.filter(item => item.active && !item.archived && item.show_in_booking).map(item => [item.id, item]));
-      const categories = [...new Set([...servicesById.values()].map(item => item.category))];
-      const groups = categories.map(category => {
-        const group = document.createElement("optgroup");
-        group.label = category;
-        const items = [...servicesById.values()].filter(item => item.category === category).sort((a, b) => a.sort_order - b.sort_order);
-        for (const item of items) {
-          const labels = [item.name];
-          if (item.duration_minutes && !serviceNameIncludesDuration(item)) labels.push(`${item.duration_minutes} min`);
-          labels.push(catalogPriceLabel(item));
-          group.append(new Option(labels.join(" · "), item.id));
-        }
-        return group;
-      });
-      bookingService.replaceChildren(new Option("Elegí una opción", "", true, true), ...groups);
-      bookingService.options[0].disabled = true;
-      bookingService.disabled = servicesById.size === 0;
+      servicesByCategory = new Map();
+      for (const item of [...servicesById.values()].sort((a, b) => a.sort_order - b.sort_order)) {
+        const category = serviceCategory(item);
+        if (!servicesByCategory.has(category)) servicesByCategory.set(category, []);
+        servicesByCategory.get(category).push(item);
+      }
+      const categories = [...servicesByCategory.keys()];
+      const service = servicesById.get(selected);
+      const previous = bookingCategory.value;
+      const category = service ? serviceCategory(service) : servicesByCategory.has(previous) ? previous
+        : categories.includes("Masajes") ? "Masajes" : categories[0] || "";
+      updateOptions(bookingCategory, categories.map(name => new Option(name, name)), category);
+      categoryField.hidden = categories.length < 2;
+      bookingCategory.disabled = categories.length < 2;
+      showServiceChoices(service ? selected : "");
       renderPublicCatalog(services);
       catalogLoaded = true;
-      const hasSelection = Array.from(bookingService.options).some(option => option.value === selected);
-      bookingService.value = hasSelection ? selected : "";
       syncBookingFields();
-      if (requestedServiceId && !hasSelection) {
+      if (requestedServiceId && !service) {
         bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
       }
+      if (service && requestedServiceId && bookingDate.value) loadBookingSlots();
       requestedServiceId = "";
     } catch {
       servicesById.clear();
+      servicesByCategory.clear();
+      categoryField.hidden = true;
+      bookingCategory.disabled = true;
       bookingService.replaceChildren(new Option("Catálogo no disponible", "", true, true));
       bookingService.disabled = true;
       bookingDate.disabled = true;
@@ -379,11 +413,15 @@ function initBookingForm(bookingForm) {
     bookingTime.addEventListener("change", () => { if (bookingTime.value && !bookingTime.disabled) recordFunnel("slot_select"); });
     bookingForm.addEventListener("focusin", () => recordFunnel("booking_open"), { once: true });
   }
+  bookingCategory.addEventListener("change", () => {
+    showServiceChoices();
+    bookingService.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   bookingService.addEventListener("change", () => {
     if (bookingService.value) recordFunnel("service_select");
     if (!applyingRequestedService) requestedServiceId = "";
     syncBookingFields();
-    if (bookingDate.value && !bookingDate.disabled) loadBookingSlots();
+    loadBookingSlots();
   });
   function refreshBooking() {
     const disclosure = bookingForm.closest("details");
@@ -516,17 +554,19 @@ function initBookingForm(bookingForm) {
     const link = event.target.closest?.("[data-booking-service-id]");
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const serviceId = link.dataset.bookingServiceId;
-    const isAvailable = Array.from(bookingService.options).some(option => option.value === serviceId);
+    const selected = servicesById.get(serviceId);
+    const isAvailable = Boolean(selected);
     requestedServiceId = serviceId;
     applyingRequestedService = true;
-    bookingService.value = isAvailable ? serviceId : "";
-    bookingService.dispatchEvent(new Event("change"));
+    if (selected) bookingCategory.value = serviceCategory(selected);
+    showServiceChoices(isAvailable ? serviceId : "");
+    bookingService.dispatchEvent(new Event("change", { bubbles: true }));
     applyingRequestedService = false;
     if (!isAvailable && catalogLoaded) {
       requestedServiceId = "";
       bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
     }
-    bookingService.focus({ preventScroll: true });
+    if (!bookingService.disabled) bookingService.focus({ preventScroll: true });
   });
 }
 
