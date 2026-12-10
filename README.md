@@ -14,8 +14,11 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 - [MINI-TOSI.md](MINI-TOSI.md): vista previa, animaciones y configuración de la mascota.
 - [Plan de QA](docs/QA-PLAN.md), [resultados](docs/QA-RESULTS.md) y [pendientes](docs/KNOWN-ISSUES.md): validación intensiva de TOSI-012.
 - [Entrega local TOSI-019 a TOSI-025](docs/MASTER-REVIEW.md): alcance verificado, riesgos y pasos previos a cualquier publicación.
+- [Consolidación](docs/CONSOLIDATION-STATUS.md): inventario, estado de TOSI-026, matriz del candidato y solicitud de staging.
 
 ## Bitácora
+
+- **Candidato local:** combina el SEO publicado y los módulos comerciales con nombre persistido, contingencia 503, observaciones administrativas y correcciones visuales. No publicado ni certificado por las corridas de otro SHA.
 
 - **Publicación Cloudflare, 2026-12-09:** Worker `tosilab`, versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f` al 100 %, compilada desde `3458a7f824757b359142c135ca41879a1ccc5818` en `integration/consolidacion` con `node reorganizar.cjs` y Wrangler 4.171.0. Incluye Agenda, Estadísticas, el pulido de la interfaz, Mini Tosi y Google Calendar. Punto de reversión de código: `6508ca26-65ab-43cc-bf2d-a5a6fa2ba5ba`.
 - **Verificación de publicación:** Inicio, Enlaces, Masajes, Agenda y los recursos principales coincidieron por SHA-256 con el paquete en `workers.dev`; el catálogo público respondió 200. Respaldo privado previo verificado con `integrity_check`. En producción se confirmó `calendar-event-v5` una vez, la columna en ambas tablas y `quick_check` correcto. Se conservaron los cuatro secretos existentes, sin imprimir sus valores. No se crearon turnos ni se invocó el webhook en la verificación. El dominio personalizado figura asignado pero devolvió NXDOMAIN; no se cambiaron rutas ni DNS.

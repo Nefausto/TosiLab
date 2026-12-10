@@ -328,6 +328,8 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 
 ## Reglas para futuras tareas
 
+- Verificar la [matriz de consolidación](docs/CONSOLIDATION-STATUS.md) antes de publicar. TOSI-027, TOSI-030, reconciliación de Calendar y TOSI-028 se mantienen como entregas independientes.
+
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
 - Cada mejora funcional debe incluir pruebas pertinentes y registrar su resultado real.
 - Cada modificación aprobada debe quedar registrada en Git; revisar el diff y excluir secretos, bases locales y artefactos generados.

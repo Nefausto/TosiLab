@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Candidato local consolidado
+- Se trasladaron SEO, branding y cambios visuales seleccionados sin perder la base de gestión. Se incorporó TOSI-029, la contingencia 503 sin caché y observaciones públicas exclusivamente administrativas. Las pruebas prolongadas en curso usan un SHA distinto; no se declara certificado ni publicado. [Evidencia y etapas pendientes](docs/CONSOLIDATION-STATUS.md).
+
 ## TOSI-026: recuperación del medidor de QA
 - El SOAK histórico quedó detenido al desaparecer un WAL entre la enumeración y la lectura de tamaño. El medidor registra cero para ese archivo temporal si desaparece, sin silenciar fallos de acceso, E/S ni archivos de base faltantes. Tres pruebas específicas cubren la contabilización, la carrera y la propagación de errores. Sin cambios en el código de producción ni en la evidencia anterior.
 
