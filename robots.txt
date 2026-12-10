@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /api/agenda/
+Sitemap: https://tosilab.com.ar/sitemap.xml
