@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-030 · Reprogramación local
+- Editor privado de turnos activos con disponibilidad validada al guardar, duración de catálogo, ficha y observaciones administrativas. Conserva identificador, vencimiento e importe; protege los vínculos con caja y vouchers.
+- Auditoría transaccional y Calendar simulado sobre el evento existente. 118 pruebas Node, restauración de dos bases ficticias y regresión Chromium/Wrangler a 390 y 1440 px aprobadas. Sin publicación en Cloudflare.
+
 ## Candidato local de cambios aprobados
 - Turnera con búsqueda y categorías visibles, sin Plan de atención; disponibilidad y consulta por Voucher conservadas.
 - Importes filtrados de Historial; campañas con UTM, destino y QR; mejoras de Finanzas y Vouchers, incluidas plantillas y fechas corregibles.

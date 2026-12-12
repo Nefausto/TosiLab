@@ -725,7 +725,13 @@ async function verify(cli, browserType) {
     async function moveBooking(time) {
       await bookingRow.getByRole("button", { name: "Reprogramar", exact: true }).click();
       await reschedule.locator('[name="to_time"]').fill(time);
-      await reschedule.getByRole("button", { name: "Guardar horario" }).click();
+      const save = reschedule.getByRole("button", { name: "Guardar cambios" });
+      const box = await reschedule.boundingBox();
+      assert.ok(box && box.width <= admin.viewportSize().width, "reschedule dialog fits the viewport");
+      const note = reschedule.locator('[name="admin_note"]');
+      await note.fill("Observación administrativa ficticia.");
+      if (time === newTime) await admin.screenshot({ path: path.join(dir, "reprogramacion.png") });
+      await save.click();
       await reschedule.waitFor({ state: "hidden" });
       await bookingRow.getByText(new RegExp("^" + time)).first().waitFor();
       const moved = (await api(week, { admin: true })).days[0].rows.find(row => row.id === id);
@@ -734,7 +740,18 @@ async function verify(cli, browserType) {
     }
     await moveBooking(newTime);
     await moveBooking("09:00");
+    await bookingRow.getByRole("button", { name: "Reprogramar", exact: true }).click();
+    await reschedule.getByRole("button", { name: "Guardar cambios" }).waitFor();
+    await reschedule.locator("[data-reschedule-history] summary").click();
+    assert.equal(await reschedule.locator('[name="admin_note"]').inputValue(), "Observación administrativa ficticia.");
+    assert.equal(await reschedule.locator("[data-reschedule-history-list] li").count(), 2);
     const picker = admin.locator("#client-picker");
+    await reschedule.getByRole("button", { name: "Elegir ficha", exact: true }).click();
+    await picker.getByRole("button", { name: /Demo QA/ }).click();
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(await reschedule.locator('[name="client_name"]').inputValue(), "Demo QA");
+    await reschedule.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await reschedule.waitFor({ state: "hidden" });
     await admin.getByRole("button", { name: "Nuevo turno", exact: true }).click();
     const manual = admin.locator("#manual-booking");
     await manual.locator("[name=service] option").filter({ hasText: fixtureCatalog[0].name }).waitFor({ state: "attached" });

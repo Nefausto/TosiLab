@@ -376,6 +376,29 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .dialog-status { color: var(--muted); padding: 0 24px 16px; }
 .dialog-status[data-kind="error"] { color: var(--field-invalid); }
 .dialog-status:empty { display: none; }
+.reschedule-summary {
+  margin: 0;
+  color: var(--navy);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reschedule-client {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reschedule-client span, .reschedule-hint, .reschedule-history li, .reschedule-form small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.reschedule-client button { min-height: var(--field-height); }
+.reschedule-hint { margin: 0; }
+.reschedule-history { padding-block: 8px; border-top: 1px solid var(--line); }
+.reschedule-history summary { cursor: pointer; font-weight: 700; }
+.reschedule-history ol { margin: 8px 0 0; padding-inline-start: 20px; }
+.reschedule-history li + li { margin-block-start: 6px; }
 
 /* Shared styling for native controls, including fields added by agenda-admin.js. */
 .layout {

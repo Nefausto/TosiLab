@@ -147,13 +147,14 @@ test("moving a confirmed booking keeps its external event ID and updates its hou
   const booking = await f.booking("09:00");
   await f.settle();
   const original = f.record(booking.id);
-  const target = { previous_time: "09:00", to_day: "2026-12-10", to_time: "10:00" };
+  const target = { previous_time: "09:00", to_day: "2026-12-10", to_time: "10:00", admin_note: "Coordinación privada de prueba" };
   assert.equal((await f.change(booking.id, "rescheduleBooking", target)).status, 200);
   await f.settle();
   assert.deepEqual(f.sent.map(payload => payload.action), ["create", "update"]);
   assert.equal(f.sent[1].eventId, original.google_calendar_event_id);
   assert.equal(f.sent[1].startIso, "2026-12-10T10:00:00-03:00");
   assert.equal(f.sent[1].endIso, "2026-12-10T11:00:00-03:00");
+  assert.doesNotMatch(JSON.stringify(f.sent[1]), /Coordinación privada de prueba|admin_note/);
   assert.equal(f.record(booking.id).google_calendar_event_id, original.google_calendar_event_id);
   assert.equal((await f.change(booking.id, "rescheduleBooking", target)).status, 409);
   await f.settle();

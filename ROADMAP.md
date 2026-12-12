@@ -332,7 +332,7 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 
 ### Gestión de turnos: avance posterior al candidato local
 
-- **TOSI-030, en desarrollo:** fecha y hora editables en turnos activos. El horario anterior, ID, importe histórico, retención y vínculo con Calendar se conservan o registran según corresponda. Pendientes: servicio y duración por catálogo, cambio de ficha, observaciones privadas y validación final del módulo.
+- **TOSI-030, implementación local:** edición de fecha, hora, servicio, nombre, ficha y observaciones administrativas. Se conserva el ID, importe acordado y vencimiento; se protegen los vínculos con caja y vouchers. Calendar simulado usa el evento existente. Queda fuera de este módulo la conciliación real de Calendar y los turnos vinculados a packs, que se prueban con sus propios módulos.
 - **TOSI-027, pendiente:** separar contrato y sesiones: un importe por pack, un turno por sesión con horario y un cupo sin turno para cada sesión pendiente de coordinar. Implementar la retención de varias franjas de forma transaccional; no inferir cantidades de packs existentes ni modificar precios históricos. Integrar Agenda, Clientes, Historial, Finanzas y Calendar y probar la conciliación antes de publicar.
 - **Calendar, Biblioteca y TOSI-028, pendientes:** conciliación manual sin eventos duplicados; biblioteca sincronizada entre dispositivos con cambios conservados en SQLite; después Pacientes, Rutinas y Anamnesis. El uso clínico real requiere la revisión específica de privacidad y recuperación. Design Lab descartado.
 

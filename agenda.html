@@ -252,7 +252,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=27">
+  <link rel="stylesheet" href="/agenda-panel.css?v=28">
 </head>
 <body>
   <div class="layout">
@@ -390,11 +390,29 @@
         </dialog>
         <dialog class="panel-dialog panel-dialog-compact" id="reschedule-booking" aria-labelledby="reschedule-booking-title">
           <div class="dialog-heading"><h2 id="reschedule-booking-title">Reprogramar turno</h2></div>
-          <form class="catalog-editor" data-reschedule-booking>
-            <p class="wide" data-reschedule-summary></p>
+          <form class="catalog-editor reschedule-form" data-reschedule-booking>
+            <p class="wide reschedule-summary" data-reschedule-summary></p>
             <label>Fecha <input name="to_day" type="date" required></label>
             <label>Hora <input name="to_time" type="time" step="300" required></label>
-            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar horario</button></div>
+            <label class="wide">Servicio
+              <select name="to_service" aria-describedby="reschedule-service-hint"></select>
+              <small id="reschedule-service-hint">Si cambiás el servicio, se conserva el importe acordado.</small>
+            </label>
+            <label class="wide">Nombre del cliente <input name="client_name" type="text" maxlength="80" autocomplete="off"></label>
+            <div class="wide reschedule-client">
+              <span data-reschedule-client></span>
+              <button type="button" data-reschedule-picker aria-haspopup="dialog" aria-controls="client-picker">Elegir ficha</button>
+            </div>
+            <p class="wide reschedule-hint" data-reschedule-protected hidden>Hay movimientos registrados. Podés cambiar el horario, pero no el servicio ni la ficha vinculada.</p>
+            <label class="wide">Observaciones administrativas
+              <textarea name="admin_note" rows="3" maxlength="500" aria-describedby="reschedule-note-hint"></textarea>
+              <small id="reschedule-note-hint">Solo para coordinar el turno. No incluyas información de salud.</small>
+            </label>
+            <details class="wide reschedule-history" data-reschedule-history hidden>
+              <summary>Cambios anteriores</summary>
+              <ol data-reschedule-history-list></ol>
+            </details>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar cambios</button></div>
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
@@ -703,6 +721,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=consolidado-23"></script>
+  <script src="/agenda-admin.js?v=consolidado-24"></script>
 </body>
 </html>
