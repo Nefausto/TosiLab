@@ -32,8 +32,9 @@ const quickDuration = document.querySelector("[data-quick-block-duration]");
 const calendarGrid = document.querySelector("[data-calendar-grid]");
 const localExercises = document.documentElement.hasAttribute("data-local-exercises") &&
   ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-const exercisesTitle = localExercises ? "Pacientes y Rutinas" : "Biblioteca de ejercicios";
-document.querySelector('nav a[href="#ejercicios"] span').textContent = exercisesTitle;
+const exercisesTitle = "Pacientes y Rutinas";
+document.querySelector("[data-exercise-status]").hidden = localExercises;
+document.querySelector("[data-exercise-notice]").hidden = localExercises;
 const panelTopline = document.querySelector("[data-panel-topline]");
 const panelClock = panelTopline.querySelector("[data-panel-clock]");
 const openBlock = document.querySelector("[data-open-block]");
@@ -1426,8 +1427,8 @@ async function showSection(hash) {
   if (exercises) {
     const frame = exercisePanel.querySelector("iframe");
     if (!frame.hasAttribute("src")) {
-      frame.title = exercisesTitle;
-      frame.src = "/ejercicios-demo.html?v=9";
+      frame.title = localExercises ? exercisesTitle : "Biblioteca de ejercicios";
+      frame.src = "/ejercicios-demo.html?v=10";
     }
   }
   document.querySelector("#captacion").hidden = !acquisition;

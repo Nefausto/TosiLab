@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Preparación del panel operativo
+- Menú agrupado en escritorio y móvil. Pacientes y Rutinas indica que está en desarrollo y abre la biblioteca de consulta; se retiran las acciones de edición solo por navegador del paquete operativo. Producción no modificada.
+
 ## Candidato local de cambios aprobados
 - Turnera con búsqueda y categorías visibles, sin Plan de atención; disponibilidad y consulta por Voucher conservadas.
 - Importes filtrados de Historial; campañas con UTM, destino y QR; mejoras de Finanzas y Vouchers, incluidas plantillas y fechas corregibles.

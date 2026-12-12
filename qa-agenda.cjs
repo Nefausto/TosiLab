@@ -524,13 +524,16 @@ async function verify(cli, browserType) {
     await libraryPage.goto(base + "/agenda#ejercicios");
     await libraryPage.locator("#agenda-key").waitFor();
     assert.equal(await libraryPage.locator("#ejercicios iframe").getAttribute("src"), null);
-    async function openLibrary(total) {
-      await libraryPage.locator("#agenda-key").fill(key);
-      await libraryPage.getByRole("button", { name: "Ingresar", exact: true }).click();
-      await libraryPage.frameLocator("#ejercicios iframe").locator("#library-count").filter({ hasText: "de " + total }).waitFor();
-    }
-    await openLibrary(400);
+    await libraryPage.locator("#agenda-key").fill(key);
+    await libraryPage.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await libraryPage.getByRole("heading", { name: "Pacientes y Rutinas" }).waitFor();
+    assert.deepEqual(await libraryPage.locator(".panel-nav-label").allTextContents(), ["Gestión", "Comercial", "Análisis"]);
+    assert.ok(await libraryPage.locator(".panel-nav-label").first().isVisible());
+    const patientLink = libraryPage.getByRole("link", { name: /Pacientes y Rutinas.*En desarrollo/ });
+    assert.equal(await patientLink.getAttribute("aria-current"), "page");
+    await libraryPage.locator("[data-exercise-notice]").waitFor();
     const library = libraryPage.frameLocator("#ejercicios iframe");
+    await library.locator("#library-count").filter({ hasText: "400 de 400" }).waitFor();
     assert.equal(await library.locator("#person-picker").isVisible(), false);
     assert.equal(await library.locator('[data-filter="hip"], [data-filter="knee"]').count(), 0);
     await library.locator("#exercise-limb").selectOption("lower");
@@ -539,26 +542,12 @@ async function verify(cli, browserType) {
     assert.ok(parseInt(await library.locator("#library-count").innerText(), 10) > 0, "the hip region returns exercises");
     await library.locator("#exercise-region").selectOption({ label: "Rodilla" });
     assert.match(await library.locator("#library-count").innerText(), /40 de 400/);
-    await library.locator("#exercise-limb").selectOption("");
-    await library.locator("#new-exercise").click();
-    const exerciseName = "Ejercicio ficticio QA";
-    const libraryEditor = library.locator("#library-editor");
-    await libraryEditor.locator('[name="name"]').fill(exerciseName);
-    await libraryEditor.locator('[name="description"]').fill("Descripción inicial ficticia.");
-    await libraryEditor.locator("#save-library-edit").click();
-    await library.locator("#exercise-query").fill(exerciseName);
-    await library.getByRole("button", { name: "Editar " + exerciseName }).click();
-    await libraryEditor.locator('[name="description"]').fill("Descripción editada ficticia.");
-    await libraryEditor.locator("#save-library-edit").click();
-    await libraryPage.reload();
-    await openLibrary(401);
-    await library.locator("#exercise-query").fill(exerciseName);
-    await library.getByRole("button", { name: "Editar " + exerciseName }).click();
-    assert.equal(await libraryEditor.locator('[name="description"]').inputValue(), "Descripción editada ficticia.");
-    await libraryEditor.locator("#cancel-library-edit").click();
-    await library.getByRole("button", { name: "Eliminar " + exerciseName }).click();
-    await libraryEditor.locator("#save-library-edit").click();
-    assert.match(await library.locator("#library-count").innerText(), /0 de 400/);
+    assert.equal(await library.locator("#new-exercise").isVisible(), false);
+    assert.equal(await library.locator("[data-edit-exercise]:visible, [data-delete-exercise]:visible").count(), 0);
+    assert.equal(await library.locator("[data-add-to-routine]:visible").count(), 0);
+    assert.equal(await libraryPage.evaluate(() => localStorage.getItem("tosilab.exercise-library.v1")), null);
+    assert.ok(await libraryPage.locator(".panel-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth));
+    await libraryPage.screenshot({ path: path.join(dir, "panel-operativo.png") });
     await libraryPage.close();
     async function openTurnera(route) {
       const page = await context.newPage();

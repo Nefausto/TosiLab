@@ -262,7 +262,7 @@
     const personPicker = document.querySelector("#person-picker");
     const localLibrary = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
     const libraryOnly = document.documentElement.hasAttribute("data-library-only") || !localLibrary;
-    const editLibrary = !libraryOnly || (window.isSecureContext && Boolean(window.frameElement?.closest("#ejercicios")));
+    const editLibrary = !libraryOnly;
     document.documentElement.toggleAttribute("data-library-only", libraryOnly);
     if (libraryOnly) document.title = "Biblioteca de ejercicios | TOSI LAB";
     const routinePicker = document.querySelector("#routine-picker");
