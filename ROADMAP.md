@@ -337,3 +337,9 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 - Actualizar README.md, AUDITORIA.md, ROADMAP.md y CHANGELOG.md cuando el cambio afecte su contenido.
 - No desplegar sin autorización expresa del usuario.
 - Mantener el alcance de la tarea aprobada; solicitar aprobación antes de decisiones técnicas no autorizadas.
+
+### TOSI-031 — Modalidades y lugares de atención
+
+- En desarrollo local: nuevas modalidades privadas en SQLite y configuración por servicio sin duplicar catálogo. Tarifas base: Casa $30.000, A domicilio $45.000 y Gabinete sin valor hasta definirlo ($35.000 o $40.000). Reglas independientes para tarifa, duración, costos directos/espacio, comisión, preparación y horario semanal.
+- Siguiente: al crear un turno en Agenda, seleccionar modalidad y guardar un snapshot del nombre, tarifa sugerida, importe acordado y costos previstos. Verificar intersección con horarios y excepciones de Agenda, y buffers de traslado sin pedir direcciones. Conservar código de servicio e integridad al reprogramar o archivar.
+- Después: sumar cobros manuales y gastos reales al libro de Finanzas existente, con deduplicación por turno y operación. Separar previsión, acuerdo, caja y resultado real en Estadísticas. Agregar filtros en Agenda y seguimiento privado en Rutinas cuando se habilite ese módulo. No publicar domicilios ni presentar ejercicios como rehabilitación profesional.

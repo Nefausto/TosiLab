@@ -18,6 +18,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **TOSI-031 · Modalidades:** configuración privada por servicio en SQLite desde Servicios y packs → Lugares y tarifas. Este primer bloque no aplica tarifas ni horarios a turnos, no mueve caja ni procesa pagos y no publica ubicaciones. Ver [alcance y pasos siguientes](docs/MODALIDADES-ATENCION.md).
+
 - **Salida del panel operativo:** ver el [inventario por módulo y los controles de publicación](docs/PANEL-PRODUCCION.md). El menú conserva Gestión, Comercial y Análisis también en móvil. Pacientes y Rutinas se marca en desarrollo y solo ofrece la biblioteca de consulta hasta disponer de persistencia compartida y revisión de privacidad.
 
 - **TOSI-026 · Candidato local de cambios aprobados:** sobre `4f896d7`, incorpora selección directa en la turnera, importes históricos y potenciales, campañas, finanzas y edición/fechas de vouchers. Corrige el contraste del número del día en Agenda. Agenda incluye la Biblioteca de ejercicios (400 entradas, búsqueda y filtros anatómicos). Las altas, ediciones y bajas de ejercicios se guardan en el navegador, no en SQLite ni entre dispositivos. Pacientes y Rutinas sigue como demo local con datos ficticios. Design Lab y anamnesis/adjuntos excluidos. Catálogo comercial aprobado disponible como carga explícita para una base de prueba; no se copió la base previa ni se publicó.

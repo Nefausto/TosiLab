@@ -60,6 +60,49 @@ function controlledDay(now) {
   return date.toISOString().slice(0, 10);
 }
 
+test("modalities admin preserves prices and assignments per service, rejects stale writes, and does not expose them publicly", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const route = "admin/modalities";
+  assert.equal((await call(route)).status, 401);
+  const { modalities } = await call(route, null, true);
+  assert.deepEqual(modalities.map(({ id, default_price }) => [id, default_price]), [
+    ["casa", 30000], ["gabinete", null], ["domicilio", 45000]
+  ]);
+  const draft = { action: "save_modality", id: "gabinete", name: "Gabinete", default_price: 40000, active: true, revision: 1 };
+  assert.equal((await call(route, draft)).status, 401);
+  const updated = await call(route, draft, true);
+  assert.equal(updated.modality.default_price, 40000);
+  assert.equal((await call(route, draft, true)).status, 409);
+  assert.equal((await call(route, { action: "save_modality", default_price: 0, active: true, revision: 0, name: "gabinete" }, true)).status, 409);
+  const created = await call(route, { action: "save_modality", default_price: 0, active: true, revision: 0, name: "Espacio ficticio" }, true);
+  assert.equal(created.status, 201);
+  const rule = { action: "save_rule", service_id: "cuerpo-completo", modality_id: "gabinete", active: true, price: 35000,
+    duration_minutes: 45, direct_cost: 3000, space_cost: 2000, commission_bps: 1250, extra_minutes: 15, revision: 0,
+    weekly_hours: [{ weekday: 3, open_minute: 540, close_minute: 780 }] };
+  assert.equal((await call(route, { ...rule, weekly_hours: [...rule.weekly_hours, ...rule.weekly_hours] }, true)).status, 400);
+  assert.equal((await call(route, { ...rule, commission_bps: 10001 }, true)).status, 400);
+  assert.equal((await call(route, { ...rule, address: "este dato no debe guardarse" }, true)).status, 400);
+  assert.equal((await call(route, { ...rule, service_id: "no-existe" }, true)).status, 404);
+  const result = await call(route, rule, true);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers["Cache-Control"], "no-store");
+  assert.equal(result.assignments[0].price, 35000);
+  assert.equal(result.assignments[0].default_price, 40000);
+  assert.deepEqual(result.assignments[0].weekly_hours, rule.weekly_hours);
+  assert.equal((await call(route, rule, true)).status, 409);
+  const refreshed = client(db);
+  const independent = await refreshed(route + "?service=localizado", null, true);
+  assert.deepEqual(independent.assignments, []);
+  const saved = await refreshed(route + "?service=cuerpo-completo", null, true);
+  assert.equal(saved.assignments[0].extra_minutes, 15);
+  assert.equal((await refreshed(route, { ...draft, revision: 2, active: false }, true)).status, 200);
+  assert.equal((await refreshed(route + "?service=cuerpo-completo", null, true)).assignments[0].modality_active, 0);
+  assert.doesNotMatch(JSON.stringify(await refreshed("catalog")), /modality|direct_cost|space_cost|Espacio ficticio/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agenda_finance_movements").get().n, 0);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
 test("public holds require and preserve the name without exposing it or creating duplicate client records", async () => {
   const db = new DatabaseSync(":memory:");
   const call = client(db);

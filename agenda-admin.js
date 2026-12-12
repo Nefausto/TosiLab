@@ -61,6 +61,21 @@ const openCatalog = document.querySelector("[data-open-catalog]");
 const catalogTabs = document.querySelector("[data-catalog-tabs]");
 const blockDialog = blockForm.closest("dialog");
 const catalogDialog = catalogCreateForm.closest("dialog");
+const modalitiesDialog = document.querySelector("#catalog-modalities");
+const modalityForm = modalitiesDialog.querySelector("[data-modality-form]");
+const modalityRules = modalitiesDialog.querySelector("[data-modality-rules]");
+const modalityModes = [...modalitiesDialog.querySelectorAll("[data-modality-mode]")];
+const modalityHours = modalitiesDialog.querySelector("[data-modality-hours]");
+const modalityDayTemplate = modalityHours.querySelector("template");
+const modalityDays = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
+  .map((day, weekday) => {
+    const node = modalityDayTemplate.content.firstElementChild.cloneNode(true);
+    node.querySelector("span").textContent = day;
+    modalityHours.append(node);
+    return { weekday, open: node.querySelector("[data-open]"), from: node.querySelector("[data-from]"), to: node.querySelector("[data-to]") };
+  });
+let modalityState = [];
+let modalityAssignments = null;
 const quickCatalogDialog = document.querySelector("#quick-catalog");
 const editCatalogDialog = document.querySelector("#edit-catalog");
 passwordToggle.addEventListener("click", () => {
@@ -294,6 +309,9 @@ async function run(task, success, options = {}) {
       : error.status >= 500 ? "El servidor no pudo completar la solicitud. Revisá el estado antes de volver a intentar."
       : error.message === "duplicate" ? "Ya hay un servicio con ese nombre."
       : error.message === "catalog_full" ? "Llegaste al máximo de 100 opciones."
+      : error.message === "modality_input" ? "Revisá importes y horarios. El cierre debe ser posterior a la apertura y los minutos, múltiplos de cinco."
+      : error.message === "modality_conflict" ? "El nombre ya existe o la configuración cambió. Volvé a abrir el formulario."
+      : error.message === "modality_not_found" ? "La modalidad o el servicio ya no está disponible."
       : error.message === "price" ? "Ingresá un precio en pesos enteros o dejalo vacío."
       : error.message === "hours" || error.message === "settings" ? "Revisá intervalos y horarios. Usá múltiplos de 5 minutos y un cierre posterior a la apertura."
       : error.message === "exception" ? "Revisá la fecha y el rango de la excepción."
@@ -1735,6 +1753,133 @@ openBlock.addEventListener("click", () => {
   if (selectedDay && !blockDialog.open) blockForm.elements.day.value = selectedDay;
   openDialog(blockDialog);
 });
+function updateModalityFields() {
+  const fields = modalityForm.elements;
+  const row = modalityState.find(item => item.id === fields.id.value);
+  fields.name.value = row?.name ?? "";
+  fields.default_price.value = row?.default_price ?? "";
+  fields.active.checked = row ? Boolean(row.active) : true;
+}
+
+function fillModalityChoices(selected) {
+  const choices = modalityState.map(item => new Option(item.name + (item.active ? "" : " · Inactiva"), item.id));
+  modalityForm.elements.id.replaceChildren(...choices, new Option("Nueva modalidad", ""));
+  modalityForm.elements.id.value = selected ?? choices[0]?.value ?? "";
+  updateModalityFields();
+  modalityRules.elements.modality_id.replaceChildren(...choices.map(option => option.cloneNode(true)));
+}
+
+function updateModalityDays() {
+  modalityHours.disabled = !modalityRules.elements.custom_hours.checked;
+  for (const day of modalityDays) {
+    day.from.disabled = day.to.disabled = !day.open.checked;
+    day.from.required = day.to.required = day.open.checked;
+  }
+}
+
+function updateModalityRule() {
+  const fields = modalityRules.elements;
+  const rule = modalityAssignments?.assignments.find(item => item.modality_id === fields.modality_id.value);
+  const row = modalityState.find(item => item.id === fields.modality_id.value);
+  for (const name of ["price", "duration_minutes", "direct_cost", "space_cost"]) fields[name].value = rule?.[name] ?? "";
+  fields.price.placeholder = row?.default_price == null ? "Sin definir" : bookingPrice.format(row.default_price);
+  fields.commission.value = rule?.commission_bps == null ? "" : rule.commission_bps / 100;
+  fields.extra_minutes.value = rule?.extra_minutes ?? 0;
+  fields.active.checked = Boolean(rule?.active);
+  fields.custom_hours.checked = Array.isArray(rule?.weekly_hours);
+  for (const day of modalityDays) {
+    const hours = rule?.weekly_hours?.find(item => item.weekday === day.weekday);
+    day.open.checked = Boolean(hours);
+    day.from.value = hours ? timeLabel(hours.open_minute) : "";
+    day.to.value = hours ? timeLabel(hours.close_minute) : "";
+  }
+  updateModalityDays();
+}
+
+function loadModalityRules() {
+  const selected = modalityRules.elements.service_id.value;
+  const submit = modalityRules.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  modalityAssignments = null;
+  if (!selected) return;
+  run(async () => {
+    const service = modalityRules.elements.service_id;
+    service.disabled = true;
+    try {
+      modalityAssignments = await request("/modalities?service=" + encodeURIComponent(selected));
+      updateModalityRule();
+      submit.disabled = false;
+    } finally { service.disabled = false; }
+  });
+}
+
+function showModalityMode(mode) {
+  modalityForm.hidden = mode !== "modalities";
+  modalityRules.hidden = mode !== "rules";
+  for (const button of modalityModes) button.setAttribute("aria-pressed", String(button.dataset.modalityMode === mode));
+}
+
+document.querySelector("[data-open-modalities]").addEventListener("click", () => {
+  if (busy) return;
+  showModalityMode("modalities");
+  const submit = modalityForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  for (const button of modalityModes) button.disabled = true;
+  openDialog(modalitiesDialog);
+  run(async () => {
+    modalityState = (await request("/modalities")).modalities;
+    fillModalityChoices();
+    modalityRules.elements.service_id.replaceChildren(...currentCatalog
+      .filter(service => !service.archived && service.service_type !== "gift_card")
+      .map(service => new Option(service.name, service.id)));
+    submit.disabled = false;
+    for (const button of modalityModes) button.disabled = false;
+  });
+});
+for (const button of modalityModes) button.addEventListener("click", () => {
+  if (busy || button.getAttribute("aria-pressed") === "true") return;
+  const mode = button.dataset.modalityMode;
+  showModalityMode(mode);
+  if (mode === "rules") loadModalityRules();
+});
+modalityForm.elements.id.addEventListener("change", updateModalityFields);
+modalityRules.elements.service_id.addEventListener("change", loadModalityRules);
+modalityRules.elements.modality_id.addEventListener("change", updateModalityRule);
+modalityRules.elements.custom_hours.addEventListener("change", updateModalityDays);
+for (const day of modalityDays) day.open.addEventListener("change", updateModalityDays);
+const optionalNumber = value => value === "" ? null : Number(value);
+modalityForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const fields = modalityForm.elements;
+  const id = fields.id.value;
+  const existing = modalityState.find(item => item.id === id);
+  run(async () => {
+    const { modality } = await request("/modalities", { action: "save_modality", ...(id ? { id } : {}),
+      revision: existing?.revision ?? 0, name: fields.name.value, default_price: optionalNumber(fields.default_price.value),
+      active: fields.active.checked });
+    modalityState = existing ? modalityState.map(item => item.id === modality.id ? modality : item) : [...modalityState, modality];
+    fillModalityChoices(modality.id);
+  }, "Modalidad guardada.");
+});
+modalityRules.addEventListener("submit", event => {
+  event.preventDefault();
+  const fields = modalityRules.elements;
+  if (modalityAssignments?.service.id !== fields.service_id.value) return;
+  const value = name => optionalNumber(fields[name].value);
+  const prior = modalityAssignments.assignments.find(item => item.modality_id === fields.modality_id.value);
+  const weekly_hours = fields.custom_hours.checked ? modalityDays.filter(day => day.open.checked).map(day => ({
+    weekday: day.weekday, open_minute: minutes(day.from.value), close_minute: minutes(day.to.value)
+  })) : null;
+  run(async () => {
+    modalityAssignments = await request("/modalities", { action: "save_rule", service_id: fields.service_id.value,
+      modality_id: fields.modality_id.value, revision: prior?.revision ?? 0, active: fields.active.checked,
+      price: value("price"), duration_minutes: value("duration_minutes"), direct_cost: value("direct_cost"), space_cost: value("space_cost"),
+      commission_bps: fields.commission.value === "" ? null : Math.round(Number(fields.commission.value) * 100),
+      extra_minutes: value("extra_minutes"), weekly_hours });
+    updateModalityRule();
+  }, "Configuración guardada.");
+});
+
 openCatalog.addEventListener("click", () => openDialog(catalogDialog));
 openClient.addEventListener("click", () => withClientUI(ui => ui.edit()));
 openCampaign.addEventListener("click", () => { if (!busy) attributionView?.openCampaign(); });
@@ -1781,7 +1926,7 @@ renameForm.addEventListener("submit", event => {
     selectDay(day, id);
   }, "Nombre actualizado.");
 });
-for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
+for (const dialog of [blockDialog, catalogDialog, modalitiesDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
   dialog.addEventListener("click", event => {
     if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
   });

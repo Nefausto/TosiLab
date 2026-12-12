@@ -7,6 +7,7 @@ const { createFinance, migrateFinance } = require("./agenda-finance.js");
 const { createFollowups, migrateFollowups } = require("./agenda-followups.js");
 const { initFunnel, createFunnel, isLoopback } = require("./agenda-funnel.js");
 const { migratePlanning, createPlanning, observedGoals, validId: validGoalId } = require("./agenda-planning.js");
+const { migrateModalities, createModalities } = require("./agenda-modalities.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -454,6 +455,8 @@ function createAgenda(database, adminKey, options = {}) {
     // Analytics must not prevent Agenda from starting.
   }
   migratePlanning(database, transact, now());
+  migrateModalities(database, transact, now());
+  const modalities = createModalities(database, transact);
   const planning = createPlanning(database, transact, validDay, (from, to, clock) => {
     const period = parsePeriod(new URLSearchParams({ period: "custom", from, to }), clock.day);
     let funnelData;
@@ -567,6 +570,7 @@ function createAgenda(database, adminKey, options = {}) {
     const hold = url.pathname === "/api/agenda/hold";
     const publicCatalog = url.pathname === "/api/agenda/catalog";
     const adminCatalog = url.pathname === "/api/agenda/admin/catalog";
+    const adminModalities = url.pathname === "/api/agenda/admin/modalities";
     const adminSettings = url.pathname === "/api/agenda/admin/settings";
     const adminHistory = url.pathname === "/api/agenda/admin/history";
     const adminStatistics = url.pathname === "/api/agenda/admin/statistics";
@@ -591,7 +595,7 @@ function createAgenda(database, adminKey, options = {}) {
         return json(response, result.status, result.body);
       } catch { return json(response, 503, { error: "funnel_unavailable" }); }
     }
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning;
+    const adminOperation = admin || adminCatalog || adminModalities || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -648,6 +652,10 @@ function createAgenda(database, adminKey, options = {}) {
       input = get ? { day: url.searchParams.get("day"), week: url.searchParams.get("week") } : await readBody(request);
     } catch {
       return json(response, 400, { error: "input" });
+    }
+    if (adminModalities) {
+      const result = get ? modalities.read(url.searchParams) : modalities.write(input, requestNow);
+      return json(response, result.status, result.body);
     }
     if (adminClients) {
       const result = get ? clients.list(url.searchParams, requestNow) : clients.write(input, requestNow);

@@ -527,3 +527,16 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
   border: 0;
 }
 .panel-topline:has([data-panel-crumb][hidden]) { justify-content: flex-end; }
+
+.modality-switch { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 24px 0; }
+.modality-switch button { min-height: 44px; }
+.modality-switch button[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.panel-dialog .catalog-editor[hidden] { display: none; }
+.modality-hours { border-block-start: 1px solid var(--line); padding-block-start: 10px; }
+.modality-hours summary { cursor: pointer; font-weight: 700; min-height: 44px; align-content: center; }
+.modality-hours fieldset { border: 0; margin: 8px 0 0; padding: 0; min-width: 0; }
+.modality-hours fieldset:disabled { display: none; }
+.modality-hours-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding-block: 8px; }
+.modality-hours-row > :first-child { grid-column: 1 / -1; }
+.modality-hours-row:has([data-open]:not(:checked)) > label:not(.checks) { display: none; }
+@media (max-width: 520px) { .modality-switch { padding-inline: 16px; } }

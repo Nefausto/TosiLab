@@ -102,7 +102,7 @@ async function verify(cli, browserType) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
-  for (const file of ["ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs"]) {
+  for (const file of ["ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-modalities.js"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -549,6 +549,42 @@ async function verify(cli, browserType) {
     assert.ok(await libraryPage.locator(".panel-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth));
     await libraryPage.screenshot({ path: path.join(dir, "panel-operativo.png") });
     await libraryPage.close();
+    const modalityPage = await context.newPage();
+    modalityPage.on("pageerror", error => errors.push(error.message));
+    await modalityPage.goto(base + "/agenda#servicios");
+    await modalityPage.locator("#agenda-key").fill(key);
+    await modalityPage.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await modalityPage.getByRole("button", { name: "Lugares y tarifas" }).click();
+    const modalityDialog = modalityPage.getByRole("dialog", { name: "Lugares y tarifas" });
+    const baseForm = modalityDialog.locator("[data-modality-form]");
+    await baseForm.locator('[name="id"]').selectOption("gabinete");
+    assert.equal(await baseForm.locator('[name="default_price"]').inputValue(), "");
+    await baseForm.locator('[name="default_price"]').fill("40000");
+    await baseForm.getByRole("button", { name: "Guardar modalidad" }).click();
+    await modalityDialog.getByText("Modalidad guardada.", { exact: true }).waitFor();
+    await modalityDialog.getByRole("button", { name: "Por servicio" }).click();
+    const rules = modalityDialog.locator("[data-modality-rules]");
+    await rules.locator('[name="service_id"]').selectOption(service);
+    await rules.locator('[name="modality_id"]').selectOption("gabinete");
+    await rules.locator('[name="active"]').check();
+    await rules.locator('[name="price"]').fill("35000");
+    await rules.locator('[name="duration_minutes"]').fill("45");
+    await rules.locator('[name="space_cost"]').fill("3000");
+    await rules.locator('[name="extra_minutes"]').fill("15");
+    await rules.getByText("Disponibilidad por día", { exact: true }).click();
+    await rules.locator('[name="custom_hours"]').check();
+    const monday = rules.locator(".modality-hours-row").filter({ hasText: "Lunes" });
+    await monday.locator("[data-open]").check();
+    await monday.locator("[data-from]").fill("09:00");
+    await monday.locator("[data-to]").fill("15:00");
+    await rules.getByRole("button", { name: "Guardar configuración" }).click();
+    await modalityDialog.getByText("Configuración guardada.", { exact: true }).waitFor();
+    const modes = await api("admin/modalities?service=" + encodeURIComponent(service), { admin: true });
+    assert.equal(modes.assignments.find(item => item.modality_id === "gabinete").price, 35000);
+    assert.deepEqual(modes.assignments[0].weekly_hours, [{ weekday: 1, open_minute: 540, close_minute: 900 }]);
+    assert.ok(await modalityDialog.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
+    await modalityPage.screenshot({ path: path.join(dir, "modalidades.png") });
+    await modalityPage.close();
     async function openTurnera(route) {
       const page = await context.newPage();
       page.on("pageerror", error => errors.push(error.message));

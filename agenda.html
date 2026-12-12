@@ -252,7 +252,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=panel-28">
+  <link rel="stylesheet" href="/agenda-panel.css?v=modalidades-1">
 </head>
 <body>
   <div class="layout">
@@ -419,9 +419,52 @@
             <label>Categoría <select data-catalog-category><option value="">Todas</option></select></label>
             <label>Estado <select data-catalog-state><option value="">Sin archivar</option><option value="visible">Visibles</option><option value="hidden">Ocultos</option><option value="archived">Archivados</option></select></label>
           </div>
+          <button type="button" data-open-modalities aria-haspopup="dialog" aria-controls="catalog-modalities">Lugares y tarifas</button>
         </div>
         <div class="catalog-grid" data-catalog-list></div>
         </div>
+        <dialog class="panel-dialog" id="catalog-modalities" aria-labelledby="catalog-modalities-title">
+          <div class="dialog-heading"><h2 id="catalog-modalities-title">Lugares y tarifas</h2></div>
+          <div class="modality-switch" role="group" aria-label="Configuración de lugares">
+            <button type="button" data-modality-mode="modalities" aria-pressed="true">Modalidades</button>
+            <button type="button" data-modality-mode="rules" aria-pressed="false">Por servicio</button>
+          </div>
+          <form class="catalog-editor" data-modality-form>
+            <label class="wide">Modalidad <select name="id"></select></label>
+            <label>Nombre <input name="name" maxlength="65" required></label>
+            <label>Tarifa base (ARS) <input name="default_price" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="Sin definir"></label>
+            <label class="checks wide"><input name="active" type="checkbox"> Activa</label>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button class="primary" type="submit">Guardar modalidad</button></div>
+          </form>
+          <form class="catalog-editor" data-modality-rules hidden>
+            <p class="wide panel-module-status">Estas reglas quedan guardadas; todavía no cambian la disponibilidad ni los importes de Agenda.</p>
+            <label>Servicio <select name="service_id" required></select></label>
+            <label>Modalidad <select name="modality_id" required></select></label>
+            <label class="checks wide"><input name="active" type="checkbox"> Disponible para este servicio</label>
+            <label>Tarifa específica (ARS) <input name="price" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="Tarifa base"></label>
+            <label>Duración (min) <input name="duration_minutes" type="number" min="5" max="720" step="5" inputmode="numeric" placeholder="Duración del servicio"></label>
+            <label>Gasto directo previsto (ARS) <input name="direct_cost" type="number" min="0" max="999999999" step="1" inputmode="numeric"></label>
+            <label>Costo previsto del espacio (ARS) <input name="space_cost" type="number" min="0" max="999999999" step="1" inputmode="numeric"></label>
+            <label>Comisión prevista (%) <input name="commission" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+            <label>Preparación adicional (min) <input name="extra_minutes" type="number" min="0" max="240" step="5" inputmode="numeric" value="0" required></label>
+            <details class="wide modality-hours">
+              <summary>Disponibilidad por día</summary>
+              <label class="checks"><input name="custom_hours" type="checkbox"> Usar horarios específicos</label>
+              <fieldset data-modality-hours disabled>
+                <legend>Franjas por día</legend>
+                <template>
+                  <div class="modality-hours-row">
+                    <label class="checks"><input type="checkbox" data-open> <span></span></label>
+                    <label>Desde <input data-from type="time" step="300"></label>
+                    <label>Hasta <input data-to type="text" inputmode="numeric" placeholder="15:00" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00"></label>
+                  </div>
+                </template>
+              </fieldset>
+            </details>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button class="primary" type="submit">Guardar configuración</button></div>
+          </form>
+          <p class="dialog-status" role="status" data-dialog-status></p>
+        </dialog>
         <dialog class="panel-dialog" id="advanced-catalog" aria-labelledby="catalog-dialog-title">
           <div class="dialog-heading"><h2 id="catalog-dialog-title">Crear servicio</h2><p>Se guarda como borrador oculto.</p></div>
           <form class="catalog-editor" data-catalog-create>
@@ -694,6 +737,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=panel-23"></script>
+  <script src="/agenda-admin.js?v=modalidades-1"></script>
 </body>
 </html>
