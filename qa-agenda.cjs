@@ -532,7 +532,11 @@ async function verify(cli, browserType) {
     await openLibrary(400);
     const library = libraryPage.frameLocator("#ejercicios iframe");
     assert.equal(await library.locator("#person-picker").isVisible(), false);
+    assert.equal(await library.locator('[data-filter="hip"], [data-filter="knee"]').count(), 0);
     await library.locator("#exercise-limb").selectOption("lower");
+    await library.locator("#exercise-region").selectOption({ label: "Cadera" });
+    assert.match(await library.locator("#library-count").innerText(), /^\d+ de 400/);
+    assert.ok(parseInt(await library.locator("#library-count").innerText(), 10) > 0, "the hip region returns exercises");
     await library.locator("#exercise-region").selectOption({ label: "Rodilla" });
     assert.match(await library.locator("#library-count").innerText(), /40 de 400/);
     await library.locator("#exercise-limb").selectOption("");
