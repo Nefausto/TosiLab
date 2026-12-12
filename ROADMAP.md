@@ -330,6 +330,12 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 
 - Verificar la [matriz de consolidación](docs/CONSOLIDATION-STATUS.md) antes de publicar. TOSI-027, TOSI-030, reconciliación de Calendar y TOSI-028 se mantienen como entregas independientes.
 
+### Gestión de turnos: avance posterior al candidato local
+
+- **TOSI-030, en desarrollo:** fecha y hora editables en turnos activos. El horario anterior, ID, importe histórico, retención y vínculo con Calendar se conservan o registran según corresponda. Pendientes: servicio y duración por catálogo, cambio de ficha, observaciones privadas y validación final del módulo.
+- **TOSI-027, pendiente:** separar contrato y sesiones: un importe por pack, un turno por sesión con horario y un cupo sin turno para cada sesión pendiente de coordinar. Implementar la retención de varias franjas de forma transaccional; no inferir cantidades de packs existentes ni modificar precios históricos. Integrar Agenda, Clientes, Historial, Finanzas y Calendar y probar la conciliación antes de publicar.
+- **Calendar, Biblioteca y TOSI-028, pendientes:** conciliación manual sin eventos duplicados; biblioteca sincronizada entre dispositivos con cambios conservados en SQLite; después Pacientes, Rutinas y Anamnesis. El uso clínico real requiere la revisión específica de privacidad y recuperación. Design Lab descartado.
+
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
 - Cada mejora funcional debe incluir pruebas pertinentes y registrar su resultado real.
 - Cada modificación aprobada debe quedar registrada en Git; revisar el diff y excluir secretos, bases locales y artefactos generados.

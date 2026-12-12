@@ -56,6 +56,9 @@ let clientsView, clientsModule, bookingClient;
 const renameForm = document.querySelector("[data-rename-booking]");
 const renameDialog = renameForm.closest("dialog");
 let renameTarget = null;
+const rescheduleForm = document.querySelector("[data-reschedule-booking]");
+const rescheduleDialog = rescheduleForm.closest("dialog");
+let rescheduleTarget = null;
 const openCatalog = document.querySelector("[data-open-catalog]");
 const catalogTabs = document.querySelector("[data-catalog-tabs]");
 const blockDialog = blockForm.closest("dialog");
@@ -390,6 +393,23 @@ function renderSlot(day, slot) {
         openDialog(renameDialog);
       });
       controls.append(rename);
+      const reschedule = element("button", "Reprogramar");
+      reschedule.type = "button";
+      reschedule.className = "action-quiet";
+      reschedule.setAttribute("aria-haspopup", "dialog");
+      reschedule.setAttribute("aria-controls", rescheduleDialog.id);
+      reschedule.addEventListener("click", () => {
+        if (busy || rescheduleDialog.open) return;
+        rescheduleTarget = { day, id: slot.id, previous_time: slot.time };
+        rescheduleForm.querySelector("[data-reschedule-summary]").textContent =
+          [slot.client_name || "Sin nombre registrado", slot.service_name_snapshot, dateFormat.format(asDate(day)), slot.time]
+            .filter(Boolean).join(" · ");
+        rescheduleForm.elements.to_day.min = dayFormat.format(new Date());
+        rescheduleForm.elements.to_day.value = day;
+        rescheduleForm.elements.to_time.value = slot.time;
+        openDialog(rescheduleDialog);
+      });
+      controls.append(reschedule);
       controls.append(bookingClientButton(slot, () => loadWeek(null, day)));
       controls.append(attributionButton("Atribución del turno", "booking", slot.id));
       controls.append(financeButton("Finanzas del turno", "booking", slot.id, slot.status));
@@ -1780,7 +1800,25 @@ renameForm.addEventListener("submit", event => {
     selectDay(day, id);
   }, "Nombre actualizado.");
 });
-for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
+rescheduleDialog.addEventListener("close", () => {
+  rescheduleTarget = null;
+  rescheduleForm.reset();
+});
+rescheduleForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!rescheduleTarget) return;
+  const { to_day, to_time } = Object.fromEntries(new FormData(rescheduleForm));
+  run(async () => {
+    await request("", { action: "rescheduleBooking", ...rescheduleTarget, to_day, to_time });
+    const { id } = rescheduleTarget;
+    selectedDay = to_day;
+    week = shift(to_day, -((asDate(to_day).getUTCDay() + 6) % 7));
+    rescheduleDialog.close();
+    await loadWeek(null, to_day);
+    selectDay(to_day, id);
+  }, "Turno reprogramado.");
+});
+for (const dialog of [blockDialog, catalogDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, rescheduleDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
   dialog.addEventListener("click", event => {
     if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
   });

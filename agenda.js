@@ -223,6 +223,10 @@ function cleanExpiredState(database, now, limits = defaultRateLimits, retentionM
         AND h.updated_at IS NOT NULL AND h.updated_at <= ?
         AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
     )`).run(now - retentionMs);
+    database.prepare(`DELETE FROM appointment_schedule_history WHERE appointment_id IN (
+      SELECT h.id FROM appointment_history h WHERE h.updated_at IS NOT NULL AND h.updated_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
+    )`).run(now - retentionMs);
     database.prepare(`DELETE FROM appointment_history WHERE status IN ('completed', 'cancelled', 'no_show', 'expired')
       AND updated_at IS NOT NULL AND updated_at <= ?`).run(now - retentionMs);
     database.prepare(`DELETE FROM security_attempts
@@ -330,6 +334,14 @@ function createAgenda(database, adminKey, options = {}) {
       service_price_snapshot INTEGER, service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER,
       start_at_ms INTEGER, end_at_ms INTEGER, prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS appointment_schedule_history (
+      sequence INTEGER PRIMARY KEY,
+      appointment_id TEXT NOT NULL,
+      previous_day TEXT NOT NULL, previous_time TEXT NOT NULL,
+      next_day TEXT NOT NULL, next_time TEXT NOT NULL,
+      changed_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS schedule_history_by_appointment ON appointment_schedule_history (appointment_id);
   `);
   if (!database.prepare("PRAGMA table_info(appointments)").all().some(column => column.name === "origin_key")) {
     database.exec("ALTER TABLE appointments ADD COLUMN origin_key TEXT");
@@ -937,6 +949,41 @@ function createAgenda(database, adminKey, options = {}) {
         duration_minutes: service?.duration_minutes ?? null, reason: result.reason });
     }
     if (get) return json(response, 200, dayView(day));
+
+    if (admin && action === "rescheduleBooking") {
+      const { to_day: targetDay, to_time: targetTime, previous_time: previousTime } = input;
+      const minute = timeToMinutes(targetTime);
+      if (typeof id !== "string" || !validDay(targetDay) || timeToMinutes(previousTime) == null ||
+          minute == null || minute % 5) return json(response, 400, { error: "slot" });
+      const result = transactionSync(database, () => {
+        const row = database.prepare(`SELECT * FROM appointments WHERE id = ? AND day = ? AND time = ?
+          AND record_type = 'booking' AND (status = 'confirmed' OR (status = 'pending' AND expires > ?))`)
+          .all(id, day, previousTime, requestNow)[0];
+        if (!row) return { error: "booking_not_editable" };
+        if (day === targetDay && previousTime === targetTime) return { ok: true, id, changed: false };
+        const duration = row.service_duration_snapshot;
+        const prep = row.prep_minutes_snapshot;
+        if (!Number.isInteger(duration) || duration <= 0) return { error: "duration_missing" };
+        const range = hoursFor(targetDay);
+        if (range.closed || minute < Number(range.open_minute) ||
+            minute + duration + prep > Number(range.close_minute)) return { error: "unavailable" };
+        const start = localTimeToEpoch(targetDay, minute, settings.timezone);
+        const end = localTimeToEpoch(targetDay, minute + duration, settings.timezone);
+        if (start == null || end == null || start <= requestNow ||
+            partsAt(end - 1, settings.timezone).day !== targetDay) return { error: "unavailable" };
+        if (overlapsAny({ start, end, prep }, activeRows(targetDay, requestNow).filter(entry => entry.id !== id))) {
+          return { error: "unavailable" };
+        }
+        database.prepare(`UPDATE appointments SET day = ?, time = ?, start_at_ms = ?, end_at_ms = ?, updated_at = ?
+          WHERE id = ?`).run(targetDay, targetTime, start, end, requestNow, id);
+        database.prepare(`INSERT INTO appointment_schedule_history
+          (appointment_id, previous_day, previous_time, next_day, next_time, changed_at) VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(id, day, previousTime, targetDay, targetTime, requestNow);
+        return { ok: true, id, changed: true };
+      });
+      if (result.changed) syncCalendar?.(id, "changed");
+      return json(response, result.ok ? 200 : 409, result);
+    }
 
     if (admin && action === "renameBooking") {
       if (typeof id !== "string") return json(response, 400, { error: "input" });

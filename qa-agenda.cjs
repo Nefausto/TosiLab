@@ -718,6 +718,22 @@ async function verify(cli, browserType) {
     await admin.locator(`[data-calendar-day="${day}"] .calendar-event[data-state="pending"]`).first().waitFor();
     await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).waitFor();
     assert.equal(await admin.locator('.metric-key[data-summary="pending"] + dd').innerText(), "2");
+    const bookingRow = bookingDay.locator(`[data-appointment="${id}"]`);
+    const newTime = (await api(availability)).available[0];
+    assert.ok(newTime && newTime !== "09:00");
+    const reschedule = admin.locator("#reschedule-booking");
+    async function moveBooking(time) {
+      await bookingRow.getByRole("button", { name: "Reprogramar", exact: true }).click();
+      await reschedule.locator('[name="to_time"]').fill(time);
+      await reschedule.getByRole("button", { name: "Guardar horario" }).click();
+      await reschedule.waitFor({ state: "hidden" });
+      await bookingRow.getByText(new RegExp("^" + time)).first().waitFor();
+      const moved = (await api(week, { admin: true })).days[0].rows.find(row => row.id === id);
+      assert.equal(moved.time, time);
+      assert.equal(moved.expires, pending.rows[0].expires);
+    }
+    await moveBooking(newTime);
+    await moveBooking("09:00");
     const picker = admin.locator("#client-picker");
     await admin.getByRole("button", { name: "Nuevo turno", exact: true }).click();
     const manual = admin.locator("#manual-booking");

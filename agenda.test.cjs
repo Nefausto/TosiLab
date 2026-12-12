@@ -60,6 +60,68 @@ function controlledDay(now) {
   return date.toISOString().slice(0, 10);
 }
 
+test("rescheduling preserves a pending booking and releases its old time only after a successful move", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const booking = await call("hold", { day, time: "09:00", service: "cuerpo-completo" });
+  const stored = db.prepare("SELECT * FROM appointments WHERE id = ?");
+  const before = stored.get(booking.id);
+  const draft = { action: "rescheduleBooking", id: booking.id, day, previous_time: "09:00", to_day: day };
+  assert.equal((await call("admin", { ...draft, to_time: "10:00" })).status, 401);
+  assert.equal((await call("admin", { action: "block", day, time: "11:00" }, true)).status, 201);
+  assert.equal((await call("admin", { ...draft, to_time: "11:00" }, true)).status, 409);
+  assert.deepEqual(stored.get(booking.id), before);
+  assert.equal(db.prepare("SELECT count(*) AS total FROM appointment_schedule_history").get().total, 0);
+  assert.equal((await call("admin", { ...draft, to_time: "10:00" }, true)).status, 200);
+  const after = stored.get(booking.id);
+  for (const field of ["id", "created_at", "expires", "status", "client_name", "service_id", "service_price_snapshot", "service_duration_snapshot", "prep_minutes_snapshot"]) {
+    assert.equal(after[field], before[field], field);
+  }
+  assert.equal(after.time, "10:00");
+  assert.equal(after.start_at_ms - before.start_at_ms, 3600000);
+  assert.equal(after.end_at_ms - before.end_at_ms, 3600000);
+  const history = db.prepare("SELECT * FROM appointment_schedule_history WHERE appointment_id = ?").get(booking.id);
+  assert.equal(history.previous_time, "09:00");
+  assert.equal(history.next_time, "10:00");
+  const availability = await call("availability?day=" + day);
+  assert.ok(availability.available.includes("09:00"));
+  assert.ok(!availability.available.includes("10:00"));
+  assert.equal((await call("admin", { action: "confirm", day, id: booking.id }, true)).status, 200);
+  assert.equal((await call("admin", { action: "complete", day, id: booking.id }, true)).status, 200);
+  assert.equal((await call("admin/history", null, true)).rows.find(row => row.id === booking.id).time, "10:00");
+  assert.equal((await call("admin", { ...draft, previous_time: "10:00", to_time: "13:00" }, true)).status, 409);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
+test("two moves to the same slot allow one winner and a failed audit rolls back the move", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  async function book(time) {
+    const result = await call("admin", { action: "createBooking", day, time, service: "cuerpo-completo",
+      status: "confirmed", client_name: "Persona ficticia" }, true);
+    assert.equal(result.status, 201);
+    return result.id;
+  }
+  const first = await book("09:00");
+  const second = await book("10:00");
+  const change = { action: "rescheduleBooking", day, to_day: day, to_time: "12:00" };
+  const select = db.prepare("SELECT time FROM appointments WHERE id = ?");
+  db.exec(`CREATE TRIGGER fail_schedule_audit BEFORE INSERT ON appointment_schedule_history
+    BEGIN SELECT RAISE(ABORT, 'fixture audit failure'); END`);
+  await assert.rejects(call("admin", { ...change, id: first, previous_time: "09:00" }, true), /fixture audit failure/);
+  assert.equal(select.get(first).time, "09:00");
+  db.exec("DROP TRIGGER fail_schedule_audit");
+  const outcomes = await Promise.all([
+    call("admin", { ...change, id: first, previous_time: "09:00" }, true),
+    call("admin", { ...change, id: second, previous_time: "10:00" }, true)
+  ]);
+  assert.deepEqual(outcomes.map(result => result.status).sort(), [200, 409]);
+  const winner = outcomes.find(result => result.ok).id;
+  assert.equal(select.get(winner).time, "12:00");
+  assert.equal(select.get(winner === first ? second : first).time, winner === first ? "10:00" : "09:00");
+  assert.equal(db.prepare("SELECT count(*) AS total FROM appointment_schedule_history").get().total, 1);
+});
+
 test("public holds require and preserve the name without exposing it or creating duplicate client records", async () => {
   const db = new DatabaseSync(":memory:");
   const call = client(db);

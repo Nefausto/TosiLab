@@ -142,6 +142,24 @@ function fixture(fetchMock, { db = new DatabaseSync(":memory:"), timeoutMs, enab
     settle: async () => { while (tasks.length) await Promise.all(tasks.splice(0)); } };
 }
 
+test("moving a confirmed booking keeps its external event ID and updates its hours once", async () => {
+  const f = fixture();
+  const booking = await f.booking("09:00");
+  await f.settle();
+  const original = f.record(booking.id);
+  const target = { previous_time: "09:00", to_day: "2026-12-10", to_time: "10:00" };
+  assert.equal((await f.change(booking.id, "rescheduleBooking", target)).status, 200);
+  await f.settle();
+  assert.deepEqual(f.sent.map(payload => payload.action), ["create", "update"]);
+  assert.equal(f.sent[1].eventId, original.google_calendar_event_id);
+  assert.equal(f.sent[1].startIso, "2026-12-10T10:00:00-03:00");
+  assert.equal(f.sent[1].endIso, "2026-12-10T11:00:00-03:00");
+  assert.equal(f.record(booking.id).google_calendar_event_id, original.google_calendar_event_id);
+  assert.equal((await f.change(booking.id, "rescheduleBooking", target)).status, 409);
+  await f.settle();
+  assert.equal(f.sent.length, 2);
+});
+
 test("Calendar matrix: pending and blocks skipped, confirmation once, rename persists replacement, terminal history retains IDs", async () => {
   let event = 0;
   const f = fixture(p => response(p.action === "delete" ? { ok: true, deleted: true }

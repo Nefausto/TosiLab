@@ -388,6 +388,16 @@
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
+        <dialog class="panel-dialog panel-dialog-compact" id="reschedule-booking" aria-labelledby="reschedule-booking-title">
+          <div class="dialog-heading"><h2 id="reschedule-booking-title">Reprogramar turno</h2></div>
+          <form class="catalog-editor" data-reschedule-booking>
+            <p class="wide" data-reschedule-summary></p>
+            <label>Fecha <input name="to_day" type="date" required></label>
+            <label>Hora <input name="to_time" type="time" step="300" required></label>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar horario</button></div>
+          </form>
+          <p class="dialog-status" role="status" data-dialog-status></p>
+        </dialog>
         <dialog class="panel-dialog panel-dialog-compact" id="rename-booking" aria-labelledby="rename-booking-title">
           <div class="dialog-heading"><h2 id="rename-booking-title">Editar nombre</h2></div>
           <form class="catalog-editor" data-rename-booking>
@@ -693,6 +703,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=consolidado-22"></script>
+  <script src="/agenda-admin.js?v=consolidado-23"></script>
 </body>
 </html>
