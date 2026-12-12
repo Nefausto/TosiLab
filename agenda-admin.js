@@ -30,7 +30,11 @@ const exceptionsList = document.querySelector("[data-exceptions-list]");
 const blockForm = document.querySelector("[data-block-form]");
 const quickDuration = document.querySelector("[data-quick-block-duration]");
 const calendarGrid = document.querySelector("[data-calendar-grid]");
+const localExercises = document.documentElement.hasAttribute("data-local-exercises") &&
+  ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+document.querySelector('nav a[href="#ejercicios"]').hidden = !localExercises;
 const panelTopline = document.querySelector("[data-panel-topline]");
+const panelClock = panelTopline.querySelector("[data-panel-clock]");
 const openBlock = document.querySelector("[data-open-block]");
 const openBooking = document.querySelector("[data-open-booking]");
 const bookingForm = document.querySelector("[data-manual-booking]");
@@ -72,6 +76,10 @@ const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "sh
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Bloqueado", completed: "Completado", cancelled: "Cancelado", no_show: "Ausente", expired: "Vencido", free: "Libre", elapsed: "Pasado" };
 const timestampFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
+const panelClockFormat = new Intl.DateTimeFormat("es-AR", {
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires"
+});
+let panelClockTimeout;
 let authorization = "";
 let busy = false;
 let statusTimeout;
@@ -81,6 +89,18 @@ let weekDays = [];
 let currentCatalog = [];
 let selectedDay = "";
 let catalogKind = "";
+
+function refreshPanelClock() {
+  clearTimeout(panelClockTimeout);
+  if (panelTopline.hidden || document.hidden) return;
+  const now = Date.now();
+  const value = panelClockFormat.format(now);
+  panelClock.textContent = value;
+  panelClock.dateTime = value;
+  panelClockTimeout = setTimeout(refreshPanelClock, 60000 - now % 60000);
+}
+
+document.addEventListener("visibilitychange", refreshPanelClock);
 
 function asDate(day) {
   return new Date(day + "T00:00:00Z");
@@ -153,7 +173,9 @@ function locked() {
   login.reset();
   signOutButton.hidden = navigation.hidden = true;
   panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = openClient.hidden = openCampaign.hidden = openVoucher.hidden = true;
-  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#captacion", "#finanzas", "#vouchers"]) document.querySelector(section).hidden = true;
+  clearTimeout(panelClockTimeout);
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#ejercicios", "#captacion", "#finanzas", "#vouchers"]) document.querySelector(section).hidden = true;
+  document.querySelector("#ejercicios iframe").removeAttribute("src");
   clientsView?.clear();
   attributionView?.clear();
   financeView?.clear();
@@ -290,9 +312,12 @@ async function run(task, success, options = {}) {
       : error.message === "finance_target_not_found" ? "No se encontró el turno, cliente o movimiento."
       : error.message === "finance_range_too_large" ? "Elegí un período más corto para consultar los movimientos."
       : error.message === "voucher_not_found" ? "No se encontró el voucher, turno o ficha. Revisá los datos."
+      : error.message === "voucher_dates_stale" ? "Las fechas cambiaron en otra edición. Volvé a abrir el voucher antes de corregirlas."
+      : error.message === "voucher_dates_prior_operation" ? "La emisión no puede quedar después de un cobro, canje u otra operación registrada."
+      : error.message === "voucher_dates_existing_redemption" ? "El vencimiento no puede quedar antes de un canje vigente ya registrado."
       : error.message === "voucher_conflict" ? "El voucher o el turno no admite esta operación. Revisá el saldo, el estado y el beneficiario."
       : error.message === "voucher_expired" ? "El voucher venció. Para canjearlo, registrá una excepción explícita."
-      : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio visible en las turneras y con duración configurada."
+      : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio activo, disponible para turnos y con duración configurada."
       : error.message === "slot" ? "Revisá el día y la hora. Elegí un horario futuro en múltiplos de 5 minutos."
       : error.message === "unavailable" ? "Ese horario no está libre o queda fuera de la atención. Elegí otro."
       : error.status === 409 ? "El turno cambió. La agenda muestra su estado actual."
@@ -421,13 +446,14 @@ function renderSlot(day, slot) {
 }
 
 function renderMetrics(container, entries) {
-  container.replaceChildren(...entries.map(([key, label, value]) => {
+  container.replaceChildren(...entries.map(([key, label, value, detail]) => {
     const item = element("div");
     item.className = "week-metric";
     const title = element("dt", label);
     title.className = "metric-key";
     title.dataset.summary = key;
     item.append(title, element("dd", String(value)));
+    if (detail) item.append(element("dd", detail));
     return item;
   }));
 }
@@ -467,16 +493,48 @@ function openManualBooking(day, time = "") {
   const submit = bookingForm.querySelector('button[type="submit"]');
   service.replaceChildren(new Option("Elegí un servicio", ""));
   submit.disabled = true;
+  updateManualBookingAction();
   openDialog(bookingDialog);
   run(async () => {
     const { services } = await request("/catalog");
-    const offered = services.filter(item => item.active && !item.archived && item.show_in_booking &&
-      item.booking_mode === "appointment" && Number.isInteger(item.duration_minutes));
-    service.append(...offered.map(item => new Option(`${item.name} · ${item.duration_minutes} min`, item.id)));
-    submit.disabled = !offered.length;
-  }).then(saved => {
-    if (saved && submit.disabled && bookingDialog.open) showStatus("No hay servicios visibles en las turneras con duración configurada.");
+    if (!bookingDialog.open) return;
+    const voucher = new Option("Voucher · emitir sin agendar", "voucher-issue");
+    voucher.dataset.issueVoucher = "";
+    service.append(voucher);
+    const groups = new Map();
+    for (const item of services) {
+      if (item.archived || item.service_type === "gift_card") continue;
+      const category = item.category || "Otros servicios";
+      if (!groups.has(category)) {
+        const group = element("optgroup");
+        group.label = category;
+        groups.set(category, group);
+      }
+      const note = !item.active ? "Inactivo" : item.booking_mode !== "appointment" ? "Solo consulta"
+        : !Number.isInteger(item.duration_minutes) ? "Sin duración"
+        : `${item.duration_minutes} min${item.show_in_booking ? "" : " · Solo agenda"}`;
+      const option = new Option(`${item.name} · ${note}`, item.id);
+      option.disabled = !item.active || item.booking_mode !== "appointment" || !Number.isInteger(item.duration_minutes);
+      groups.get(category).append(option);
+    }
+    service.append(...groups.values());
+    updateManualBookingAction();
   });
+}
+
+function isVoucherSelection() {
+  return bookingForm.elements.service.selectedOptions[0]?.hasAttribute("data-issue-voucher") ?? false;
+}
+
+function updateManualBookingAction() {
+  const voucher = isVoucherSelection();
+  const submit = bookingForm.querySelector('button[type="submit"]');
+  submit.textContent = voucher ? "Continuar a voucher" : "Guardar turno";
+  submit.formNoValidate = voucher;
+  bookingForm.querySelector("[data-manual-service-note]").textContent = voucher
+    ? "Definí su vencimiento en el siguiente paso. No ocupa un horario."
+    : "Configurá la duración de los servicios sin duración en Servicios y packs.";
+  if (bookingForm.elements.service.options.length > 1) submit.disabled = false;
 }
 
 function renderCalendar() {
@@ -517,6 +575,14 @@ function renderCalendar() {
     });
     const strip = element("div");
     strip.dataset.calendarDay = day.day;
+    if (day.voucher_expirations > 0) {
+      const count = day.voucher_expirations;
+      const reminder = element("button", count === 1 ? "Vence 1 voucher" : `Vencen ${count} vouchers`, "calendar-event voucher-expiry");
+      reminder.type = "button";
+      reminder.addEventListener("click", () => withVoucherUI("expiring", day.day));
+      strip.append(reminder);
+      hasAllDay = true;
+    }
     for (const slot of day.rows) {
       const fullDay = allDay(slot);
       const button = element("button");
@@ -581,9 +647,9 @@ function renderWeekOverview() {
   if (weekOverview.hidden) return;
   const metrics = [["confirmed", "Confirmados"], ["pending", "Pendientes"], ["completed", "Completados"], ["blocked", "Bloqueos"]];
   const totals = { confirmed: 0, pending: 0, completed: 0, blocked: 0 };
-  const days = weekDays.map(({ day, summary, closed }) => {
+  const days = weekDays.map(({ day, summary, closed, voucher_expirations }) => {
     for (const [key] of metrics) totals[key] += summary[key];
-    return { day, summary, closed, bookings: summary.confirmed + summary.pending + summary.completed };
+    return { day, summary, closed, voucher_expirations, bookings: summary.confirmed + summary.pending + summary.completed };
   });
   const max = Math.max(1, ...days.map(item => item.bookings));
   const today = dayFormat.format(new Date());
@@ -593,7 +659,7 @@ function renderWeekOverview() {
   ]);
   document.querySelector("[data-block-count]").textContent = `Bloqueos: ${totals.blocked}`;
 
-  miniWeek.replaceChildren(...days.map(({ day, summary, closed, bookings }) => {
+  miniWeek.replaceChildren(...days.map(({ day, summary, closed, bookings, voucher_expirations }) => {
     const date = asDate(day);
     const item = element("li");
     const button = element("button");
@@ -602,6 +668,7 @@ function renderWeekOverview() {
     const info = [`${weekdayFormat.format(date)} ${dateFormat.format(date)}`,
       bookings === 1 ? "1 turno" : `${bookings} turnos`];
     if (summary.blocked) info.push(summary.blocked === 1 ? "1 bloqueo" : `${summary.blocked} bloqueos`);
+    if (voucher_expirations) info.push(voucher_expirations === 1 ? "Vence 1 voucher" : `Vencen ${voucher_expirations} vouchers`);
     if (closed) info.push("Cerrado");
     const description = element("span", info.join(", "));
     description.id = "mini-week-description-" + day;
@@ -610,8 +677,9 @@ function renderWeekOverview() {
     button.title = info.join(" · ");
     button.toggleAttribute("data-booked", bookings > 0);
     button.toggleAttribute("data-blocked", summary.blocked > 0);
+    button.toggleAttribute("data-voucher-expiry", voucher_expirations > 0);
     if (day === today) button.setAttribute("aria-current", "date");
-    const count = element("span", bookings ? String(bookings) : summary.blocked ? "B" : "–");
+    const count = element("span", bookings ? String(bookings) : summary.blocked ? "B" : voucher_expirations ? "V" : "–");
     count.className = "day-count";
     button.append(element("small", weekdayShort.format(date)), element("strong", String(date.getUTCDate())), count);
     if (closed) button.classList.add("is-closed");
@@ -1046,7 +1114,7 @@ function makeCatalogEditor(service, close) {
   fields.name = catalogField(form, "Nombre", "name", "text", { attributes: { maxlength: "80", required: "" } });
   fields.category = catalogField(form, "Categoría", "category", "select", { choices: catalogCategories, attributes: { required: "" } });
   const customCategory = catalogField(form, "Nombre de la categoría", "custom_category", "text", { attributes: { maxlength: "40", pattern: ".*\\S.*" } });
-  fields.service_type = catalogField(form, "Tipo", "service_type", "select", { choices: [["massage", "Masaje individual"], ["pack", "Pack"], ["gift_card", "Gift Card"], ["consultation", "Consulta u orientación"], ["other", "Otro"]] });
+  fields.service_type = catalogField(form, "Tipo", "service_type", "select", { choices: [["massage", "Masaje individual"], ["pack", "Pack"], ["gift_card", "Voucher"], ["consultation", "Consulta u orientación"], ["other", "Otro"]] });
   fields.price_mode = catalogField(form, "Modalidad de precio", "price_mode", "select", { choices: [["quote", "A consultar"], ["fixed", "Precio fijo"], ["from", "Desde"], ["free", "Gratis"]] });
   fields.price = catalogField(form, "Importe (ARS)", "price", "number", { attributes: { min: "0", max: "999999999", step: "1", inputmode: "numeric" } });
   fields.duration_minutes = catalogField(form, "Duración de sesión (min)", "duration_minutes", "number", { attributes: { min: "5", max: "480", step: "5" } });
@@ -1139,7 +1207,7 @@ async function loadStatistics() {
   try {
     const query = new URLSearchParams(new FormData(statsFilters));
     const [data, ui, finance] = await Promise.all([
-      request("/statistics?" + query), import("/agenda-statistics-ui.js?v=9"), import("/agenda-finance-report-ui.js?v=3")
+      request("/statistics?" + query), import("/agenda-statistics-ui.js?v=9"), import("/agenda-finance-report-ui.js?v=4")
     ]);
     ui.renderStatistics(view, data, finance.financeReportView);
     currentStatistics = data;
@@ -1201,7 +1269,7 @@ function clientUI() {
 
 function financeUI() {
   if (financeView) return Promise.resolve(financeView);
-  financeModule ??= import("/agenda-finance-ui.js?v=4").then(module =>
+  financeModule ??= import("/agenda-finance-ui.js?v=5").then(module =>
     financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus })
   ).catch(error => { financeModule = null; throw error; });
   return financeModule;
@@ -1209,8 +1277,9 @@ function financeUI() {
 
 function voucherUI() {
   if (voucherView) return Promise.resolve(voucherView);
-  voucherModule ??= import("/agenda-vouchers-ui.js?v=2").then(module =>
+  voucherModule ??= import("/agenda-vouchers-ui.js?v=7").then(module =>
     voucherView = module.mountVouchers({ request, run, element, openDialog, showStatus,
+      onIssued: () => document.querySelector("#horarios").hidden ? undefined : loadWeek(),
       pickClient: options => withClientUI(ui => ui.pick(options)) })
   ).catch(error => { voucherModule = null; throw error; });
   return voucherModule;
@@ -1220,7 +1289,7 @@ async function withVoucherUI(action, target) {
   if (busy || !authorization) return;
   try {
     const ui = await voucherUI();
-    if (!busy && authorization) await ui[action](target);
+    if (!busy && authorization) return await ui[action](target);
   } catch {
     showStatus("No se pudo abrir Vouchers. Volvé a intentar.", "error");
   }
@@ -1261,7 +1330,7 @@ function financeButton(label, action, id, status, onClose) {
 
 function attributionUI() {
   if (attributionView) return Promise.resolve(attributionView);
-  attributionModule ??= import("/agenda-attribution-ui.js?v=1").then(module =>
+  attributionModule ??= import("/agenda-attribution-ui.js?v=2").then(module =>
     attributionView = module.mountAttribution({ request, run, element, openDialog, confirmAction })
   ).catch(error => { attributionModule = null; throw error; });
   return attributionModule;
@@ -1330,6 +1399,7 @@ async function showSection(hash) {
   const history = hash === "#historial";
   const stats = hash === "#estadisticas";
   const clients = hash === "#clientes";
+  const exercises = localExercises && hash === "#ejercicios";
   const acquisition = hash === "#captacion";
   const finance = hash === "#finanzas";
   const vouchers = hash === "#vouchers";
@@ -1340,28 +1410,41 @@ async function showSection(hash) {
   else if (acquisition) await (await attributionUI()).load();
   else if (finance) await (await financeUI()).load();
   else if (vouchers) await (await voucherUI()).load();
+  else if (exercises && !login.hidden) await loadWeek();
   else if (stats && !login.hidden) await loadStatistics();
-  else if (!stats) await loadWeek();
-  document.querySelector("#horarios").hidden = catalog || configuration || history || stats || clients || acquisition || finance || vouchers;
+  else if (!stats && !exercises) await loadWeek();
+  const outsideAgenda = catalog || configuration || history || stats || clients || exercises || acquisition || finance || vouchers;
+  document.querySelector("#horarios").hidden = outsideAgenda;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
   document.querySelector("#configuracion").hidden = !configuration;
   statistics.hidden = !stats;
   document.querySelector("#clientes").hidden = !clients;
+  const exercisePanel = document.querySelector("#ejercicios");
+  exercisePanel.hidden = !exercises;
+  if (exercises) {
+    const frame = exercisePanel.querySelector("iframe");
+    if (!frame.hasAttribute("src")) {
+      frame.src = "/ejercicios-demo.html?v=8";
+    }
+  }
   document.querySelector("#captacion").hidden = !acquisition;
   document.querySelector("#finanzas").hidden = !finance;
   document.querySelector("#vouchers").hidden = !vouchers;
-  document.querySelector("[data-title]").textContent = vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
-  document.querySelector("[data-panel-location]").textContent = vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  document.querySelector("[data-title]").textContent = exercises ? "Pacientes y Rutinas" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-panel-crumb]").hidden = exercises;
+  document.querySelector("[data-panel-subtitle]").hidden = exercises;
+  document.querySelector("[data-panel-location]").textContent = exercises ? "Pacientes y Rutinas" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
   panelTopline.hidden = false;
-  openBlock.hidden = catalog || history || configuration || stats || clients || acquisition || finance || vouchers;
+  refreshPanelClock();
+  openBlock.hidden = outsideAgenda;
   openBooking.hidden = openBlock.hidden;
   openCatalog.hidden = !catalog;
   openClient.hidden = !clients;
   openCampaign.hidden = !acquisition;
   openVoucher.hidden = !vouchers;
   for (const link of navigation.querySelectorAll("a")) {
-    if (link.hash === (vouchers ? "#vouchers" : finance ? "#finanzas" : acquisition ? "#captacion" : clients ? "#clientes" : catalog ? "#servicios" : history ? "#historial" : stats ? "#estadisticas" : configuration ? "#configuracion" : "#horarios")) link.setAttribute("aria-current", "page");
+    if (link.hash === (outsideAgenda ? hash : "#horarios")) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (stats && login.hidden) await loadStatistics();
@@ -1383,6 +1466,18 @@ async function loadHistory() {
   const params = new URLSearchParams(new FormData(historyFilters));
   const hasFilters = [...params.values()].some(Boolean);
   const result = await request("/history?" + params.toString());
+  const formatValue = ({ total }) => total == null ? "Sin importe" : bookingPrice.format(total);
+  const withoutPrice = ({ unpriced }) => unpriced === 1 ? "1 turno sin precio fijo"
+    : unpriced > 1 ? `${unpriced} turnos sin precio fijo` : "";
+  const values = document.querySelector("[data-history-values]");
+  values.parentElement.hidden = !result.summary;
+  if (result.summary) {
+    const { completed, potential } = result.summary;
+    renderMetrics(values, [
+      ["confirmed", "Valor de sesiones completadas", formatValue(completed), withoutPrice(completed)],
+      ["pending", "Valor potencial", formatValue(potential), withoutPrice(potential)]
+    ]);
+  }
   renderMetrics(document.querySelector("[data-history-metrics]"), [
     ["history", "Resultados", result.rows.length],
     ["confirmed", "Completados", result.rows.filter(row => row.status === "completed").length],
@@ -1649,9 +1744,14 @@ openBooking.addEventListener("click", () => {
   openManualBooking(selectedDay || dayFormat.format(new Date()), day?.upcoming[0]);
 });
 bookingDialog.addEventListener("close", () => { bookingForm.reset(); setBookingClient(null); });
-bookingForm.addEventListener("submit", event => {
+bookingForm.elements.service.addEventListener("change", updateManualBookingAction);
+bookingForm.addEventListener("submit", async event => {
   event.preventDefault();
   const { day, time, service, status, client_name } = Object.fromEntries(new FormData(bookingForm));
+  if (isVoucherSelection()) {
+    if (await withVoucherUI("issue", { buyer: bookingClient, buyerName: client_name.trim() })) bookingDialog.close();
+    return;
+  }
   run(async () => {
     const saved = await request("", { action: "createBooking", day, time, service, status, client_name,
       ...(bookingClient ? { client_id: bookingClient.id } : {}) });

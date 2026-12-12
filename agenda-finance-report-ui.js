@@ -2,7 +2,7 @@ const integer = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const percentFormat = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const svgNS = "http://www.w3.org/2000/svg";
 const categories = { rental: "Alquiler", session_commission: "Comisión por sesión", referral_commission: "Comisión por derivación",
-  advertising: "Publicidad", supplies: "Insumos", oils_creams: "Aceites y cremas", laundry: "Lavado de toallas", cleaning: "Limpieza",
+  advertising: "Publicidad / Marketing", supplies: "Insumos", oils_creams: "Aceites y cremas", laundry: "Lavado de toallas", cleaning: "Limpieza",
   equipment: "Equipamiento", maintenance: "Mantenimiento", transport: "Transporte", digital_services: "Dominio y servicios digitales",
   training: "Capacitación", other: "Otros" };
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es-AR">
+<html lang="es-AR" data-local-exercises>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -32,7 +32,6 @@
     nav a { padding:10px 12px; border-radius:6px; color:#e2edf0; text-decoration:none; }
     nav a[aria-current] { background:var(--navy-2); color:var(--white); }
     nav a[aria-current] { box-shadow:inset 3px 0 var(--gold); }
-    .sidebar-note { color:#c5d5dc; border-top:1px solid #ffffff30; padding:16px 4px; font-size:13px; }
     main { width:min(100%, 1360px); margin-inline:auto; padding:32px; min-width:0; }
     header, .week-bar, .slot, .actions { display:flex; align-items:center; gap:8px; }
     header, .week-bar, .slot { justify-content:space-between; }
@@ -223,7 +222,6 @@
       .layout { display:block; }
       aside { padding:12px 16px; flex-direction:row; justify-content:space-between; flex-wrap:wrap; gap:8px; }
       nav { display:flex; flex-wrap:wrap; }
-      .sidebar-note { display:none; }
       main { padding:20px 16px; }
       .catalog-editor { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .history-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -254,7 +252,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=18">
+  <link rel="stylesheet" href="/agenda-panel.css?v=27">
 </head>
 <body>
   <div class="layout">
@@ -266,6 +264,7 @@
         <a href="#horarios" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>Agenda</a>
         <a href="#historial"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial de turnos</a>
         <a href="#clientes"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 1 1 0 6m2 3a4 4 0 0 1 2 4v2"/></svg>Clientes</a>
+        <a href="#ejercicios" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 7v10m12-10v10M3 9v6m18-6v6M6 12h12M3 12h3m12 0h3"/></svg>Pacientes y Rutinas</a>
         <a href="#servicios"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 14h6"/></svg>Servicios y packs</a>
         <a href="#configuracion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Horarios y disponibilidad</a>
         </div>
@@ -280,18 +279,22 @@
         <a href="#captacion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11v2l13 4V7L3 11Zm13-1h3a2 2 0 0 1 0 4h-3M6 14l2 6h4l-2-5"/></svg>Captación</a>
         </div>
       </nav>
-      <p class="sidebar-note">La Plata · Argentina<br>Hora local</p>
     </aside>
     <main>
       <div class="panel-topline" data-panel-topline hidden>
-        <span>Gestión <span aria-hidden="true">/</span> <strong data-panel-location>Agenda</strong></span>
+        <span data-panel-crumb>Gestión <span aria-hidden="true">/</span> <strong data-panel-location>Agenda</strong></span>
         <div class="panel-account">
-          <span>Hora de Buenos Aires</span>
-          <button type="button" class="action-quiet" data-sign-out hidden>Cerrar sesión</button>
+          <div class="panel-clock">
+            <time data-panel-clock title="Hora de Buenos Aires"></time><span>Buenos Aires</span>
+          </div>
+          <button type="button" class="panel-sign-out" data-sign-out hidden>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m12-8h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>
+            Cerrar sesión
+          </button>
         </div>
       </div>
       <header class="panel-heading">
-        <div><h1 data-title tabindex="-1">Agenda de masajes</h1><p>Panel privado de TosiLab</p></div>
+        <div><h1 data-title tabindex="-1">Agenda de masajes</h1><p data-panel-subtitle>Panel privado de TosiLab</p></div>
         <div class="panel-actions">
           <button type="button" class="primary" data-open-booking aria-controls="manual-booking" aria-haspopup="dialog" hidden>Nuevo turno</button>
           <button type="button" data-open-block aria-controls="manual-block" aria-haspopup="dialog" hidden>Bloquear horario</button>
@@ -367,7 +370,8 @@
             </div>
             <label>Fecha <input name="day" type="date" required></label>
             <label>Hora <input name="time" type="time" step="300" required></label>
-            <label class="wide">Servicio <select name="service" required><option value="">Elegí un servicio</option></select></label>
+            <label class="wide">Servicio <select name="service" aria-describedby="manual-service-note" required><option value="">Elegí un servicio</option></select></label>
+            <p id="manual-service-note" class="wide muted" data-manual-service-note></p>
             <label class="wide">Estado <select name="status"><option value="confirmed">Confirmado</option><option value="pending">Pendiente (vence en 30 min)</option></select></label>
             <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar turno</button></div>
           </form>
@@ -425,7 +429,7 @@
             <label>Categoría <select name="category" required><option value="Masajes">Masajes</option><option value="Packs">Packs</option><option value="other">Otra categoría</option></select></label>
             <label hidden>Nombre de la categoría <input name="custom_category" maxlength="40" pattern=".*\S.*" disabled></label>
             <label>Tipo
-              <select name="service_type"><option value="massage">Masaje individual</option><option value="pack">Pack</option><option value="gift_card">Gift Card</option><option value="consultation">Consulta u orientación</option><option value="other">Otro</option></select>
+              <select name="service_type"><option value="massage">Masaje individual</option><option value="pack">Pack</option><option value="gift_card">Voucher</option><option value="consultation">Consulta u orientación</option><option value="other">Otro</option></select>
             </label>
             <label>Precio
               <select name="price_mode"><option value="quote">A consultar</option><option value="fixed">Precio fijo</option><option value="from">Desde</option><option value="free">Gratis</option></select>
@@ -455,6 +459,10 @@
       </section>
       <section id="historial" aria-label="Historial de turnos" hidden>
         <dl class="panel-metrics" data-history-metrics aria-label="Resumen de los resultados"></dl>
+        <div hidden>
+          <dl class="panel-metrics history-values" data-history-values aria-label="Valor de los turnos filtrados"></dl>
+          <p class="form-note">Importes históricos de los turnos filtrados, no cobros ni ganancias netas. El potencial incluye confirmados futuros y pendientes vigentes.</p>
+        </div>
         <div class="history-panel">
         <h2>Todos los turnos</h2>
         <p class="catalog-warning">Los turnos finalizados se conservan durante 365 días desde su último cambio. Los registros anteriores sin una fecha de modificación fiable no se eliminan automáticamente.</p>
@@ -482,6 +490,9 @@
           <button type="button" data-client-more hidden>Ver más fichas</button>
         </div>
         <div class="history-panel clients-profile" data-client-profile hidden></div>
+      </section>
+      <section id="ejercicios" aria-label="Pacientes y Rutinas" hidden>
+        <iframe class="exercise-demo" title="Biblioteca de ejercicios y editor de rutinas de demostración"></iframe>
       </section>
       <section id="captacion" aria-label="Captación" hidden>
         <div class="history-panel clients-panel">
@@ -571,20 +582,6 @@
         <div class="finance-dialog-content" data-voucher-content></div>
         <p class="dialog-status" role="status" data-dialog-status></p>
       </dialog>
-      <template id="voucher-print-template">
-        <section class="voucher-print-sheet" aria-label="Voucher imprimible de TosiLab">
-          <header>
-            <picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt="" width="64" height="64"></picture>
-            <div><strong>TosiLab</strong><p>Masajes · La Plata</p></div>
-          </header>
-          <h2>Voucher de regalo</h2>
-          <div class="voucher-benefit"><p data-print-beneficiary></p><p data-print-benefit></p></div>
-          <dl><div><dt>Código</dt><dd data-print-code></dd></div><div data-print-expiry-row><dt>Vencimiento</dt><dd data-print-expiry></dd></div></dl>
-          <p>Para coordinar tu turno, escribinos por WhatsApp e indicá el código de este voucher.</p>
-          <p><a href="https://wa.me/5492216324432">WhatsApp +54 9 221 632-4432</a> · <a href="https://www.instagram.com/tosi.lab/">@tosi.lab</a></p>
-          <p>Calle 12 e/ 47 y 48, n° 756 · La Plata</p>
-        </section>
-      </template>
       <dialog class="panel-dialog" id="finance-editor" aria-labelledby="finance-editor-title">
         <div class="dialog-heading"><h2 id="finance-editor-title" tabindex="-1">Finanzas</h2></div>
         <div class="finance-dialog-content" data-finance-content></div>
@@ -608,11 +605,26 @@
       <dialog class="panel-dialog panel-dialog-compact" id="campaign-editor" aria-labelledby="campaign-title">
         <div class="dialog-heading"><h2 id="campaign-title">Nueva campaña</h2></div>
         <form class="catalog-editor" data-campaign-form>
-          <label class="wide">Nombre de campaña <input name="name" maxlength="80" required></label>
-          <label class="wide">Canal <select name="channel" required></select></label>
-          <label class="wide">Fuente UTM <input name="utm_source" pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" autocapitalize="none" required></label>
-          <label class="wide">Medio UTM <input name="utm_medium" pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" autocapitalize="none" required></label>
-          <label class="wide">Campaña UTM <input name="utm_campaign" pattern="[a-z][a-z0-9_\-]{0,47}" maxlength="48" autocapitalize="none" required></label>
+          <label class="wide">Nombre de campaña <input name="name" maxlength="80" required aria-describedby="campaign-name-help"><small id="campaign-name-help">Usá un nombre que reconozcas; no incluyas datos personales.</small></label>
+          <label>Canal <select name="channel" required aria-describedby="campaign-channel-help"></select><small id="campaign-channel-help">Dónde vas a compartir el enlace.</small></label>
+          <label>Tipo de difusión <select name="diffusion" aria-describedby="campaign-diffusion-help"><option value="">Sin indicar</option><option value="organic">Orgánica</option><option value="paid">Publicidad paga</option><option value="messaging">Mensajería</option><option value="referral">Referidos</option><option value="custom">Personalizada</option></select><small id="campaign-diffusion-help">Cómo vas a difundir la campaña.</small></label>
+          <label class="wide">Página de destino <select name="destination" aria-describedby="campaign-destination-help"><option value="home">Inicio</option><option value="massages">Masajes</option><option value="links">Enlaces</option></select><small id="campaign-destination-help">Es la página que se va a abrir al tocar el enlace.</small></label>
+          <label>Presupuesto (ARS) <input name="budget" type="number" min="0" max="999999999" step="1" inputmode="numeric" aria-describedby="campaign-budget-help"><small id="campaign-budget-help">Lo que planeás gastar.</small></label>
+          <label>Gasto publicitario (ARS) <input name="ad_spend" type="number" min="0" max="999999999" step="1" inputmode="numeric" aria-describedby="campaign-spend-help"><small id="campaign-spend-help">Importe manual; no crea un movimiento en Finanzas.</small></label>
+          <details class="wide campaign-advanced" data-campaign-advanced>
+            <summary>Configuración avanzada</summary>
+            <p data-campaign-utm-note></p>
+            <button type="button" data-auto-utm>Volver a los valores automáticos</button>
+            <label>Fuente UTM <input name="utm_source" maxlength="48" autocapitalize="none"><small>Identifica el canal, por ejemplo, instagram.</small></label>
+            <label>Medio UTM <input name="utm_medium" maxlength="48" autocapitalize="none"><small>Distingue la difusión orgánica, paga u otra.</small></label>
+            <label>Campaña UTM <input name="utm_campaign" maxlength="48" autocapitalize="none"><small>Identificador que se mantiene al editar el nombre.</small></label>
+          </details>
+          <div class="wide campaign-link-preview">
+            <label>Vista previa del enlace <input data-campaign-link type="url" readonly spellcheck="false"></label>
+            <div class="client-profile-actions"><button type="button" data-copy-campaign>Copiar enlace</button><button type="button" data-qr-campaign>Generar QR</button></div>
+            <p data-campaign-link-status role="status"></p>
+            <canvas data-campaign-qr role="img" aria-label="Código QR del enlace de la campaña" hidden></canvas>
+          </div>
           <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button type="submit" class="primary">Guardar campaña</button></div>
         </form>
         <p class="dialog-status" role="status" data-dialog-status></p>
@@ -681,6 +693,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=29"></script>
+  <script src="/agenda-admin.js?v=consolidado-21"></script>
 </body>
 </html>

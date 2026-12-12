@@ -77,7 +77,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/styles.css?v=17">
+    <link rel="stylesheet" href="/styles.css?v=20">
 <link rel="stylesheet" href="/mascot.css?v=18">
 </head>
   <body>
@@ -231,7 +231,7 @@
 
       <section class="gift section">
         <div class="reveal">
-          <span class="section-kicker">Gift Cards</span>
+          <span class="section-kicker">Vouchers</span>
           <h2>Regalá bienestar sin caer en lo de siempre.</h2>
           <div data-catalog-gift aria-live="polite"><p class="catalog-loading">Cargando opciones de regalo…</p></div>
         </div>
@@ -248,6 +248,11 @@
           </div>
         </div>
         <form class="booking-form" data-booking-form>
+          <p class="form-note" data-booking-categories hidden></p>
+          <label data-booking-search-field hidden>
+            Buscar servicio
+            <input type="search" data-booking-search autocomplete="off" placeholder="Ej.: relajante o Pack Duo">
+          </label>
           <label>
             ¿Qué te interesa?
             <select name="service" required>
@@ -255,15 +260,6 @@
             </select>
           </label>
           <p class="form-note" data-booking-duration hidden></p>
-          <label data-booking-plan>
-            Plan de atención
-            <select name="plan" required>
-              <option value="Turno individual">Turno individual</option>
-              <option value="Plan semanal: 1 vez por semana">Plan semanal: 1 vez por semana</option>
-              <option value="Plan intensivo: 2 veces por semana">Plan intensivo: 2 veces por semana</option>
-              <option value="Plan quincenal: 1 vez cada dos semanas">Plan quincenal: 1 vez cada dos semanas</option>
-            </select>
-          </label>
           <div class="form-row" data-booking-schedule>
             <label>
               Día
@@ -290,6 +286,7 @@
             </select>
           </label>
           <button class="btn btn-primary full" type="submit">Consultar por WhatsApp</button>
+          <p class="form-note"><strong>Medios de pago:</strong> efectivo y transferencia.</p>
           <p class="form-note" role="status" data-booking-note>El turno se confirma por WhatsApp.</p>
           <a class="form-note" href="https://wa.me/5492216324432">Consultar sin elegir horario</a>
         </form>
@@ -442,7 +439,7 @@
       </a>
     </div>
 
-    <script src="/script.js?v=booking-consolidation-1"></script>
+    <script src="/script.js?v=booking-consolidation-6"></script>
 <script src="/mascot.js?v=20" defer></script>
   </body>
 </html>

@@ -18,6 +18,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **TOSI-026 · Candidato local de cambios aprobados:** sobre `4f896d7`, incorpora selección directa en la turnera, importes históricos y potenciales, campañas, finanzas y edición/fechas de vouchers. Corrige el contraste del número del día en Agenda. Biblioteca de ejercicios solo en entorno local; el paquete público no contiene la demo. Design Lab y anamnesis/adjuntos excluidos. Catálogo aprobado disponible como carga explícita para una base de prueba; no se copió la base previa ni se publicó.
+
 - **Candidato local:** combina el SEO publicado y los módulos comerciales con nombre persistido, contingencia 503, observaciones administrativas y correcciones visuales. No publicado ni certificado por las corridas de otro SHA.
 
 - **Publicación Cloudflare, 2026-12-09:** Worker `tosilab`, versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f` al 100 %, compilada desde `3458a7f824757b359142c135ca41879a1ccc5818` en `integration/consolidacion` con `node reorganizar.cjs` y Wrangler 4.171.0. Incluye Agenda, Estadísticas, el pulido de la interfaz, Mini Tosi y Google Calendar. Punto de reversión de código: `6508ca26-65ab-43cc-bf2d-a5a6fa2ba5ba`.

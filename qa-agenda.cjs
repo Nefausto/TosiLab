@@ -102,6 +102,9 @@ async function verify(cli, browserType) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+  for (const file of ["ejercicios-demo-assets.cjs", "agenda-voucher-art.mjs"]) {
+    fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+  }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
   assert.equal(build.status, 0, "asset packaging");
   const port = await freePort();
@@ -522,6 +525,8 @@ async function verify(cli, browserType) {
       if (route === "/enlaces") await page.locator("[data-booking-disclosure] summary").click();
       const form = page.locator("[data-booking-form]");
       await form.locator(`select[name=service] option[value="${service}"]`).waitFor({ state: "attached" });
+      assert.equal(await form.locator('[name="plan"], [name="booking_category"]').count(), 0);
+      assert.ok(await form.locator("[data-booking-categories]").textContent());
       assert.deepEqual(await form.locator("select[name=service] option").evaluateAll(options =>
         options.map(option => option.value).filter(Boolean)), fixtureIds);
       await form.locator("[name=service]").selectOption(service);
@@ -659,7 +664,6 @@ async function verify(cli, browserType) {
     assertWhatsApp(bookingMessage, [
       "Hola, soy Persona ficticia QA.",
       "Quisiera consultar disponibilidad para: " + fixtureCatalog[0].name + ".",
-      "Plan: Turno individual",
       "D\u00eda preferido: " + day.split("-").reverse().join("/"),
       "Horario preferido: 09:00",
       "Observaciones: Quiero consultar c\u00f3mo llegar",

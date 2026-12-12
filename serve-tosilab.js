@@ -6,10 +6,12 @@ const { createOriginKey } = require("./origin-context");
 const { calendarOptions } = require("./agenda-calendar");
 const { DatabaseSync } = require("node:sqlite");
 const mascot = require("./assets/mascot/frames.json");
+const { exerciseDemoAssets } = require("./ejercicios-demo-assets.cjs");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const limits = rateLimitsFromEnv(process.env);
+const agendaPath = process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite");
 const database = adminKey
-  ? new DatabaseSync(process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite"))
+  ? new DatabaseSync(agendaPath)
   : null;
 const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
   originHmacConfigured: Boolean(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY),
@@ -58,7 +60,9 @@ const files = new Map([
   ["/agenda-finance-ui.js", ["agenda-finance-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-finance-report-ui.js", ["agenda-finance-report-ui.js", "text/javascript; charset=utf-8"]],
   ["/agenda-vouchers-ui.js", ["agenda-vouchers-ui.js", "text/javascript; charset=utf-8"]],
+  ["/agenda-voucher-art.mjs", ["agenda-voucher-art.mjs", "text/javascript; charset=utf-8"]],
   ["/agenda-panel.css", ["agenda-panel.css", "text/css; charset=utf-8"]],
+  ["/assets/qrcode-generator-2.0.4.mjs", ["assets/qrcode-generator-2.0.4.mjs", "text/javascript; charset=utf-8"]],
   ["/assets/logo-tosilab.png", ["assets/logo-tosilab.png", "image/png"]],
   ["/assets/logo-tosilab.webp", ["assets/logo-tosilab.webp", "image/webp"]],
   ["/assets/tosilab-favicon.png", ["assets/tosilab-favicon.png", "image/png"]],
@@ -73,6 +77,12 @@ const files = new Map([
   ["/assets/tosilab-foto-portada.webp", ["assets/tosilab-foto-portada.webp", "image/webp"]]
 ]);
 
+const exerciseTypes = new Map([
+  ["/ejercicios-demo.html", "text/html; charset=utf-8"],
+  ["/ejercicios-demo.css", "text/css; charset=utf-8"],
+  ["/ejercicios-demo.js", "text/javascript; charset=utf-8"],
+  ["/ejercicios-catalogo.js", "text/javascript; charset=utf-8"]
+]);
 const port = Number(process.env.TOSILAB_PORT || 5184);
 
 http.createServer(async (request, response) => {
@@ -86,6 +96,19 @@ http.createServer(async (request, response) => {
       console.error("Agenda request failed.");
       return json(response, 500, { error: "agenda_error" });
     }
+  }
+  if (exerciseTypes.has(route) && ["GET", "HEAD"].includes(request.method)) {
+    try {
+      const filename = route.slice(1);
+      const content = filename === "ejercicios-catalogo.js"
+        ? await readFile(path.join(__dirname, filename))
+        : exerciseDemoAssets(await readFile(path.join(__dirname, "ejercicios-demo.html"), "utf8"))[filename];
+      response.writeHead(200, { "Content-Type": exerciseTypes.get(route), "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
+      response.end(request.method === "HEAD" ? undefined : content);
+    } catch {
+      response.writeHead(500).end();
+    }
+    return;
   }
   const file = files.get(route);
   if (!file || !["GET", "HEAD"].includes(request.method)) {

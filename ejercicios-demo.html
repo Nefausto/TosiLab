@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Editor de rutinas | TOSI LAB</title>
+  <style>
+    :root {
+      --navy: #081724; --navy-2: #10283b; --teal: #107a74; --mint: #35c7ba;
+      --paper: #f5f8f6; --bone: #fcfaf5; --white: #fff; --line: #dce5e1;
+      --muted: #526675;
+      color: var(--navy); background: var(--paper);
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body, h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    h1, h2 { font: 400 25px/1.18 Georgia, serif; }
+    h1 { font-size: 34px; }
+    h3 { font-size: 16px; }
+    button, input, select { font: inherit; }
+    button, input, select, .jump {
+      min-height: 44px; border: 1px solid var(--line); border-radius: 7px;
+    }
+    button, .jump {
+      background: var(--white); color: var(--teal); padding: 0 12px; font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { color: var(--muted); cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible, .jump:focus-visible {
+      outline: 2px solid var(--teal); outline-offset: 2px;
+    }
+    @media (hover: hover) { button:enabled:hover, .jump:hover { border-color: var(--teal); } }
+    input, select { width: 100%; min-width: 0; background: var(--white); color: var(--navy); padding: 7px 9px; }
+    .badge { display: inline-block; font-size: 12px; font-weight: 750; padding: 4px 8px; border-radius: 6px; }
+    main { padding: 0 12px 20px 0; min-width: 0; }
+    .content { max-width: 1010px; }
+    .muted, .status { color: var(--muted); font-size: 13px; }
+    .routine-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .picker-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+    .heading-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .name-editor { max-width: 460px; border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px; background: var(--white); }
+    .name-editor h2 { margin-bottom: 10px; font-size: 22px; }
+    .name-editor .actions { justify-content: flex-end; margin: 12px 0 0; }
+    .heading, .actions, .block-head, .exercise-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .heading { margin: 16px 0; }
+    .actions { margin-bottom: 20px; }
+    .heading .muted { margin-top: 4px; }
+    .primary { background: var(--teal); color: var(--white); border-color: var(--teal); }
+    .status { min-height: 1.4em; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); align-items: start; gap: 22px; }
+    .routine { display: grid; gap: 12px; min-width: 0; }
+    .block, .library { border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+    .block, .library { background: var(--white); }
+    .block-head { margin-bottom: 10px; }
+    .block-head .badge { background: var(--paper); color: var(--teal); }
+    .items, .library-items { display: grid; gap: 10px; }
+    .exercise, .library-item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+    .exercise-head { justify-content: space-between; }
+    .icon-button { display: inline-grid; place-items: center; width: 44px; padding: 0; }
+    svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .metrics input { font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 700; }
+    input:user-invalid { border-color: #a54e40; }
+    .library { position: sticky; top: 14px; }
+    .library h2 { margin-bottom: 12px; }
+    .library input[type="search"] { background: var(--paper); font-size: 16px; }
+    .library-filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .library-anatomy { display: grid; gap: 8px; margin-block: 10px; }
+    .library-anatomy select { font-size: 16px; }
+    .library-filters button { background: var(--paper); border-color: transparent; }
+    .library-filters button[aria-pressed="true"] { color: var(--white); background: var(--navy-2); }
+    .library-item button { margin-top: 6px; }
+    .library-items { margin-top: 10px; }
+    .library-item button svg { vertical-align: middle; }
+    .library-paging { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-top: 10px; }
+    .library-item h3 { overflow-wrap: anywhere; }
+    .library-item details p { overflow-wrap: anywhere; white-space: pre-wrap; }
+    .library-heading, .library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .library-heading { justify-content: space-between; margin-bottom: 12px; }
+    .library-heading h2 { margin: 0; }
+    .library-actions { margin-top: 6px; }
+    .library-item .library-actions button { margin-top: 0; }
+    .library-editor { width: min(480px, calc(100% - 24px)); }
+    .library-editor h2, .library-editor p { overflow-wrap: anywhere; }
+    .library-editor .danger, .library-actions .danger { color: #a12f28; }
+    .add-exercise { margin-top: 10px; }
+    .jump { display: none; }
+    .demo-dialog {
+      width: min(780px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0;
+      overflow: auto; border: 1px solid var(--line); border-radius: 8px; color: var(--navy); background: var(--bone);
+    }
+    .demo-dialog::backdrop { background: rgb(8 23 36 / .58); }
+    .demo-dialog-form { display: grid; gap: 16px; padding: 18px; }
+    .demo-dialog-form textarea { width: 100%; min-width: 0; min-height: 66px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--navy); font: 16px/1.4 system-ui, sans-serif; resize: vertical; }
+    .demo-dialog-form input, .demo-dialog-form select { font-size: 16px; }
+    .demo-dialog-form textarea:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .demo-dialog-form .actions { justify-content: flex-end; margin: 0; }
+    @media (max-width: 550px) { .demo-dialog-form { padding: 12px; } }
+    @media (max-width: 1100px) {
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 780px) {
+      main { padding-inline: 0; }
+      .workspace, .routine-picker { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .library { position: static; }
+      .jump { display: inline-flex; align-items: center; text-decoration: none; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: border-color .16s ease-out; }
+    }
+  </style>
+</head>
+<body>
+    <main>
+      <div class="routine-picker">
+        <div class="picker-field">
+          <label>Persona <select id="person-picker"></select></label>
+          <div class="heading-actions"><button type="button" data-name-action="person">Agregar persona</button>
+            <button type="button" data-name-action="rename">Editar nombre</button>
+          </div>
+        </div>
+        <div class="picker-field">
+          <label>Rutina <select id="routine-picker"></select></label>
+          <div class="heading-actions"><button type="button" data-name-action="routine">Nueva rutina</button></div>
+        </div>
+      </div>
+      <form id="name-editor" class="name-editor" aria-labelledby="name-title" hidden>
+        <h2 id="name-title"></h2>
+        <label><span id="name-label"></span><input id="entry-name" maxlength="80" required></label>
+        <div class="actions"><button type="button" id="cancel-name">Cancelar</button>
+          <button type="submit" class="primary">Guardar</button></div>
+      </form>
+      <form id="routine-form" class="content">
+        <header class="heading">
+          <h1 id="routine-title"></h1>
+          <button type="submit" class="primary">Guardar borrador</button>
+        </header>
+        <div class="actions">
+          <button type="button" id="restore" disabled>Restaurar borrador</button>
+          <a class="jump" href="#library">Biblioteca</a>
+          <p class="status" id="draft-status" role="status">Datos ficticios. Solo en esta pesta&ntilde;a.</p>
+        </div>
+        <div class="workspace">
+          <div class="routine" id="blocks"></div>
+          <aside class="library" id="library" aria-labelledby="library-title">
+            <div class="library-heading">
+              <h2 id="library-title">Biblioteca de ejercicios</h2>
+              <button type="button" id="new-exercise" aria-haspopup="dialog" hidden>+ Nuevo ejercicio</button>
+            </div>
+            <label>Buscar por nombre, regi&oacute;n o c&oacute;digo
+              <input id="exercise-query" type="search" autocomplete="off">
+            </label>
+            <div class="library-anatomy" role="group" aria-label="Filtros anat&oacute;micos">
+              <label>Miembro o zona <select id="exercise-limb"></select></label>
+              <label>Articulaci&oacute;n o regi&oacute;n <select id="exercise-region"></select></label>
+            </div>
+            <div class="library-filters" role="group" aria-label="Categor&iacute;as">
+              <button type="button" data-filter="" aria-pressed="true">Todos</button>
+              <button type="button" data-filter="ready" aria-pressed="false">Con ficha</button>
+              <button type="button" data-filter="mobility" aria-pressed="false">Movilidad</button>
+              <button type="button" data-filter="strength" aria-pressed="false">Fuerza</button>
+              <button type="button" data-filter="hip" aria-pressed="false">Predominio de cadera</button>
+              <button type="button" data-filter="knee" aria-pressed="false">Predominio de rodilla</button>
+            </div>
+            <label>Agregar a
+              <select id="destination"><option value="warmup">Movilidad</option><option value="main">Trabajo principal</option></select>
+            </label>
+            <p id="library-count" class="status" role="status"></p>
+            <div class="library-items" id="library-items"></div>
+            <nav class="library-paging" id="library-paging" aria-label="P&aacute;ginas de ejercicios">
+              <button type="button" id="library-prev">Anterior</button>
+              <span class="muted" id="library-page"></span>
+              <button type="button" id="library-next">Siguiente</button>
+            </nav>
+          </aside>
+        </div>
+      </form>
+      <dialog id="library-editor" class="demo-dialog library-editor" aria-labelledby="library-editor-title">
+        <form id="library-editor-form" class="demo-dialog-form">
+          <h2 id="library-editor-title"></h2>
+          <div class="picker-field" id="library-editor-fields">
+            <label>Nombre <input name="name" maxlength="120" required></label>
+            <label>Descripci&oacute;n <textarea name="description" maxlength="2000" rows="4"></textarea></label>
+            <label>Miembro o zona <select name="limb"></select></label>
+            <label>Articulaci&oacute;n o regi&oacute;n <select name="region"></select></label>
+            <label id="library-type-field">Categor&iacute;a
+              <select name="kind">
+                <option value="mobility">Movilidad</option>
+                <option value="strength">Fuerza</option>
+                <option value="hip">Predominio de cadera</option>
+                <option value="knee">Predominio de rodilla</option>
+              </select>
+            </label>
+          </div>
+          <p id="library-delete-message" hidden></p>
+          <p id="library-editor-feedback" class="status" role="alert"></p>
+          <div class="actions">
+            <button type="button" id="cancel-library-edit">Cancelar</button>
+            <button type="submit" id="save-library-edit">Guardar</button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  <template id="block-template">
+    <section class="block">
+      <div class="block-head"><span class="badge"></span><h2></h2><span class="muted"></span></div>
+      <div class="items"></div>
+      <button type="button" class="add-exercise">+ Agregar ejercicio</button>
+    </section>
+  </template>
+  <template id="exercise-template">
+    <article class="exercise">
+      <div class="exercise-head">
+        <h3></h3>
+        <button type="button" class="icon-button" title="Quitar ejercicio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <div class="metrics" role="group">
+        <label>Series<input type="number" name="series" min="1" step="1" inputmode="numeric" required></label>
+        <label>Repeticiones<input type="number" name="reps" min="1" step="1" inputmode="numeric" required></label>
+        <label>Peso (kg)<input type="number" name="weight" min="0" step="any" inputmode="decimal" placeholder="Sin carga"></label>
+        <label>Descanso (s)<input type="number" name="rest" min="0" step="1" inputmode="numeric" required></label>
+      </div>
+    </article>
+  </template>
+  <template id="library-template">
+    <article class="library-item">
+      <h3></h3><p class="muted"></p>
+      <details hidden><summary>Ver ficha</summary><p></p></details>
+      <div class="library-actions">
+        <button type="button" data-add-to-routine>Agregar
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" data-edit-exercise aria-haspopup="dialog" hidden>Editar</button>
+        <button type="button" data-delete-exercise class="danger" aria-haspopup="dialog" hidden>Eliminar</button>
+      </div>
+    </article>
+  </template>
+  <script src="/ejercicios-catalogo.js?v=1" defer></script>
+  <script>
+    "use strict";
+    const baseExercises = window.tosiExerciseIndex || [];
+    const catalog = new Map();
+    const groups = [["warmup", "Movilidad"], ["main", "Trabajo principal"]];
+    const form = document.querySelector("#routine-form");
+    const blocks = document.querySelector("#blocks");
+    const library = document.querySelector("#library-items");
+    const search = document.querySelector("#exercise-query");
+    const destination = document.querySelector("#destination");
+    const restore = document.querySelector("#restore");
+    const status = document.querySelector("#draft-status");
+    const personPicker = document.querySelector("#person-picker");
+    const localLibrary = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+    const routinePicker = document.querySelector("#routine-picker");
+    const routineTitle = document.querySelector("#routine-title");
+    const nameEditor = document.querySelector("#name-editor");
+    const nameField = document.querySelector("#entry-name");
+    const libraryCount = document.querySelector("#library-count");
+    const libraryPaging = document.querySelector("#library-paging");
+    const previousPage = document.querySelector("#library-prev");
+    const nextPage = document.querySelector("#library-next");
+    const newExercise = document.querySelector("#new-exercise");
+    const libraryEditor = document.querySelector("#library-editor");
+    const libraryForm = document.querySelector("#library-editor-form");
+    const libraryFields = document.querySelector("#library-editor-fields");
+    const libraryType = document.querySelector("#library-type-field");
+    const libraryDeleteMessage = document.querySelector("#library-delete-message");
+    const libraryFeedback = document.querySelector("#library-editor-feedback");
+    const librarySave = document.querySelector("#save-library-edit");
+    const libraryCancel = document.querySelector("#cancel-library-edit");
+    const libraryKey = "tosilab.exercise-library.v1";
+    const limbFilter = document.querySelector("#exercise-limb");
+    const regionFilter = document.querySelector("#exercise-region");
+    const anatomy = new Map([
+      ["upper", ["Miembro superior", ["Hombro", "Codo y antebrazo", "Codo", "Antebrazo", "Mu\u00f1eca y mano", "Mu\u00f1eca", "Mano"]]],
+      ["lower", ["Miembro inferior", ["Cadera", "Rodilla", "Tobillo y pie", "Tobillo", "Pie"]]],
+      ["trunk", ["Tronco y columna", ["Cervical", "Tor\u00e1cica", "Lumbar"]]],
+      ["general", ["General y equilibrio", ["Equilibrio", "Funcional"]]]
+    ]);
+    const regionLimb = new Map([...anatomy].flatMap(([limb, [, regions]]) => regions.map(region => [region, limb])));
+    const regionFamilies = new Map([
+      ["Codo y antebrazo", ["Codo", "Antebrazo"]],
+      ["Mu\u00f1eca y mano", ["Mu\u00f1eca", "Mano"]],
+      ["Tobillo y pie", ["Tobillo", "Pie"]]
+    ]);
+    const templates = new Map(["block", "exercise", "library"].map(name => [name, document.querySelector("#" + name + "-template")]));
+    const clone = name => templates.get(name).content.firstElementChild.cloneNode(true);
+    const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es").trim();
+    let indexed = [];
+    let libraryAction;
+    const pageSize = 20;
+    let page = 0;
+    let nextId = 0;
+    const item = (id, series = "", reps = "", rest = "") => ({ key: ++nextId, id, series, reps, weight: "", rest });
+    const makeRoutine = (title, draft = { warmup: [], main: [] }) => ({
+      id: String(++nextId), title, draft, saved: structuredClone(draft), dirty: false
+    });
+    const makePerson = (name, routines, id = crypto.randomUUID?.() ?? "demo-" + (++nextId)) => ({ id, name, routines });
+    const people = [
+      makePerson("Mar\u00eda Ejemplo", [
+        makeRoutine("Rutina D\u00eda A", { warmup: [item("TOR-04", "2", "8", "30"), item("TOB-01", "2", "10", "30")], main: [item("FUN-02", "3", "10", "60")] }),
+        makeRoutine("Rutina D\u00eda B", { warmup: [], main: [item("FUN-03"), item("HOM-11")] })
+      ], "example-maria"),
+      makePerson("Juli\u00e1n Ejemplo", [makeRoutine("Rutina D\u00eda A", { warmup: [], main: [item("CAD-09"), item("FUN-04")] })],
+        "example-julian")
+    ];
+    let person = people[0];
+    let current = person.routines[0];
+    let draft = current.draft;
+    let category = "";
+    let nameTrigger;
+    function closeNameEditor() {
+      nameEditor.hidden = true;
+      nameTrigger?.setAttribute("aria-expanded", "false");
+      nameTrigger?.focus();
+      nameTrigger = null;
+    }
+
+    function showRoutine(routine) {
+      current = routine;
+      draft = current.draft;
+      personPicker.replaceChildren(...people.map(entry => new Option(entry.name, entry.id)));
+      personPicker.value = person.id;
+      routinePicker.replaceChildren(...person.routines.map(entry => new Option(entry.title, entry.id)));
+      routinePicker.value = current.id;
+      routineTitle.textContent = current.title;
+      restore.disabled = !current.dirty;
+      status.textContent = current.dirty ? "Cambios sin guardar" : "Datos ficticios. Solo en esta pesta\u00f1a.";
+      renderBlocks();
+    }
+
+    personPicker.addEventListener("change", () => {
+      if (!nameEditor.hidden) closeNameEditor();
+      person = people.find(entry => entry.id === personPicker.value);
+      showRoutine(person.routines[0]);
+    });
+    routinePicker.addEventListener("change", () => {
+      if (!nameEditor.hidden) closeNameEditor();
+      showRoutine(person.routines.find(entry => entry.id === routinePicker.value));
+    });
+    for (const button of document.querySelectorAll("[data-name-action]")) {
+      button.setAttribute("aria-controls", "name-editor");
+      button.setAttribute("aria-expanded", "false");
+      button.addEventListener("click", () => {
+        if (nameTrigger === button) { closeNameEditor(); return; }
+        nameTrigger?.setAttribute("aria-expanded", "false");
+        nameTrigger = button;
+        const nameAction = button.dataset.nameAction;
+        button.setAttribute("aria-expanded", "true");
+        document.querySelector("#name-title").textContent = button.textContent;
+        document.querySelector("#name-label").textContent = nameAction === "routine" ? "Nombre de la rutina" : "Nombre de la persona (ficticio)";
+        nameField.value = nameAction === "rename" ? person.name : "";
+        nameField.setCustomValidity("");
+        nameEditor.hidden = false;
+        nameField.focus();
+      });
+    }
+    document.querySelector("#cancel-name").addEventListener("click", closeNameEditor);
+    nameEditor.addEventListener("keydown", event => {
+      if (event.key === "Escape") { event.preventDefault(); closeNameEditor(); }
+    });
+    nameField.addEventListener("input", () => nameField.setCustomValidity(""));
+    nameEditor.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!nameTrigger) return;
+      const nameAction = nameTrigger.dataset.nameAction;
+      const name = nameField.value.trim().replace(/\s+/gu, " ");
+      if (!name) {
+        nameField.setCustomValidity("Ingres\u00e1 un nombre.");
+        nameField.reportValidity();
+        return;
+      }
+      if (nameAction === "routine") {
+        const routine = makeRoutine(name);
+        person.routines.push(routine);
+        showRoutine(routine);
+      } else if (nameAction === "rename") {
+        person.name = name;
+        showRoutine(current);
+      } else {
+        person = makePerson(name, [makeRoutine("Rutina inicial")]);
+        people.push(person);
+        showRoutine(person.routines[0]);
+      }
+      closeNameEditor();
+      if (nameAction === "routine") status.textContent = "Rutina creada: " + name + ". Solo en esta pesta\u00f1a.";
+    });
+
+    function dirty() {
+      current.dirty = true;
+      restore.disabled = false;
+      status.textContent = "Cambios sin guardar";
+    }
+    function renderBlocks(focusKey) {
+      blocks.replaceChildren();
+      for (const [index, [id, title]] of groups.entries()) {
+        const block = clone("block");
+        const entries = draft[id];
+        block.querySelector(".badge").textContent = String(index + 1).padStart(2, "0");
+        block.querySelector("h2").textContent = title;
+        block.querySelector(".muted").textContent = entries.length + (entries.length === 1 ? " ejercicio" : " ejercicios");
+        const list = block.querySelector(".items");
+        const add = block.querySelector(".add-exercise");
+        add.addEventListener("click", () => { destination.value = id; search.focus(); });
+        for (const [entryIndex, entry] of entries.entries()) {
+          const tile = clone("exercise");
+          const name = catalog.get(entry.id)?.name || entry.id;
+          tile.dataset.key = entry.key;
+          tile.querySelector("h3").textContent = name;
+          tile.querySelector(".metrics").setAttribute("aria-label", name + ", " + title + ", ejercicio " + (entryIndex + 1));
+          const remove = tile.querySelector("button");
+          remove.setAttribute("aria-label", "Quitar " + name);
+          remove.addEventListener("click", () => {
+            entries.splice(entryIndex, 1);
+            renderBlocks(entries[Math.min(entryIndex, entries.length - 1)]?.key);
+            if (!entries.length) blocks.querySelectorAll(".add-exercise")[index].focus();
+            dirty();
+          });
+          for (const input of tile.querySelectorAll("input")) {
+            input.value = entry[input.name];
+            input.addEventListener("input", () => { entry[input.name] = input.value; dirty(); });
+          }
+          list.append(tile);
+        }
+        blocks.append(block);
+      }
+      if (focusKey) blocks.querySelector('[data-key="' + focusKey + '"] input')?.focus();
+    }
+    function readLibraryChanges() {
+      const stored = JSON.parse(localStorage.getItem(libraryKey) || "{}");
+      if (!stored || Array.isArray(stored) || typeof stored !== "object") throw new Error("Invalid exercise library");
+      return new Map(Object.entries(stored));
+    }
+    function fillLimbs(select, placeholder) {
+      select.replaceChildren(new Option(placeholder, ""), ...[...anatomy].map(([id, [label]]) => new Option(label, id)));
+    }
+    function fillRegions(select, limb, placeholder, selected = "") {
+      const groups = [];
+      for (const [id, [label, regions]] of anatomy) {
+        if (limb && limb !== id) continue;
+        const group = document.createElement("optgroup");
+        group.label = label;
+        group.append(...regions.map(region => new Option(region, region)));
+        groups.push(group);
+      }
+      select.replaceChildren(new Option(placeholder, ""), ...groups);
+      select.value = !limb || regionLimb.get(selected) === limb ? selected : "";
+      if (select.selectedIndex < 0) select.value = "";
+    }
+    function rebuildLibrary(changes) {
+      catalog.clear();
+      const entries = new Map(baseExercises.map(entry => [entry.id, entry]));
+      for (const [id, change] of changes) {
+        if (!change || typeof change.name !== "string" || typeof change.description !== "string") continue;
+        const base = entries.get(id);
+        if (!base && !id.startsWith("LOCAL-")) continue;
+        const filters = (base?.filters || [change.kind, ...(["hip", "knee"].includes(change.kind) ? ["strength"] : [])])
+          .filter(filter => filter && filter !== "ready");
+        if (change.description) filters.push("ready");
+        const region = change.region === "" || regionLimb.has(change.region) ? change.region : base?.region;
+        const limb = regionLimb.get(region) || (anatomy.has(change.limb) ? change.limb : "");
+        entries.set(id, { ...base, id, name: change.name, description: change.description, filters, region, limb,
+          tags: base?.tags || [], kind: change.kind, removed: change.removed === true,
+          status: change.description ? "Ficha editada" : "Sin ficha" });
+      }
+      for (const entry of entries.values()) catalog.set(entry.id, entry);
+      indexed = [...entries.values()].filter(entry => !entry.removed).map(entry => ({
+        entry,
+        limb: regionLimb.get(entry.region) || entry.limb || "",
+        searchText: normalize([entry.id, entry.name, entry.region, anatomy.get(regionLimb.get(entry.region) || entry.limb)?.[0],
+          entry.parent, entry.description, ...entry.tags].join(" "))
+      }));
+    }
+    function openLibraryEditor(action, exercise) {
+      libraryAction = { action, id: exercise?.id };
+      const deleting = action === "delete";
+      libraryForm.reset();
+      libraryFeedback.textContent = "";
+      libraryFields.hidden = deleting;
+      libraryForm.elements.name.disabled = deleting;
+      libraryType.hidden = !!exercise && !exercise.id.startsWith("LOCAL-");
+      libraryForm.elements.name.value = exercise?.name || "";
+      libraryForm.elements.description.value = exercise?.description || "";
+      libraryForm.elements.kind.value = exercise?.kind || "mobility";
+      libraryForm.elements.limb.value = regionLimb.get(exercise?.region) || exercise?.limb || "";
+      fillRegions(libraryForm.elements.region, libraryForm.elements.limb.value, "Sin especificar", exercise?.region);
+      libraryDeleteMessage.hidden = !deleting;
+      libraryDeleteMessage.textContent = deleting
+        ? "Vas a quitar «" + exercise.name + "» de la biblioteca. Las rutinas que ya lo usan lo conservan." : "";
+      document.querySelector("#library-editor-title").textContent = deleting ? "Eliminar ejercicio"
+        : action === "edit" ? "Editar ejercicio" : "Nuevo ejercicio";
+      librarySave.textContent = deleting ? "Eliminar de la biblioteca" : "Guardar ejercicio";
+      librarySave.classList.toggle("danger", deleting);
+      libraryEditor.showModal();
+      (deleting ? libraryCancel : libraryForm.elements.name).focus();
+    }
+    newExercise.hidden = !localLibrary;
+    fillLimbs(limbFilter, "Todas las zonas");
+    fillRegions(regionFilter, "", "Todas las regiones");
+    fillLimbs(libraryForm.elements.limb, "Sin especificar");
+    libraryForm.elements.limb.addEventListener("change", () => {
+      const { limb, region } = libraryForm.elements;
+      fillRegions(region, limb.value, "Sin especificar", region.value);
+    });
+    libraryForm.elements.region.addEventListener("change", () => {
+      const { limb, region } = libraryForm.elements;
+      if (region.value && !limb.value) {
+        limb.value = regionLimb.get(region.value);
+        fillRegions(region, limb.value, "Sin especificar", region.value);
+      }
+    });
+    newExercise.addEventListener("click", () => openLibraryEditor("new"));
+    libraryCancel.addEventListener("click", () => libraryEditor.close());
+    libraryForm.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!localLibrary || !libraryAction) return;
+      const { action, id } = libraryAction;
+      const name = libraryForm.elements.name.value.trim();
+      if (action !== "delete" && !name) {
+        libraryFeedback.textContent = "Ingres\u00e1 un nombre.";
+        libraryForm.elements.name.focus();
+        return;
+      }
+      try {
+        const changes = readLibraryChanges();
+        const key = id || "LOCAL-" + crypto.randomUUID();
+        const currentEntry = changes.get(key) || catalog.get(key);
+        if (currentEntry?.removed) {
+          libraryFeedback.textContent = "Este ejercicio ya se elimin\u00f3 en otra pesta\u00f1a.";
+          return;
+        }
+        changes.set(key, action === "delete"
+          ? { name: currentEntry.name, description: currentEntry.description || "", kind: currentEntry.kind,
+            limb: currentEntry.limb, region: currentEntry.region, removed: true }
+          : { name, description: libraryForm.elements.description.value.trim(), kind: libraryForm.elements.kind.value,
+            limb: libraryForm.elements.limb.value, region: libraryForm.elements.region.value });
+        localStorage.setItem(libraryKey, JSON.stringify(Object.fromEntries(changes)));
+        rebuildLibrary(changes);
+        libraryEditor.close();
+        if (action === "new") {
+          search.value = name;
+          limbFilter.value = "";
+          fillRegions(regionFilter, "", "Todas las regiones");
+          document.querySelector('[data-filter=""]').click();
+        } else {
+          renderLibrary();
+        }
+        renderBlocks();
+        const editButton = [...library.querySelectorAll("[data-edit-exercise]")].find(button => button.value === key);
+        (action === "delete" ? search : editButton || search).focus();
+      } catch {
+        libraryFeedback.textContent = "No se pudo guardar en este navegador. Los cambios no se aplicaron.";
+      }
+    });
+    function renderLibrary() {
+      const terms = normalize(search.value).split(/[+\s]+/u).filter(Boolean);
+      const region = regionFilter.value;
+      const matches = indexed.filter(({ entry, limb, searchText }) =>
+        (!limbFilter.value || limb === limbFilter.value) &&
+        (!region || entry.region === region || regionFamilies.get(region)?.includes(entry.region) || regionFamilies.get(entry.region)?.includes(region)) &&
+        (!category || entry.filters.includes(category)) && terms.every(term => searchText.includes(term)));
+      const totalPages = Math.max(1, Math.ceil(matches.length / pageSize));
+      page = Math.min(page, totalPages - 1);
+      libraryCount.textContent = baseExercises.length || indexed.length
+        ? matches.length + " de " + indexed.length + " entradas"
+        : "No se pudo cargar el cat\u00e1logo. Recarg\u00e1 la p\u00e1gina.";
+      libraryPaging.hidden = totalPages === 1;
+      previousPage.disabled = page === 0;
+      nextPage.disabled = page >= totalPages - 1;
+      document.querySelector("#library-page").textContent = "P\u00e1gina " + (page + 1) + " de " + totalPages;
+      library.replaceChildren();
+      for (const { entry: exercise, limb } of matches.slice(page * pageSize, (page + 1) * pageSize)) {
+        const card = clone("library");
+        card.querySelector("h3").textContent = exercise.name;
+        card.querySelector("p").textContent = [exercise.id, anatomy.get(limb)?.[0], exercise.region, exercise.status,
+          exercise.parent && "Base: " + exercise.parent].filter(Boolean).join(" \u00b7 ");
+        const details = card.querySelector("details");
+        const add = card.querySelector("[data-add-to-routine]");
+        const edit = card.querySelector("[data-edit-exercise]");
+        const remove = card.querySelector("[data-delete-exercise]");
+        edit.value = exercise.id;
+        edit.hidden = remove.hidden = !localLibrary;
+        edit.setAttribute("aria-label", "Editar " + exercise.name);
+        remove.setAttribute("aria-label", "Eliminar " + exercise.name);
+        edit.addEventListener("click", () => openLibraryEditor("edit", exercise));
+        remove.addEventListener("click", () => openLibraryEditor("delete", exercise));
+        details.hidden = !exercise.description;
+        details.querySelector("p").textContent = exercise.description || "";
+        add.hidden = !exercise.description && !exercise.id.startsWith("LOCAL-");
+        add.setAttribute("aria-label", "Agregar " + exercise.name);
+        add.addEventListener("click", () => {
+          const entry = item(exercise.id);
+          draft[destination.value].push(entry);
+          renderBlocks(entry.key);
+          dirty();
+        });
+        library.append(card);
+      }
+      if (baseExercises.length && !matches.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No hay ejercicios que coincidan.";
+        library.append(empty);
+      }
+    }
+    const searchFromStart = () => { page = 0; renderLibrary(); };
+    search.addEventListener("input", searchFromStart);
+    limbFilter.addEventListener("change", () => {
+      fillRegions(regionFilter, limbFilter.value, "Todas las regiones", regionFilter.value);
+      searchFromStart();
+    });
+    regionFilter.addEventListener("change", searchFromStart);
+    previousPage.addEventListener("click", () => { page--; renderLibrary(); if (previousPage.disabled) nextPage.focus(); });
+    nextPage.addEventListener("click", () => { page++; renderLibrary(); if (nextPage.disabled) previousPage.focus(); });
+    for (const filter of document.querySelectorAll("[data-filter]")) {
+      filter.addEventListener("click", () => {
+        category = filter.dataset.filter;
+        for (const sibling of document.querySelectorAll("[data-filter]")) {
+          sibling.setAttribute("aria-pressed", String(sibling === filter));
+        }
+        searchFromStart();
+      });
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (event.submitter !== form.querySelector('[type="submit"]')) return;
+      current.saved = structuredClone(draft);
+      current.dirty = false;
+      restore.disabled = true;
+      status.textContent = "Borrador guardado solo en esta pesta\u00f1a";
+    });
+    restore.addEventListener("click", () => {
+      draft = current.draft = structuredClone(current.saved);
+      current.dirty = false;
+      renderBlocks();
+      form.querySelector('[type="submit"]').focus();
+      restore.disabled = true;
+      status.textContent = "Borrador restaurado";
+    });
+    if (localLibrary) {
+      try { rebuildLibrary(readLibraryChanges()); }
+      catch { rebuildLibrary(new Map()); }
+    } else rebuildLibrary(new Map());
+    showRoutine(current);
+    renderLibrary();
+  </script>
+</body>
+</html>

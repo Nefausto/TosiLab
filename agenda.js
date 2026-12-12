@@ -33,9 +33,18 @@ const defaultCatalog = [
   { id: "Pack Estrés Off", name: "Pack Estrés Off", kind: "pack", service_type: "pack", category: "Packs", description_short: "Relajante + cervical para bajar tensión laboral acumulada y recuperar descanso.", sort_order: 110, show_on_services: 1 },
   { id: "Pack Adultos Mayores", name: "Pack Adultos Mayores", kind: "pack", service_type: "pack", category: "Packs", description_short: "Sesiones adaptadas, suaves y con seguimiento personalizado.", sort_order: 120, show_on_services: 1 },
   { id: "orientacion", name: "No sé qué masaje elegir", kind: "massage", service_type: "consultation", category: "Consultas", price_mode: "quote", booking_mode: "inquiry", show_in_booking: 1, show_on_services: 0, sort_order: 130, description_short: "Escribime y te ayudo a elegir la opción que mejor se adapte a vos." },
-  { id: "gift-card", name: "Gift Card", kind: "massage", service_type: "gift_card", category: "Gift Cards", price_mode: "quote", booking_mode: "inquiry", show_in_booking: 1, show_on_services: 1, sort_order: 140, description_short: "Tarjetas regalo digitales para compartir un momento de descanso." }
+  { id: "gift-card", name: "Voucher", kind: "massage", service_type: "gift_card", category: "Vouchers", price_mode: "quote", booking_mode: "inquiry", show_in_booking: 1, show_on_services: 1, sort_order: 140, description_short: "Tarjetas regalo digitales para compartir un momento de descanso." }
 ];
 const serviceTypes = ["massage", "pack", "gift_card", "consultation", "other"];
+
+function catalogDisplayLabels(service) {
+  if (service.service_type !== "gift_card") return service;
+  return {
+    ...service,
+    name: /^gift card$/i.test(service.name.trim()) ? "Voucher" : service.name,
+    category: /^gift cards?$/i.test(service.category?.trim()) ? "Vouchers" : service.category
+  };
+}
 const priceModes = ["fixed", "from", "quote", "free"];
 const bookingModes = ["appointment", "inquiry"];
 const imageReferences = new Set(["", "tosilab-masaje-portada", "tosilab-foto-portada", "hero-masaje-terapeutico"]);
@@ -466,7 +475,7 @@ function createAgenda(database, adminKey, options = {}) {
   const setActive = database.prepare("UPDATE booking_catalog SET active = ? WHERE id = ? AND archived = 0");
   const setPrice = database.prepare("UPDATE booking_catalog SET price = ?, price_mode = ? WHERE id = ?");
   const requestedService = database.prepare(`SELECT id, name, price, price_mode, duration_minutes, service_type, booking_mode FROM booking_catalog
-    WHERE id = ? AND active = 1 AND archived = 0 AND show_in_booking = 1`);
+    WHERE id = ? AND active = 1 AND archived = 0 AND (show_in_booking = 1 OR ? = 1)`);
   const dayRows = database.prepare(`SELECT id, day, time, status, expires, record_type, created_at, updated_at, service_id, service_name_snapshot,
     service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
     start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, client_id FROM appointments WHERE day = ? ORDER BY time`);
@@ -648,7 +657,7 @@ function createAgenda(database, adminKey, options = {}) {
       return json(response, result.status, result.body);
     }
     if (adminAttribution) {
-      const result = get ? attribution.read(url.searchParams) : attribution.write(input, requestNow);
+      const result = get ? attribution.read(url.searchParams, Boolean(localFunnel)) : attribution.write(input, requestNow);
       return json(response, result.status, result.body);
     }
     if (adminFinance) {
@@ -662,7 +671,7 @@ function createAgenda(database, adminKey, options = {}) {
       const result = get ? finance.vouchers.read(url.searchParams, today) : finance.vouchers.write(input, requestNow, today);
       return json(response, result.status, result.body);
     }
-    if (publicCatalog) return json(response, 200, { services: activeCatalog.all(), weekly_hours: weeklyHours(), settings: agendaSettings() });
+    if (publicCatalog) return json(response, 200, { services: activeCatalog.all().map(catalogDisplayLabels), weekly_hours: weeklyHours(), settings: agendaSettings() });
     if (adminFollowups) {
       const result = get ? followups.read(url.searchParams) : followups.write(input, requestNow, partsAt(requestNow).day);
       return json(response, result.status, result.body);
@@ -700,17 +709,33 @@ function createAgenda(database, adminKey, options = {}) {
       if (service) { clauses.push("service_id = ?"); params.push(service); }
       if (status) { clauses.push("status = ?"); params.push(status); }
       const where = clauses.length ? "WHERE " + clauses.join(" AND ") : "";
-      const rows = database.prepare(`SELECT id, day, time, status, record_type, created_at, updated_at,
-        service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
-        service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id FROM (
+      const historySource = `(
           SELECT id, day, time, status, record_type, created_at, updated_at, service_id,
             service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
-            service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id FROM appointments
+            service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id, expires FROM appointments
           UNION ALL
           SELECT id, day, time, status, record_type, created_at, updated_at, service_id,
             service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
-            service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id FROM appointment_history
-        ) ${where}
+            service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id, expires FROM appointment_history
+        )`;
+      const { day: today, time: currentTime } = partsAt(requestNow);
+      const values = database.prepare(`WITH classified AS (
+        SELECT CASE
+          WHEN record_type = 'booking' AND status = 'completed' THEN 'completed'
+          WHEN record_type = 'booking' AND (status = 'confirmed' OR (status = 'pending' AND expires > ?))
+            AND COALESCE(start_at_ms >= ?, (day, time) > (?, ?)) THEN 'potential'
+          END AS bucket,
+          CASE WHEN service_price_mode_snapshot = 'fixed' AND service_price_snapshot >= 0 THEN service_price_snapshot
+            WHEN service_price_mode_snapshot = 'free' THEN 0 END AS amount
+        FROM ${historySource} ${where}
+      )
+      SELECT bucket, SUM(amount) AS total, COUNT(*) - COUNT(amount) AS unpriced
+      FROM classified WHERE bucket IS NOT NULL GROUP BY bucket`).all(requestNow, requestNow, today, currentTime, ...params);
+      const summary = { completed: { total: 0, unpriced: 0 }, potential: { total: 0, unpriced: 0 } };
+      for (const { bucket, total, unpriced } of values) summary[bucket] = { total, unpriced };
+      const rows = database.prepare(`SELECT id, day, time, status, record_type, created_at, updated_at,
+        service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
+        service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id FROM ${historySource} ${where}
         ORDER BY day DESC, time DESC, id DESC LIMIT 200`).all(...params).map(row => {
           const interval = intervalFromRow(row);
           const duration = row.service_duration_snapshot ?? (row.start_at_ms != null && row.end_at_ms != null
@@ -722,7 +747,7 @@ function createAgenda(database, adminKey, options = {}) {
         SELECT service_id, service_name_snapshot FROM appointments
         UNION ALL SELECT service_id, service_name_snapshot FROM appointment_history
       ) WHERE service_id IS NOT NULL GROUP BY service_id, service_name_snapshot ORDER BY name`).all();
-      return json(response, 200, { rows, services, limit: 200 });
+      return json(response, 200, { rows, services, limit: 200, summary });
     }
     if (adminSettings) {
       if (get) return json(response, 200, { settings: agendaSettings(), weekly_hours: weeklyHours(), exceptions: exceptions() });
@@ -761,7 +786,7 @@ function createAgenda(database, adminKey, options = {}) {
       return json(response, 200, { settings: agendaSettings(), weekly_hours: weeklyHours(), exceptions: exceptions() });
     }
     if (adminCatalog) {
-      if (get) return json(response, 200, { services: catalog.all() });
+      if (get) return json(response, 200, { services: catalog.all().map(catalogDisplayLabels) });
       const action = input?.action;
       if (action === "create") {
         const item = { ...input, name: typeof input.name === "string" ? input.name.trim().replace(/\s+/g, " ") : "" };
@@ -841,7 +866,7 @@ function createAgenda(database, adminKey, options = {}) {
             source.price_mode, source.duration_minutes, source.description_short, source.description_long,
             source.image_ref, Math.min(9999, Math.max(0, ...entries.map(item => item.sort_order)) + 10), source.booking_mode);
       } else return json(response, 400, { error: "input" });
-      return json(response, 200, { services: catalog.all() });
+      return json(response, 200, { services: catalog.all().map(catalogDisplayLabels) });
     }
     if (!validDay(input?.day) && !(admin && get && validDay(input?.week))) return json(response, 400, { error: "day" });
     const { day, time: requestedTime, action, id } = input;
@@ -892,7 +917,9 @@ function createAgenda(database, adminKey, options = {}) {
       const days = Array.from({ length: 7 }, (_, index) => new Date(start + index * 86400000).toISOString().slice(0, 10)).map(dayView);
       const end = days[days.length - 1].day;
       const completed = new Map(completedByDay.all(input.week, end, input.week, end).map(row => [row.day, Number(row.total)]));
+      const expirations = new Map(finance.vouchers.expiryCounts(input.week, end).map(row => [row.day, Number(row.total)]));
       for (const day of days) {
+        day.voucher_expirations = expirations.get(day.day) ?? 0;
         day.summary = { confirmed: 0, pending: 0, completed: completed.get(day.day) || 0, blocked: 0 };
         for (const row of day.rows) {
           if (["confirmed", "pending", "blocked"].includes(row.status)) day.summary[row.status]++;
@@ -1003,7 +1030,7 @@ function createAgenda(database, adminKey, options = {}) {
         }
         if (database.prepare("SELECT id FROM appointment_history WHERE id = ?").all(bookingId).length) return { conflict: true };
       }
-      const service = booking ? requestedService.all(input.service)[0] : null;
+      const service = booking ? requestedService.all(input.service, manualBooking ? 1 : 0)[0] : null;
       if (booking && !service) return { serviceUnavailable: true };
       if (booking && service.booking_mode === "inquiry") return { inquiryOnly: true };
       if (booking && service.booking_mode !== "appointment") return { serviceUnavailable: true };

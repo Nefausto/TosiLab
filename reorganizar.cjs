@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const mascot = require("./assets/mascot/frames.json");
+const { exerciseDemoAssets } = require("./ejercicios-demo-assets.cjs");
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || args[0] !== "--staging")) throw new Error("Expected --staging or no arguments");
@@ -15,7 +16,7 @@ const files = [
   "assets/tosilab-monograma.png", "assets/tosilab-monograma.webp", "assets/tosilab-foto-portada.png",
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp", "mascot.js", "mascot.css", "assets/mascot/frames.json",
-  "assets/plaza-moreno-preview.webp", "assets/review-stars.webp",
+  "assets/plaza-moreno-preview.webp", "assets/review-stars.webp", "assets/qrcode-generator-2.0.4.mjs", "agenda-voucher-art.mjs",
   "assets/og-inicio.jpg", "assets/og-masajes.jpg", "assets/og-enlaces.jpg", "assets/apple-touch-icon.png",
   ...Object.keys(mascot.frames).map(name => "assets/mascot/" + name + ".webp")
 ];
@@ -71,6 +72,8 @@ for (const file of files) {
   const source = path.join(__dirname, file);
   if (stagingTexts.has(file)) {
     fs.writeFileSync(destination, stagingTexts.get(file));
+  } else if (!staging && file === "agenda.html") {
+    fs.writeFileSync(destination, fs.readFileSync(source, "utf8").replace(" data-local-exercises", ""));
   } else {
     fs.copyFileSync(source, destination);
   }
@@ -81,6 +84,13 @@ if (staging) {
   fs.writeFileSync(path.join(output, "qa-contact.html"), '<!doctype html><html lang="es"><meta charset="utf-8"><title>Contacto de prueba</title><h1>Contacto de prueba</h1><p>No se enviaron mensajes ni se guardaron datos de contacto.</p><a href="/enlaces">Volver a Enlaces</a></html>\n');
   fs.writeFileSync(path.join(output, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n");
   files.push("qa-contact.html", "_headers", "robots.txt");
+  const demo = fs.readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8");
+  for (const [name, content] of Object.entries(exerciseDemoAssets(demo))) {
+    fs.writeFileSync(path.join(output, name), content);
+    files.push(name);
+  }
+  fs.copyFileSync(path.join(__dirname, "ejercicios-catalogo.js"), path.join(output, "ejercicios-catalogo.js"));
+  files.push("ejercicios-catalogo.js");
 }
 
 // Keep stale files from earlier builds out of the public upload.

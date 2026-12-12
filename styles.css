@@ -275,7 +275,6 @@ img {
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover { background-color: var(--teal-dark); color: var(--white); }
   .btn-secondary:hover { border-color: var(--gold); }
-  .gift .btn-secondary.dark:hover { background-color: var(--gold); color: var(--navy); }
 }
 
 .btn-primary {
@@ -298,8 +297,83 @@ img {
   background: var(--navy);
 }
 
-.gift .btn-secondary.dark {
+[data-catalog-gift] .btn {
+  position: relative;
+  isolation: isolate;
   border-color: var(--gold);
+  background-color: var(--gold);
+  color: var(--navy);
+  text-shadow: 0 1px 1px color-mix(in srgb, var(--navy) 44%, transparent),
+    0 2px 4px color-mix(in srgb, var(--navy) 24%, transparent);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--navy) 18%, transparent);
+}
+
+[data-catalog-gift] .btn::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3px;
+  border: 1px solid var(--gold);
+  border-radius: 11px;
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--gold) 64%, transparent);
+  opacity: .38;
+  pointer-events: none;
+}
+
+[data-catalog-gift] .btn:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 4px;
+}
+
+[data-catalog-gift] .btn:active {
+  background-color: color-mix(in srgb, var(--gold) 80%, var(--navy));
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-catalog-gift] .btn:hover:not(:active) {
+    border-color: color-mix(in srgb, var(--gold) 78%, var(--navy));
+    background-color: color-mix(in srgb, var(--gold) 80%, var(--white));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 36%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-catalog-gift] .btn::before {
+    animation: voucher-halo-breathe 3.4s ease-in-out infinite;
+  }
+
+  [data-catalog-gift] .btn::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(110deg, transparent, color-mix(in srgb, var(--white) 74%, transparent), transparent);
+    background-size: 45% 100%;
+    background-position: -90% 0;
+    background-repeat: no-repeat;
+    pointer-events: none;
+  }
+
+  [data-catalog-gift] .btn:focus-visible::after {
+    animation: voucher-shine .62s ease-out both;
+  }
+
+  [data-catalog-gift] .btn.reveal:active { transform: scale(.97); }
+
+  @media (hover: hover) and (pointer: fine) {
+    [data-catalog-gift] .btn:hover::after { animation: voucher-shine .62s ease-out both; }
+  }
+
+  @keyframes voucher-shine {
+    to { background-position: 190% 0; }
+  }
+
+  @keyframes voucher-halo-breathe {
+    0%, 100% { opacity: .28; transform: scale(1); }
+    48% { opacity: .82; transform: scale(1.035, 1.11); }
+  }
 }
 
 .btn.full {
