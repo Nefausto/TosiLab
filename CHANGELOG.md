@@ -6,6 +6,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - Turnera con búsqueda y categorías visibles, sin Plan de atención; disponibilidad y consulta por Voucher conservadas.
 - Importes filtrados de Historial; campañas con UTM, destino y QR; mejoras de Finanzas y Vouchers, incluidas plantillas y fechas corregibles.
 - Contraste del calendario mejorado; ejercicios conservados como demo local sin anamnesis ni adjuntos. Design Lab excluido. Sin despliegue.
+- Validación corta local aprobada: 114 pruebas Node, migraciones ficticias, Chromium/Wrangler y contraste con axe-core en cinco anchos.
 
 ## Candidato local consolidado
 - Se trasladaron SEO, branding y cambios visuales seleccionados sin perder la base de gestión. Se incorporó TOSI-029, la contingencia 503 sin caché y observaciones públicas exclusivamente administrativas. Las pruebas prolongadas en curso usan un SHA distinto; no se declara certificado ni publicado. [Evidencia y etapas pendientes](docs/CONSOLIDATION-STATUS.md).
