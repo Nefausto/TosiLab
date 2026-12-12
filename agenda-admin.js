@@ -32,7 +32,8 @@ const quickDuration = document.querySelector("[data-quick-block-duration]");
 const calendarGrid = document.querySelector("[data-calendar-grid]");
 const localExercises = document.documentElement.hasAttribute("data-local-exercises") &&
   ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-document.querySelector('nav a[href="#ejercicios"]').hidden = !localExercises;
+const exercisesTitle = localExercises ? "Pacientes y Rutinas" : "Biblioteca de ejercicios";
+document.querySelector('nav a[href="#ejercicios"] span').textContent = exercisesTitle;
 const panelTopline = document.querySelector("[data-panel-topline]");
 const panelClock = panelTopline.querySelector("[data-panel-clock]");
 const openBlock = document.querySelector("[data-open-block]");
@@ -1399,7 +1400,7 @@ async function showSection(hash) {
   const history = hash === "#historial";
   const stats = hash === "#estadisticas";
   const clients = hash === "#clientes";
-  const exercises = localExercises && hash === "#ejercicios";
+  const exercises = hash === "#ejercicios";
   const acquisition = hash === "#captacion";
   const finance = hash === "#finanzas";
   const vouchers = hash === "#vouchers";
@@ -1425,16 +1426,17 @@ async function showSection(hash) {
   if (exercises) {
     const frame = exercisePanel.querySelector("iframe");
     if (!frame.hasAttribute("src")) {
-      frame.src = "/ejercicios-demo.html?v=8";
+      frame.title = exercisesTitle;
+      frame.src = "/ejercicios-demo.html?v=9";
     }
   }
   document.querySelector("#captacion").hidden = !acquisition;
   document.querySelector("#finanzas").hidden = !finance;
   document.querySelector("#vouchers").hidden = !vouchers;
-  document.querySelector("[data-title]").textContent = exercises ? "Pacientes y Rutinas" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-title]").textContent = exercises ? exercisesTitle : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
   document.querySelector("[data-panel-crumb]").hidden = exercises;
   document.querySelector("[data-panel-subtitle]").hidden = exercises;
-  document.querySelector("[data-panel-location]").textContent = exercises ? "Pacientes y Rutinas" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  document.querySelector("[data-panel-location]").textContent = exercises ? exercisesTitle : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
   panelTopline.hidden = false;
   refreshPanelClock();
   openBlock.hidden = outsideAgenda;

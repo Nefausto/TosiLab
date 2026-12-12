@@ -84,14 +84,16 @@ if (staging) {
   fs.writeFileSync(path.join(output, "qa-contact.html"), '<!doctype html><html lang="es"><meta charset="utf-8"><title>Contacto de prueba</title><h1>Contacto de prueba</h1><p>No se enviaron mensajes ni se guardaron datos de contacto.</p><a href="/enlaces">Volver a Enlaces</a></html>\n');
   fs.writeFileSync(path.join(output, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n");
   files.push("qa-contact.html", "_headers", "robots.txt");
-  const demo = fs.readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8");
-  for (const [name, content] of Object.entries(exerciseDemoAssets(demo))) {
-    fs.writeFileSync(path.join(output, name), content);
-    files.push(name);
-  }
-  fs.copyFileSync(path.join(__dirname, "ejercicios-catalogo.js"), path.join(output, "ejercicios-catalogo.js"));
-  files.push("ejercicios-catalogo.js");
 }
+
+const exercises = fs.readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8");
+const exerciseMarkup = staging ? exercises : exercises.replace('<html lang="es-AR">', '<html lang="es-AR" data-library-only>');
+for (const [name, content] of Object.entries(exerciseDemoAssets(exerciseMarkup))) {
+  fs.writeFileSync(path.join(output, name), content);
+  files.push(name);
+}
+fs.copyFileSync(path.join(__dirname, "ejercicios-catalogo.js"), path.join(output, "ejercicios-catalogo.js"));
+files.push("ejercicios-catalogo.js");
 
 // Keep stale files from earlier builds out of the public upload.
 const allowed = ["*", "!/assets/", "!/assets/mascot/", ...files.map(file => "!/" + file)];

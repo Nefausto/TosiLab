@@ -51,6 +51,12 @@
     .primary { background: var(--teal); color: var(--white); border-color: var(--teal); }
     .status { min-height: 1.4em; }
     .workspace { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); align-items: start; gap: 22px; }
+    [data-library-only] .routine-picker,
+    [data-library-only] #routine-form > :not(.workspace),
+    [data-library-only] #blocks,
+    [data-library-only] .routine-destination { display: none; }
+    [data-library-only] .workspace { grid-template-columns: minmax(0, 1fr); }
+    [data-library-only] .library-items { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
     .routine { display: grid; gap: 12px; min-width: 0; }
     .block, .library { border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
     .block, .library { background: var(--white); }
@@ -151,6 +157,7 @@
               <h2 id="library-title">Biblioteca de ejercicios</h2>
               <button type="button" id="new-exercise" aria-haspopup="dialog" hidden>+ Nuevo ejercicio</button>
             </div>
+            <p class="muted" id="library-storage" hidden>Los cambios se guardan solo en este navegador.</p>
             <label>Buscar por nombre, regi&oacute;n o c&oacute;digo
               <input id="exercise-query" type="search" autocomplete="off">
             </label>
@@ -166,7 +173,7 @@
               <button type="button" data-filter="hip" aria-pressed="false">Predominio de cadera</button>
               <button type="button" data-filter="knee" aria-pressed="false">Predominio de rodilla</button>
             </div>
-            <label>Agregar a
+            <label class="routine-destination">Agregar a
               <select id="destination"><option value="warmup">Movilidad</option><option value="main">Trabajo principal</option></select>
             </label>
             <p id="library-count" class="status" role="status"></p>
@@ -256,6 +263,10 @@
     const status = document.querySelector("#draft-status");
     const personPicker = document.querySelector("#person-picker");
     const localLibrary = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+    const libraryOnly = document.documentElement.hasAttribute("data-library-only") || !localLibrary;
+    const editLibrary = !libraryOnly || (window.isSecureContext && Boolean(window.frameElement?.closest("#ejercicios")));
+    document.documentElement.toggleAttribute("data-library-only", libraryOnly);
+    if (libraryOnly) document.title = "Biblioteca de ejercicios | TOSI LAB";
     const routinePicker = document.querySelector("#routine-picker");
     const routineTitle = document.querySelector("#routine-title");
     const nameEditor = document.querySelector("#name-editor");
@@ -496,10 +507,12 @@
         : action === "edit" ? "Editar ejercicio" : "Nuevo ejercicio";
       librarySave.textContent = deleting ? "Eliminar de la biblioteca" : "Guardar ejercicio";
       librarySave.classList.toggle("danger", deleting);
+      window.frameElement?.scrollIntoView({ block: "nearest", behavior: "instant" });
       libraryEditor.showModal();
-      (deleting ? libraryCancel : libraryForm.elements.name).focus();
+      (deleting ? libraryCancel : libraryForm.elements.name).focus({ preventScroll: true });
     }
-    newExercise.hidden = !localLibrary;
+    newExercise.hidden = !editLibrary;
+    document.querySelector("#library-storage").hidden = !editLibrary;
     fillLimbs(limbFilter, "Todas las zonas");
     fillRegions(regionFilter, "", "Todas las regiones");
     fillLimbs(libraryForm.elements.limb, "Sin especificar");
@@ -518,7 +531,7 @@
     libraryCancel.addEventListener("click", () => libraryEditor.close());
     libraryForm.addEventListener("submit", event => {
       event.preventDefault();
-      if (!localLibrary || !libraryAction) return;
+      if (!editLibrary || !libraryAction) return;
       const { action, id } = libraryAction;
       const name = libraryForm.elements.name.value.trim();
       if (action !== "delete" && !name) {
@@ -550,7 +563,7 @@
         } else {
           renderLibrary();
         }
-        renderBlocks();
+        if (!libraryOnly) renderBlocks();
         const editButton = [...library.querySelectorAll("[data-edit-exercise]")].find(button => button.value === key);
         (action === "delete" ? search : editButton || search).focus();
       } catch {
@@ -584,14 +597,14 @@
         const edit = card.querySelector("[data-edit-exercise]");
         const remove = card.querySelector("[data-delete-exercise]");
         edit.value = exercise.id;
-        edit.hidden = remove.hidden = !localLibrary;
+        edit.hidden = remove.hidden = !editLibrary;
         edit.setAttribute("aria-label", "Editar " + exercise.name);
         remove.setAttribute("aria-label", "Eliminar " + exercise.name);
         edit.addEventListener("click", () => openLibraryEditor("edit", exercise));
         remove.addEventListener("click", () => openLibraryEditor("delete", exercise));
         details.hidden = !exercise.description;
         details.querySelector("p").textContent = exercise.description || "";
-        add.hidden = !exercise.description && !exercise.id.startsWith("LOCAL-");
+        add.hidden = libraryOnly || (!exercise.description && !exercise.id.startsWith("LOCAL-"));
         add.setAttribute("aria-label", "Agregar " + exercise.name);
         add.addEventListener("click", () => {
           const entry = item(exercise.id);
@@ -642,11 +655,11 @@
       restore.disabled = true;
       status.textContent = "Borrador restaurado";
     });
-    if (localLibrary) {
+    if (editLibrary) {
       try { rebuildLibrary(readLibraryChanges()); }
       catch { rebuildLibrary(new Map()); }
     } else rebuildLibrary(new Map());
-    showRoutine(current);
+    if (!libraryOnly) showRoutine(current);
     renderLibrary();
   </script>
 </body>

@@ -5,7 +5,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 ## Candidato local de cambios aprobados
 - Turnera con búsqueda y categorías visibles, sin Plan de atención; disponibilidad y consulta por Voucher conservadas.
 - Importes filtrados de Historial; campañas con UTM, destino y QR; mejoras de Finanzas y Vouchers, incluidas plantillas y fechas corregibles.
-- Contraste del calendario mejorado; ejercicios conservados como demo local sin anamnesis ni adjuntos. Design Lab excluido. Sin despliegue.
+- Contraste del calendario mejorado. Biblioteca de 400 ejercicios integrada en Agenda, con búsqueda, filtros anatómicos y edición por navegador. El editor de rutinas permanece como demo local; no se incluye Design Lab, anamnesis ni adjuntos. Sin despliegue.
 - Validación corta local aprobada: 114 pruebas Node, migraciones ficticias, Chromium/Wrangler y contraste con axe-core en cinco anchos.
 
 ## Candidato local consolidado

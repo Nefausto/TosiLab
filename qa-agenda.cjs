@@ -102,7 +102,7 @@ async function verify(cli, browserType) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
-  for (const file of ["ejercicios-demo-assets.cjs", "agenda-voucher-art.mjs"]) {
+  for (const file of ["ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -518,6 +518,44 @@ async function verify(cli, browserType) {
     assert.ok(!startupPaths.some(path => /^\/api\/agenda\/admin\/(?:clients|attribution|finance|vouchers|followups|planning|statistics|funnel)$/.test(path) ||
       /agenda-(?:clients|attribution|finance|vouchers|followups|planning|statistics)-.*\.(?:m?js)$/.test(path)),
       "Agenda must not preload commercial datasets or modules");
+    assert.ok(!startupPaths.some(path => path.startsWith("/ejercicios-")), "Agenda must lazy-load the library");
+    const libraryPage = await context.newPage();
+    libraryPage.on("pageerror", error => errors.push(error.message));
+    await libraryPage.goto(base + "/agenda#ejercicios");
+    await libraryPage.locator("#agenda-key").waitFor();
+    assert.equal(await libraryPage.locator("#ejercicios iframe").getAttribute("src"), null);
+    async function openLibrary(total) {
+      await libraryPage.locator("#agenda-key").fill(key);
+      await libraryPage.getByRole("button", { name: "Ingresar", exact: true }).click();
+      await libraryPage.frameLocator("#ejercicios iframe").locator("#library-count").filter({ hasText: "de " + total }).waitFor();
+    }
+    await openLibrary(400);
+    const library = libraryPage.frameLocator("#ejercicios iframe");
+    assert.equal(await library.locator("#person-picker").isVisible(), false);
+    await library.locator("#exercise-limb").selectOption("lower");
+    await library.locator("#exercise-region").selectOption({ label: "Rodilla" });
+    assert.match(await library.locator("#library-count").innerText(), /40 de 400/);
+    await library.locator("#exercise-limb").selectOption("");
+    await library.locator("#new-exercise").click();
+    const exerciseName = "Ejercicio ficticio QA";
+    const libraryEditor = library.locator("#library-editor");
+    await libraryEditor.locator('[name="name"]').fill(exerciseName);
+    await libraryEditor.locator('[name="description"]').fill("Descripción inicial ficticia.");
+    await libraryEditor.locator("#save-library-edit").click();
+    await library.locator("#exercise-query").fill(exerciseName);
+    await library.getByRole("button", { name: "Editar " + exerciseName }).click();
+    await libraryEditor.locator('[name="description"]').fill("Descripción editada ficticia.");
+    await libraryEditor.locator("#save-library-edit").click();
+    await libraryPage.reload();
+    await openLibrary(401);
+    await library.locator("#exercise-query").fill(exerciseName);
+    await library.getByRole("button", { name: "Editar " + exerciseName }).click();
+    assert.equal(await libraryEditor.locator('[name="description"]').inputValue(), "Descripción editada ficticia.");
+    await libraryEditor.locator("#cancel-library-edit").click();
+    await library.getByRole("button", { name: "Eliminar " + exerciseName }).click();
+    await libraryEditor.locator("#save-library-edit").click();
+    assert.match(await library.locator("#library-count").innerText(), /0 de 400/);
+    await libraryPage.close();
     async function openTurnera(route) {
       const page = await context.newPage();
       page.on("pageerror", error => errors.push(error.message));
