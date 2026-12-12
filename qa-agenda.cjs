@@ -102,7 +102,7 @@ async function verify(cli, browserType) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
-  for (const file of ["ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs"]) {
+  for (const file of ["ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-packs.js"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -111,6 +111,7 @@ async function verify(cli, browserType) {
   const base = `http://127.0.0.1:${port}`;
   const ip = "192.0.2.10";
   const localFunnel = process.env.TOSILAB_QA_FUNNEL === "1";
+  const localPacks = process.env.TOSILAB_QA_MODE === "packs";
   const env = { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" };
   for (const name of Object.keys(env)) {
     if (/^(CLOUDFLARE_|CF_API_|TOSILAB_|GCAL_WEBHOOK_)/i.test(name)) delete env[name];
@@ -124,7 +125,8 @@ async function verify(cli, browserType) {
     assert.ok(!running(), "previous local Worker stopped");
     server = spawn(process.execPath, [cli, "dev", "--local", "--ip", "127.0.0.1", "--port", String(port),
       "--persist-to", storage, "--var", "TOSILAB_AGENDA_KEY:" + key, "--var", "TOSILAB_RATE_LIMIT_HMAC_KEY:" + hmac,
-      ...(localFunnel ? ["--var", "TOSILAB_FUNNEL_LOCAL:1"] : [])],
+      ...(localFunnel ? ["--var", "TOSILAB_FUNNEL_LOCAL:1"] : []),
+      ...(localPacks ? ["--var", "TOSILAB_PACKS_LOCAL:1"] : [])],
     { cwd: dir, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     for (const stream of [server.stdout, server.stderr]) {
       stream.setEncoding("utf8");
@@ -189,6 +191,42 @@ async function verify(cli, browserType) {
     const date = new Date(new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()) + "T00:00:00Z");
     date.setUTCDate(date.getUTCDate() + 7 - ((date.getUTCDay() + 6) % 7));
     day = date.toISOString().slice(0, 10);
+    if (localPacks) {
+      const catalog = await api("admin/catalog", { admin: true });
+      const item = catalog.services.find(row => row.service_type === "pack");
+      assert.ok(item);
+      await api("admin/catalog", { admin: true, payload: { ...item, action: "update", booking_mode: "appointment",
+        duration_minutes: 60, price_mode: "fixed", price: 100000, show_in_booking: true } });
+      await api("admin/packs", { admin: true, payload: { action: "configure", service: item.id, sessions: 3 } });
+      assert.equal((await api("catalog")).services.find(row => row.id === item.id).pack_sessions, 3);
+      const slots = [0, 1, 2].map(offset => ({ day: shiftDay(day, offset), time: "09:00" }));
+      const payload = { service: item.id, mode: "all", client_name: "Pack ficticio QA", attempt_id: "f".repeat(32), slots };
+      const blocker = await api("admin", { admin: true, status: 201, payload: { action: "block", ...slots[2] } });
+      await api("pack-hold", { payload, status: 409 });
+      assert.ok((await api("availability?day=" + day + "&service=" + encodeURIComponent(item.id))).available.includes("09:00"));
+      await api("admin", { admin: true, payload: { action: "unblock", day: slots[2].day, id: blocker.id } });
+      const held = await api("pack-hold", { payload, status: 201 });
+      assert.equal(held.sessions.length, 3);
+      await stop();
+      withCalendar(state, true, db => {
+        assert.equal(db.prepare("SELECT total_minor FROM agenda_pack_orders").get().total_minor, 10000000);
+        assert.equal(db.prepare("SELECT count(*) AS n FROM appointments WHERE status = 'pending'").get().n, 3);
+        assert.equal(db.prepare("SELECT count(*) AS n FROM appointments WHERE service_price_snapshot IS NOT NULL").get().n, 0);
+        assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+        assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+      });
+      await start(state);
+      assert.deepEqual(await api("pack-hold", { payload }), held);
+      const { client } = await api("admin/clients", { admin: true, status: 201, payload: {
+        action: "create", first_name: "Persona", last_name: "Pack QA", communication_consent: false
+      } });
+      await api("admin/packs", { admin: true, payload: { action: "confirm", id: held.id, client_id: client.id } });
+      const order = await api("admin/packs?id=" + held.id, { admin: true });
+      assert.ok(order.sessions.every(session => session.status === "confirmed"));
+      assert.equal(order.client_id, client.id);
+      console.log("PASS: pack retention, rollback, restart and confirmation through local workerd.");
+      return;
+    }
     const planningGoal = await api("admin/planning", { admin: true, status: 201, payload: {
       action: "save_goal", kind: "completed", cadence: "month", day, target: 10, revision: 0
     } });

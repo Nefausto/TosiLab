@@ -18,6 +18,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **TOSI-027 · Packs en desarrollo:** la retención y la confirmación del lote ya funcionan en la [prueba local de API](docs/PACKS-MULTISESION.md). Las pantallas, el seguimiento completo de cupos y la integración financiera siguen pendientes. No habilitado en producción.
+
 - **TOSI-030 · Reprogramación:** Agenda permite editar fecha, hora, servicio, nombre, ficha y observaciones administrativas de turnos activos. Cambiar el servicio toma su duración de catálogo, pero conserva el importe acordado; un turno con movimientos no permite sustituir servicio ni ficha desde el editor. Disponibilidad y auditoría se guardan en la misma transacción. Ver [uso y recuperación](AGENDA.md#reprogramar-un-turno). Sin publicación en Cloudflare.
 
 - **TOSI-026 · Candidato local de cambios aprobados:** sobre `4f896d7`, incorpora selección directa en la turnera, importes históricos y potenciales, campañas, finanzas y edición/fechas de vouchers. Corrige el contraste del número del día en Agenda. Agenda incluye la Biblioteca de ejercicios (400 entradas, búsqueda y filtros anatómicos). Las altas, ediciones y bajas de ejercicios se guardan en el navegador, no en SQLite ni entre dispositivos. Pacientes y Rutinas sigue como demo local con datos ficticios. Design Lab y anamnesis/adjuntos excluidos. Catálogo comercial aprobado disponible como carga explícita para una base de prueba; no se copió la base previa ni se publicó.

@@ -30,6 +30,7 @@ export class BookingCalendar extends DurableObject {
     }, "Bearer " + env.TOSILAB_AGENDA_KEY, {
       originHmacConfigured: Boolean(env.TOSILAB_RATE_LIMIT_HMAC_KEY),
       localFunnel: env.TOSILAB_FUNNEL_LOCAL === "1",
+      localPacks: env.TOSILAB_PACKS_LOCAL === "1",
       calendar: calendar.calendarOptions(env, task => ctx.waitUntil(task)),
       limits: this.limits
     });

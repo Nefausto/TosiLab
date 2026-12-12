@@ -16,6 +16,7 @@ const database = adminKey
 const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
   originHmacConfigured: Boolean(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY),
   localFunnel: process.env.TOSILAB_FUNNEL_LOCAL === "1",
+  localPacks: process.env.TOSILAB_PACKS_LOCAL === "1",
   calendar: calendarOptions(process.env),
   limits
 }) : null;

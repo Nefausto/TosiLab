@@ -60,6 +60,146 @@ function controlledDay(now) {
   return date.toISOString().slice(0, 10);
 }
 
+async function packFixture({ calendar, db = new DatabaseSync(":memory:") } = {}) {
+  let now = Date.parse("2026-12-07T14:00:00Z");
+  const options = { localPacks: true, now: () => now, calendar, limits: { holdAttempts: 12 } };
+  const call = client(db, options);
+  const service = "Pack Recuperación";
+  const pack = (await call("admin/catalog", null, true)).services.find(row => row.id === service);
+  assert.equal((await call("admin/catalog", { ...pack, action: "update", duration_minutes: 60, price: 120000,
+    price_mode: "fixed", booking_mode: "appointment", show_in_booking: true }, true)).status, 200);
+  assert.equal((await call("admin/packs", { action: "configure", service, sessions: 4 }, true)).status, 200);
+  const draft = { service, mode: "all", client_name: "Persona Pack Ficticia", attempt_id: "a".repeat(32),
+    slots: ["09", "10", "11", "12"].map(date => ({ day: "2026-12-" + date, time: "09:00" })) };
+  return { db, call, draft, options, setNow(value) { now = value; } };
+}
+
+test("pack hold is atomic across days, is replayable without a second hold, and uses a single total", async () => {
+  const { db, call, draft } = await packFixture();
+  const slots = draft.slots;
+  assert.equal((await call("admin/packs", { action: "configure", service: draft.service, sessions: 4 })).status, 401);
+  assert.equal((await call("catalog")).services.find(row => row.id === draft.service).pack_sessions, 4);
+  assert.equal((await call("hold", { ...slots[0], service: draft.service })).error, "pack_required");
+  assert.equal((await call("pack-hold", { ...draft, slots: slots.slice(0, 2) })).error, "pack_count");
+  assert.equal((await call("admin", { action: "block", ...slots[3] }, true)).status, 201);
+  assert.equal((await call("pack-hold", draft)).status, 409);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM appointments WHERE record_type = 'booking'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agenda_pack_orders").get().n, 0);
+  const block = (await call("admin?day=" + slots[3].day, null, true)).rows[0];
+  await call("admin", { action: "unblock", id: block.id, day: block.day }, true);
+  const overlapping = { ...draft, slots: [...slots.slice(0, 3), { ...slots[0], time: "09:15" }] };
+  assert.equal((await call("pack-hold", overlapping)).status, 409);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agenda_pack_orders").get().n, 0);
+  const held = await call("pack-hold", draft);
+  assert.equal(held.status, 201);
+  assert.equal(held.session_count, 4);
+  assert.equal(held.sessions.length, 4);
+  assert.doesNotMatch(JSON.stringify(held), /Ficticia|client_name|origin_key|appointment_id/);
+  const retry = await call("pack-hold", { ...draft, slots: [...slots].reverse() });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.id, held.id);
+  assert.equal(retry.expires, held.expires);
+  assert.equal((await call("pack-hold", { ...draft, client_name: "Otro nombre" })).error, "pack_stale");
+  assert.equal((await call("pack-hold", { ...draft, attempt_id: "b".repeat(32) })).status, 429);
+  assert.equal(db.prepare("SELECT total_minor FROM agenda_pack_orders").get().total_minor, 12000000);
+  const sessionRows = db.prepare("SELECT service_price_snapshot, expires FROM appointments").all();
+  assert.equal(sessionRows.length, 4);
+  assert.ok(sessionRows.every(row => row.service_price_snapshot === null && row.expires === held.expires));
+  for (const slot of slots) {
+    assert.ok(!(await call("availability?day=" + slot.day)).available.includes(slot.time));
+  }
+  assert.equal((await call("admin/packs?id=" + held.id)).status, 401);
+  const order = await call("admin/packs?id=" + held.id, null, true);
+  assert.equal(order.client_name, draft.client_name);
+  assert.doesNotMatch(JSON.stringify(order), /origin_key|selection_hash/);
+  assert.equal((await call("admin", { action: "confirm", day: slots[0].day, id: order.sessions[0].appointment_id }, true)).error,
+    "pack_session");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("a pack may reserve its first slot, confirms once and never charges an individual session", async () => {
+  const pending = [], sent = [];
+  const calendar = { url: "https://script.google.com/macros/s/fake-pack-fixture/exec", secret: "local-pack-fixture",
+    waitUntil: task => pending.push(task), async fetch(url, request) {
+      sent.push(JSON.parse(request.body));
+      return Response.json({ ok: true, eventId: "fake-pack-event" });
+    } };
+  const { db, call, draft, options } = await packFixture({ calendar });
+  const held = await call("pack-hold", { ...draft, mode: "first", slots: draft.slots.slice(0, 1) });
+  assert.equal(held.status, 201);
+  assert.equal(held.sessions.length, 1);
+  assert.equal(sent.length, 0);
+  const draftOrder = await call("admin/packs?id=" + held.id, null, true);
+  assert.equal(draftOrder.sessions.length, 4);
+  assert.equal(draftOrder.sessions.filter(row => row.appointment_id === null).length, 3);
+  assert.ok((await call("availability?day=" + draft.slots[1].day)).available.includes(draft.slots[1].time));
+  const { client: person } = await call("admin/clients", {
+    action: "create", first_name: "Persona", last_name: "Pack Ficticia", communication_consent: false
+  }, true);
+  const confirm = { action: "confirm", id: held.id, client_id: person.id };
+  assert.equal((await call("admin/packs", confirm, true)).status, 200);
+  await Promise.all(pending);
+  assert.deepEqual(sent.map(request => request.action), ["create"]);
+  assert.equal((await client(db, options)("admin/packs", confirm, true)).status, 200);
+  assert.equal(sent.length, 1);
+  const order = await call("admin/packs?id=" + held.id, null, true);
+  assert.equal(order.state, "confirmed");
+  assert.equal(order.sessions[0].status, "confirmed");
+  assert.equal(order.sessions[1].status, null);
+  const id = order.sessions[0].appointment_id;
+  assert.equal((await call("admin/finance", { action: "record", booking_id: id }, true)).error, "pack_session");
+  assert.equal((await call("admin/clients", { action: "link", id, client_id: null }, true)).error, "pack_session");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agenda_finance_movements").get().n, 0);
+});
+
+test("pack holds expire as a group and compete with individual reservations and other packs", async () => {
+  const { db, call, draft, setNow, options } = await packFixture();
+  assert.equal((await client(db, { ...options, localPacks: false })("pack-hold", draft)).status, 404);
+  const contenders = await Promise.all([
+    call("pack-hold", draft, false, "203.0.113.20"),
+    call("pack-hold", draft, false, "203.0.113.21")
+  ]);
+  assert.deepEqual(contenders.map(result => result.status).sort(), [201, 409]);
+  const held = contenders.find(result => result.status === 201);
+  const winner = contenders[0].status === 201 ? "203.0.113.20" : "203.0.113.21";
+  assert.equal((await call("hold", { ...draft.slots[0], time: "11:00", service: "cuerpo-completo" }, false, winner)).status, 201);
+  assert.equal((await call("hold", { ...draft.slots[0], time: "12:00", service: "cuerpo-completo" }, false, winner)).status, 429);
+  setNow(held.expires);
+  assert.equal((await call("pack-hold", draft, false, winner)).error, "pack_stale");
+  const order = await call("admin/packs?id=" + held.id, null, true);
+  assert.equal(order.state, "expired");
+  assert.equal(order.client_name, null);
+  assert.ok(order.sessions.every(row => row.status === "expired"));
+  assert.ok((await call("availability?day=" + draft.slots[0].day)).available.includes("09:00"));
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+});
+
+test("an interrupted pack hold or confirmation rolls back every session", async () => {
+  const { db, call, draft } = await packFixture();
+  db.exec(`CREATE TRIGGER fail_pack_slot BEFORE INSERT ON agenda_pack_sessions
+    WHEN NEW.number = 2 BEGIN SELECT RAISE(ABORT, 'fixture pack write failure'); END`);
+  await assert.rejects(call("pack-hold", draft), /fixture pack write failure/);
+  for (const table of ["agenda_pack_orders", "agenda_pack_sessions", "appointments"]) {
+    assert.equal(db.prepare("SELECT count(*) AS n FROM " + table).get().n, 0, table);
+  }
+  db.exec("DROP TRIGGER fail_pack_slot");
+  const held = await call("pack-hold", draft);
+  assert.equal(held.status, 201);
+  const { client: person } = await call("admin/clients", {
+    action: "create", first_name: "Persona", last_name: "Pack Ficticia", communication_consent: false
+  }, true);
+  db.exec(`CREATE TRIGGER fail_pack_confirm BEFORE UPDATE OF status ON appointments
+    WHEN OLD.day = '2026-12-10' AND NEW.status = 'confirmed'
+    BEGIN SELECT RAISE(ABORT, 'fixture pack confirm failure'); END`);
+  const confirm = { action: "confirm", id: held.id, client_id: person.id };
+  await assert.rejects(call("admin/packs", confirm, true), /fixture pack confirm failure/);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM appointments WHERE status = 'pending'").get().n, 4);
+  assert.equal(db.prepare("SELECT state FROM agenda_pack_orders").get().state, "held");
+  db.exec("DROP TRIGGER fail_pack_confirm");
+  assert.equal((await call("admin/packs", confirm, true)).status, 200);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM appointments WHERE status = 'confirmed'").get().n, 4);
+});
+
 test("rescheduling preserves a pending booking and releases its old time only after a successful move", async () => {
   const db = new DatabaseSync(":memory:");
   const call = client(db);

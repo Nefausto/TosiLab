@@ -2,6 +2,9 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-027 · Primer bloque local
+- Configuración explícita por pack, retención y confirmación atómicas, cupos sin coordinar y precio total único. Probados reintentos, concurrencia, vencimiento y persistencia tras reiniciar workerd local. Sin interfaz, Finanzas ni activación productiva.
+
 ## TOSI-030 · Reprogramación local
 - Editor privado de turnos activos con disponibilidad validada al guardar, duración de catálogo, ficha y observaciones administrativas. Conserva identificador, vencimiento e importe; protege los vínculos con caja y vouchers.
 - Auditoría transaccional y Calendar simulado sobre el evento existente. 118 pruebas Node, restauración de dos bases ficticias y regresión Chromium/Wrangler a 390 y 1440 px aprobadas. Sin publicación en Cloudflare.

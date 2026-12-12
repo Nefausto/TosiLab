@@ -7,6 +7,7 @@ const { createFinance, migrateFinance } = require("./agenda-finance.js");
 const { createFollowups, migrateFollowups } = require("./agenda-followups.js");
 const { initFunnel, createFunnel, isLoopback } = require("./agenda-funnel.js");
 const { migratePlanning, createPlanning, observedGoals, validId: validGoalId } = require("./agenda-planning.js");
+const { migratePacks, cleanPacks, createPacks, maxSessions } = require("./agenda-packs.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -218,6 +219,7 @@ function cleanExpiredState(database, now, limits = defaultRateLimits, retentionM
        service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, google_calendar_event_id, client_id
       FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?`).run(now);
     database.prepare("DELETE FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?").run(now);
+    cleanPacks(database, now, retentionMs);
     database.prepare(`DELETE FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id IN (
       SELECT h.id FROM appointment_history h WHERE h.status IN ('completed', 'cancelled', 'no_show', 'expired')
         AND h.updated_at IS NOT NULL AND h.updated_at <= ?
@@ -250,7 +252,9 @@ function nextCleanupAt(database, limits = defaultRateLimits, retentionMs = histo
     UNION ALL
     SELECT updated_at + ? AS expires_at FROM appointment_history
       WHERE status IN ('completed', 'cancelled', 'no_show', 'expired') AND updated_at IS NOT NULL
-  )`).all(limits.holdWindowMs, limits.adminWindowMs, retentionMs);
+    UNION ALL
+    SELECT expires + ? AS expires_at FROM agenda_pack_orders WHERE state = 'expired'
+  )`).all(limits.holdWindowMs, limits.adminWindowMs, retentionMs, retentionMs);
   return row?.next_at == null ? null : Number(row.next_at);
 }
 
@@ -488,6 +492,7 @@ function createAgenda(database, adminKey, options = {}) {
   const attribution = createAttribution(database, transact);
   const finance = createFinance(database, transact);
   const clients = createClients(database, transact, partsAt, validDay);
+  migratePacks(database);
   const syncCalendar = createCalendarSync(database, options.calendar);
   const calendarName = syncCalendar && database.prepare("SELECT client_name FROM appointments WHERE id = ? AND day = ? AND status = 'confirmed'");
   catalogColumns = new Set(database.prepare("PRAGMA table_info(booking_catalog)").all().map(column => column.name));
@@ -591,10 +596,44 @@ function createAgenda(database, adminKey, options = {}) {
     return { slots, reason: slots.length ? null : "unavailable" };
   }
 
+  const packs = createPacks(database, {
+    transact, limits, holdMinutes, validDay, timeToMinutes, normalizeClientName,
+    activeClient: clients.active, attempts: attemptRows, singles: activeHoldCount, nextSingle: earliestActiveHold, recordAttempt,
+    resolveSlots(selection, item, at) {
+      const settings = agendaSettings();
+      const perDay = new Map();
+      const result = [];
+      for (const { day, time } of selection) {
+        if (!perDay.has(day)) perDay.set(day, new Set(publicSlots(day, { ...item, booking_mode: "appointment" }, at, settings)
+          .slots.map(slot => slot.time)));
+        if (!perDay.get(day).has(time)) return null;
+        const minute = timeToMinutes(time);
+        const candidate = {
+          day, time, prep: settings.preparation_minutes,
+          start: localTimeToEpoch(day, minute, settings.timezone),
+          end: localTimeToEpoch(day, minute + item.duration_minutes, settings.timezone)
+        };
+        if (result.some(previous => intervalsConflict(candidate, previous))) return null;
+        result.push(candidate);
+      }
+      return result;
+    },
+    reserve(id, interval, service, clientName, expires, at) {
+      const { day, time, start, end, prep } = interval;
+      const saved = insert.run(id, day, time, "pending", expires, null, "booking", at, at,
+        service.id, service.name, null, null, service.duration_minutes, start, end, prep, clientName, null);
+      if (!saved.changes) throw new Error("Pack could not store all held sessions");
+    }
+  });
+
   return async function handleAgenda(request, response, url, originKey) {
     const admin = url.pathname === "/api/agenda/admin";
     const availability = url.pathname === "/api/agenda/availability";
     const hold = url.pathname === "/api/agenda/hold";
+    const packHold = url.pathname === "/api/agenda/pack-hold";
+    const adminPacks = url.pathname === "/api/agenda/admin/packs";
+    const localPacks = options.localPacks === true && isLoopback(url.hostname);
+    if ((packHold || adminPacks) && !localPacks) return json(response, 404, { error: "not_found" });
     const publicCatalog = url.pathname === "/api/agenda/catalog";
     const adminCatalog = url.pathname === "/api/agenda/admin/catalog";
     const adminSettings = url.pathname === "/api/agenda/admin/settings";
@@ -621,15 +660,15 @@ function createAgenda(database, adminKey, options = {}) {
         return json(response, result.status, result.body);
       } catch { return json(response, 503, { error: "funnel_unavailable" }); }
     }
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning;
-    if (!adminOperation && !availability && !hold && !publicCatalog) {
+    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning || adminPacks;
+    if (!adminOperation && !availability && !hold && !publicCatalog && !packHold) {
       return json(response, 404, { error: "not_found" });
     }
     const get = request.method === "GET";
-    if ((get && hold) || (!get && (request.method !== "POST" || availability || publicCatalog || adminStatistics || adminFunnel))) {
+    if ((get && (hold || packHold)) || (!get && (request.method !== "POST" || availability || publicCatalog || adminStatistics || adminFunnel))) {
       return json(response, 405, { error: "method" });
     }
-    const protectedOrigin = hold || adminOperation;
+    const protectedOrigin = hold || packHold || adminOperation;
     if (protectedOrigin && (!options.originHmacConfigured || typeof originKey !== "string" || !/^[a-f0-9]{64}$/.test(originKey))) {
       return json(response, 503, { error: "rate_limit_unavailable" });
     }
@@ -679,7 +718,23 @@ function createAgenda(database, adminKey, options = {}) {
     } catch {
       return json(response, 400, { error: "input" });
     }
+    if (packHold) {
+      const today = partsAt(requestNow).day;
+      const result = packs.hold(input, originKey, requestNow, today, addDays(today, 30));
+      return result.retryAt ? rateLimited(response, result.retryAt, requestNow) : json(response, result.status, result.body);
+    }
+    if (adminPacks) {
+      const result = get ? packs.read(url.searchParams.get("id"))
+        : input?.action === "configure" ? packs.configure(input)
+        : input?.action === "confirm" ? packs.confirm(input.id, input.client_id, requestNow)
+        : { status: 400, body: { error: "input" } };
+      for (const appointment of result.confirmed || []) syncCalendar?.(appointment, "confirmed");
+      return json(response, result.status, result.body);
+    }
     if (adminClients) {
+      if (!get && input?.action === "link" && typeof input.id === "string" && packs.booking(input.id)) {
+        return json(response, 409, { error: "pack_session" });
+      }
       const result = get ? clients.list(url.searchParams, requestNow) : clients.write(input, requestNow);
       if (get && result.status === 200 && result.body.history && !url.searchParams.has("after")) {
         result.body.finance = finance.clientSummary(result.body.client.id);
@@ -691,17 +746,27 @@ function createAgenda(database, adminKey, options = {}) {
       return json(response, result.status, result.body);
     }
     if (adminFinance) {
+      if (!get && typeof input?.booking_id === "string" && packs.booking(input.booking_id)) {
+        return json(response, 409, { error: "pack_session" });
+      }
       const clock = { ...partsAt(requestNow), now: requestNow, dayStart: day => localTimeToEpoch(day, 0),
         dayStartAfter: day => localTimeToEpoch(day, 1440) };
       const result = get ? finance.read(url.searchParams, clock, historyRetentionMs) : finance.write(input, requestNow, clock.day);
       return json(response, result.status, result.body);
     }
     if (adminVouchers) {
+      if (!get && typeof input?.booking_id === "string" && packs.booking(input.booking_id)) {
+        return json(response, 409, { error: "pack_session" });
+      }
       const today = partsAt(requestNow).day;
       const result = get ? finance.vouchers.read(url.searchParams, today) : finance.vouchers.write(input, requestNow, today);
       return json(response, result.status, result.body);
     }
-    if (publicCatalog) return json(response, 200, { services: activeCatalog.all().map(catalogDisplayLabels), weekly_hours: weeklyHours(), settings: agendaSettings() });
+    if (publicCatalog) return json(response, 200, { services: activeCatalog.all().map(row => {
+      const item = catalogDisplayLabels(row);
+      const count = localPacks && item.service_type === "pack" ? packs.offeredCount(item.id) : null;
+      return count ? { ...item, pack_sessions: count } : item;
+    }), weekly_hours: weeklyHours(), settings: agendaSettings() });
     if (adminFollowups) {
       const result = get ? followups.read(url.searchParams) : followups.write(input, requestNow, partsAt(requestNow).day);
       return json(response, result.status, result.body);
@@ -1003,6 +1068,11 @@ function createAgenda(database, adminKey, options = {}) {
           AND record_type = 'booking' AND (status = 'confirmed' OR (status = 'pending' AND expires > ?))`)
           .all(id, day, previousTime, requestNow)[0];
         if (!row) return { error: "booking_not_editable" };
+        const packSession = packs.booking(id);
+        if (packSession && (packSession.state === "held" ||
+            (serviceId !== undefined && serviceId !== row.service_id) ||
+            (clientId !== undefined && clientId !== row.client_id) ||
+            (name !== undefined && name !== row.client_name))) return { error: "pack_session" };
         if ((expectedUpdate !== undefined && expectedUpdate !== row.updated_at) ||
             (expectedClient !== undefined && expectedClient !== row.client_id)) return { error: "booking_stale" };
         const moved = day !== targetDay || previousTime !== targetTime;
@@ -1068,6 +1138,7 @@ function createAgenda(database, adminKey, options = {}) {
 
     if (admin && action === "renameBooking") {
       if (typeof id !== "string") return json(response, 400, { error: "input" });
+      if (packs.booking(id)) return json(response, 409, { error: "pack_session" });
       const name = normalizeClientName(input.client_name);
       if (!name) return json(response, 400, { error: "client_name" });
       const previous = calendarName ? calendarName.all(id, day)[0] : null;
@@ -1083,6 +1154,7 @@ function createAgenda(database, adminKey, options = {}) {
     if (admin && ["confirm", "complete", "cancel", "no_show", "release", "unblock"].includes(action)) {
       if (typeof id !== "string") return json(response, 400, { error: "input" });
       const transition = transactionSync(database, () => {
+        if (packs.booking(id)?.state === "held") return "pack_session";
         const row = database.prepare("SELECT status, record_type FROM appointments WHERE day = ? AND id = ?").all(day, id)[0];
         if (!row) return false;
         let from = [];
@@ -1120,6 +1192,7 @@ function createAgenda(database, adminKey, options = {}) {
           AND record_type = ? RETURNING id`).all(day, id, row.status, row.record_type);
         return deleted.length === 1;
       });
+      if (transition === "pack_session") return json(response, 409, { error: "pack_session" });
       if (transition === "invalid_client") return json(response, 409, { error: "client_conflict" });
       if (transition && action !== "unblock") syncCalendar?.(id, action === "confirm" ? "confirmed" : "changed");
       if (localFunnel && transition && (action === "confirm" || action === "complete")) {
@@ -1160,6 +1233,7 @@ function createAgenda(database, adminKey, options = {}) {
       }
       const service = booking ? requestedService.all(input.service, manualBooking ? 1 : 0)[0] : null;
       if (booking && !service) return { serviceUnavailable: true };
+      if (booking && localPacks && service.service_type === "pack" && packs.configured(service.id)) return { packRequired: true };
       if (booking && service.booking_mode === "inquiry") return { inquiryOnly: true };
       if (booking && service.booking_mode !== "appointment") return { serviceUnavailable: true };
       if (booking && !Number.isInteger(service.duration_minutes)) return { durationMissing: true };
@@ -1188,7 +1262,11 @@ function createAgenda(database, adminKey, options = {}) {
         const recent = attemptRows.all("hold", originKey, requestNow - limits.holdWindowMs);
         if (recent.length >= limits.holdAttempts) return { retryAt: recent[0].occurred_at + limits.holdWindowMs };
         const active = activeHoldCount.all(requestNow, originKey)[0].count;
-        if (active >= limits.activeHolds) return { retryAt: earliestActiveHold.all(requestNow, originKey)[0].expires };
+        const pack = packs.activeByOrigin(originKey, requestNow);
+        if (active + pack.count >= limits.activeHolds || active + pack.slots >= maxSessions) {
+          const expiry = earliestActiveHold.all(requestNow, originKey)[0].expires;
+          return { retryAt: Math.min(expiry ?? Infinity, pack.expiry ?? Infinity) };
+        }
         recordAttempt.run("hold", originKey, requestNow);
       }
       const rowTime = minutesToTime(startMinute);
@@ -1202,6 +1280,7 @@ function createAgenda(database, adminKey, options = {}) {
       return result.changes ? { id: bookingId, start_time: rowTime, end_time: minutesToTime(startMinute + duration), duration_minutes: duration } : { conflict: true };
     });
     if (outcome.invalidClient) return json(response, 409, { error: "client_conflict" });
+    if (outcome.packRequired) return json(response, 409, { error: "pack_required" });
     if (outcome.serviceUnavailable) return json(response, 409, { error: "service_unavailable" });
     if (outcome.inquiryOnly) return json(response, 409, { error: "inquiry_only" });
     if (outcome.durationMissing) return json(response, 409, { error: "duration_missing" });
