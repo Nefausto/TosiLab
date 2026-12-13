@@ -2,6 +2,14 @@
 
 Estado: en implementación local. El programa registra operaciones hechas por un administrador. No cobra, envía mensajes ni devuelve dinero a través de un proveedor.
 
+## Diseño en Agenda
+
+Desde **Vouchers > Emitir voucher**, elegir una plantilla y completar los datos. La vista previa ajusta los textos al espacio de cada campo. En el detalle, **Editar diseño** permite cambiar plantilla, nombre impreso, dedicatoria y contacto; el código, servicio, duración, fechas y datos contables del voucher emitido no cambian desde ese editor. Un voucher sin diseño guardado usa la plantilla nocturna. La vista imprimible y sus opciones de PNG/JPG/PDF mantienen las condiciones de disponibilidad anteriores.
+
+`voucher-design-v1` agrega una tabla privada separada y no rellena ni reescribe vouchers anteriores. Un rollback de código puede dejar la tabla intacta para conservar las ediciones. Los cambios concurrentes usan revisión; al recibir un conflicto, reabrir el voucher antes de guardar otra versión.
+
+**Corregir fechas** cambia la emisión oficial o cambia/quita el vencimiento sin alterar el código ni el libro de operaciones. La emisión no puede ser futura ni posterior a una operación registrada. Un nuevo vencimiento no puede preceder a la emisión ni acortar la vigencia por debajo de un canje no revertido. El calendario y las nuevas vistas imprimibles leen las fechas corregidas; un archivo ya descargado no se actualiza. `voucher-dates-v1` crea el historial de cambios con las fechas anteriores y nuevas. Revertir el código no deshace las correcciones ya aplicadas.
+
 ## Modelo
 
 - `vouchers-v11` agrega vouchers con código aleatorio único y un historial de operaciones. Guarda nombres de comprador y beneficiario, asociaciones opcionales a fichas, importe en centavos, fecha de emisión, vencimiento opcional e instantánea del servicio. No modifica catálogo, fichas ni vouchers acordados anteriormente.
@@ -21,6 +29,13 @@ La venta aparece en caja cuando se registra un cobro. El canje no es otro ingres
 Respaldar vouchers, eventos y libro financiero en el mismo corte de SQLite. Revertir solo código impediría consultar o seguir operando los créditos; no volver a una versión anterior con escrituras habilitadas. No usar el código impreso como credencial pública ni publicar un voucher real.
 
 ## Panel e impresión
+
+- La fecha de emisión es opcional en `issue`: si se omite o queda vacía, se registra el día civil de Buenos Aires. El vencimiento se puede fijar por separado al emitir. Los cobros y demás operaciones mantienen su fecha obligatoria.
+
+- Desde «Nuevo turno», la opción «Voucher» abre el formulario de emisión sin guardar una reserva. «Vence el mismo día» usa la fecha de emisión; también se puede dejar el vencimiento vacío o elegir una fecha posterior.
+
+- La fecha de compra se muestra como la fecha del primer cobro registrado, separada de la emisión; si todavía no hubo cobro, figura «Sin registrar». El vencimiento sigue siendo opcional.
+- La semana privada muestra un recordatorio por fecha con la cantidad de vouchers no cancelados y con saldo por canjear. Al abrirlo consulta la lista privada por `expires=AAAA-MM-DD`, con paginación. No son turnos ni bloqueos y no se envían a Google Calendar. Un canje total retira el recordatorio; revertirlo lo recupera.
 
 - En «Vouchers» se emite, busca por código, registra cobro o reembolso, cancela y consulta el historial. La búsqueda desde el panel envía el código en el cuerpo de una consulta privada, no en la URL. En Agenda e Historial se canjea desde el turno correcto. En Clientes se consultan los asociados a la ficha, incluidas fusiones explícitas, y se puede emitir para un beneficiario ya vinculado.
 - «Vista imprimible» se habilita para un voucher pagado y utilizable. Imprime solo la hoja del voucher con logo, beneficiario, beneficio, código, vencimiento cuando existe y contacto de TosiLab. No incluye comprador, registro financiero ni contenido del panel. «Imprimir o guardar PDF» usa el diálogo nativo; no hay archivo público, envío automático ni dependencia nueva.

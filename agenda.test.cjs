@@ -122,6 +122,25 @@ function statisticsFixture(clock) {
   return { db, call, add, statistics, now };
 }
 
+test("history values use filtered snapshots beyond the visible row limit and only project future valid bookings", async () => {
+  const { call, add, now } = statisticsFixture();
+  for (let i = 0; i < 205; i++) add();
+  add({ service_price_mode_snapshot: "from", service_price_snapshot: 9000 });
+  add({ service_price_mode_snapshot: "free", service_price_snapshot: null });
+  add({ status: "cancelled" });
+  add({ status: "completed", record_type: "block" });
+  const future = { day: "2026-12-10", start_at_ms: null };
+  add({ ...future, status: "confirmed", service_price_snapshot: 7000 }, "appointments");
+  add({ ...future, status: "pending", expires: now + 60000, service_price_snapshot: 3000 }, "appointments");
+  add({ ...future, status: "pending", expires: now - 1 }, "appointments");
+  add({ status: "confirmed" }, "appointments");
+  const full = await call("admin/history", null, true);
+  assert.equal(full.rows.length, 200);
+  assert.deepEqual(full.summary, { completed: { total: 1230000, unpriced: 1 }, potential: { total: 10000, unpriced: 0 } });
+  const filtered = await call("admin/history?from=2026-12-10&status=confirmed", null, true);
+  assert.deepEqual(filtered.summary, { completed: { total: 0, unpriced: 0 }, potential: { total: 7000, unpriced: 0 } });
+});
+
 test("statistics keeps the raw row limit inclusive and rejects oversized ranges without truncating", async () => {
   const { db, statistics } = statisticsFixture();
   db.exec(`WITH RECURSIVE slots(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM slots WHERE n < 20000)
@@ -608,6 +627,92 @@ function voucherFixture(clock) {
   return { ...f, payload, write };
 }
 
+test("voucher date corrections are private, audited, idempotent and move the calendar reminder", async () => {
+  const { call, db, payload, write, now } = voucherFixture();
+  const { voucher } = await write("issue", { kind: "amount", buyer_name: "Compra QA", beneficiary_name: "Regalo QA",
+    face_minor: 100000, expires_on: "2026-12-12" });
+  const edit = payload("dates", { day: undefined, voucher_id: voucher.id, revision: 0, issued_on: "2026-12-08", expires_on: "2026-12-13" });
+  const submit = body => call("admin/vouchers", body, true);
+  assert.equal((await call("admin/vouchers", edit)).status, 401);
+  assert.equal((await submit({ ...edit, issued_on: "2026-12-10" })).status, 400);
+  assert.equal((await submit({ ...edit, expires_on: "2026-12-07" })).status, 400);
+  const edited = (await submit(edit)).voucher;
+  assert.equal(edited.code, voucher.code);
+  assert.equal(edited.face_minor, voucher.face_minor);
+  assert.deepEqual(edited.history, voucher.history);
+  assert.deepEqual(edited.date_changes, [{ revision: 1, recorded_at: now, previous_issued_on: "2026-12-09",
+    previous_expires_on: "2026-12-12", issued_on: "2026-12-08", expires_on: "2026-12-13" }]);
+  assert.equal((await submit(edit)).voucher.date_changes.length, 1);
+  assert.equal((await submit({ ...edit, id: payload("dates", {}).id, expires_on: null })).error, "voucher_dates_stale");
+  const week = async () => (await call("admin?week=2026-12-07", null, true)).days;
+  const moved = await week();
+  assert.equal(moved.find(day => day.day === "2026-12-12").voucher_expirations, 0);
+  assert.equal(moved.find(day => day.day === "2026-12-13").voucher_expirations, 1);
+  const reopened = client(db, { now: () => now });
+  assert.equal((await reopened(`admin/vouchers?id=${voucher.id}`, null, true)).voucher.date_revision, 1);
+  const removed = await submit({ ...edit, id: payload("dates", {}).id, revision: 1, expires_on: null });
+  assert.equal(removed.voucher.expires_on, null);
+  assert.equal((await week()).find(day => day.day === "2026-12-13").voucher_expirations, 0);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("voucher date migration preserves old records and corrections cannot contradict ledger operations", async () => {
+  const { add, call, db, now, payload, write } = voucherFixture();
+  const { voucher } = await write("issue", { kind: "amount", day: "2026-12-07", buyer_name: "Compra QA", beneficiary_name: "Regalo QA",
+    face_minor: 100000, expires_on: "2026-12-13" });
+  await write("payment", { voucher_id: voucher.id, day: "2026-12-08", method: "cash", amount_minor: 100000 });
+  add({ id: "dates-corrected-booking", service_price_snapshot: 1000 });
+  await write("redeem", { voucher_id: voucher.id, booking_id: "dates-corrected-booking", amount_minor: 100000 });
+  db.exec("DROP TABLE agenda_voucher_date_changes; DELETE FROM schema_migrations WHERE version = 'voucher-dates-v1'");
+  const upgraded = client(db, { now: () => now });
+  const original = (await upgraded(`admin/vouchers?id=${voucher.id}`, null, true)).voucher;
+  assert.equal(original.issued_on, "2026-12-07");
+  assert.equal(original.expires_on, "2026-12-13");
+  assert.equal(original.commercial_status, "used");
+  assert.equal(original.date_revision, 0);
+  const correct = dates => upgraded("admin/vouchers", payload("dates", { day: undefined, voucher_id: voucher.id, revision: 0, ...dates }), true);
+  assert.equal((await correct({ issued_on: "2026-12-09", expires_on: "2026-12-13" })).error, "voucher_dates_prior_operation");
+  assert.equal((await correct({ issued_on: "2026-12-07", expires_on: "2026-12-08" })).error, "voucher_dates_existing_redemption");
+  const success = (await correct({ issued_on: "2026-12-08", expires_on: "2026-12-09" })).voucher;
+  assert.equal(success.paid_minor, original.paid_minor);
+  assert.equal(success.spent_minor, original.spent_minor);
+  assert.equal(success.first_payment_on, original.first_payment_on);
+  assert.equal(success.commercial_status, "used");
+  assert.deepEqual((await call(`admin/vouchers?id=${voucher.id}`, null, true)).voucher.history, original.history);
+});
+
+test("voucher artwork is private, persists independently and rejects stale edits", async () => {
+  const { call, db, next, payload, write } = voucherFixture();
+  const design = { template: "birthday", recipient: "Persona de prueba", dedication: "Feliz cumple\nQue disfrutes tu regalo", contact: "tosilab.com.ar" };
+  const { voucher } = await write("issue", { kind: "amount", buyer_name: "Comprador ficticio", beneficiary_name: "Cliente ficticio",
+    face_minor: 100000, expires_on: "2026-12-31", design });
+  assert.deepEqual(voucher.design, design);
+  assert.equal(voucher.design_revision, 1);
+  const edit = payload("design", { voucher_id: voucher.id, revision: 1, design: { ...design, template: "night" } });
+  delete edit.day;
+  assert.equal((await call("admin/vouchers", edit, false)).status, 401);
+  assert.equal((await call("admin/vouchers", { ...edit, expires_on: "2027-01-01" }, true)).status, 400);
+  assert.equal((await call("admin/vouchers", edit, true)).status, 200);
+  assert.equal((await call("admin/vouchers", edit, true)).status, 200);
+  assert.equal((await call("admin/vouchers", { ...edit, id: next("design", {}).id }, true)).status, 409);
+  const current = (await call(`admin/vouchers?id=${voucher.id}`, null, true)).voucher;
+  assert.deepEqual(current.design, edit.design);
+  assert.equal(current.design_revision, 2);
+  for (const key of ["code", "face_minor", "expires_on", "issued_on", "beneficiary_name", "history", "payment_status"]) {
+    assert.deepEqual(current[key], voucher[key]);
+  }
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("voucher typography wraps long names without silently clipping accepted copy", async () => {
+  const { fitVoucherText } = await import("./agenda-voucher-art.mjs");
+  const measure = (s, size) => [...s].length * size;
+  assert.deepEqual(fitVoucherText("María Ana Largo", measure, 60, 2, 10, 6),
+    { lines: ["María Ana", "Largo"], size: 6, overflow: false });
+  const long = fitVoucherText("A".repeat(45), measure, 60, 3, 10, 5);
+  assert.equal(long.overflow, true);
+});
+
 test("a private commercial flow reconciles agenda, client, external receipts, commission, voucher and goals", async () => {
   let now = Date.parse("2026-12-09T15:00:00Z");
   const { call, db, next, submit, write, statistics } = voucherFixture(() => now);
@@ -794,6 +899,61 @@ test("service vouchers honor the issue snapshot after price changes and reverse 
   assert.equal((await write("reverse", reverse)).status, 409);
   assert.equal((await call("admin/finance?booking=gift-service", null, true)).account.remaining_minor, 900000);
   assert.equal((await call("admin/finance", null, true)).totals.cash_minor, 500000);
+});
+
+test("voucher without an issue date uses the local civil day and retries preserve it", async () => {
+  let now = Date.parse("2026-12-10T02:55:00Z");
+  const { call, payload, db, write } = voucherFixture(() => now);
+  const fields = { kind: "amount", buyer_name: "Compra ficticia", beneficiary_name: "Regalo ficticio", face_minor: 100000 };
+  const request = payload("issue", { ...fields, day: undefined, expires_on: "2026-12-09" });
+  const first = await call("admin/vouchers", request, true);
+  assert.equal(first.status, 201);
+  assert.equal(first.voucher.issued_on, "2026-12-09");
+  assert.equal(first.voucher.expires_on, "2026-12-09");
+  now = Date.parse("2026-12-10T03:05:00Z");
+  const retry = await call("admin/vouchers", { ...request, day: "" }, true);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.voucher.code, first.voucher.code);
+  assert.equal(retry.voucher.issued_on, "2026-12-09");
+  assert.equal((await write("issue", { ...fields, day: "", expires_on: "2026-12-09" })).status, 400);
+  const next = await write("issue", { ...fields, day: undefined, expires_on: "2026-12-15" });
+  assert.equal(next.voucher.issued_on, "2026-12-10");
+  assert.equal(next.voucher.expires_on, "2026-12-15");
+  assert.equal((await write("payment", { day: undefined, voucher_id: next.voucher.id, amount_minor: 100000, method: "cash" })).status, 400);
+  db.close();
+});
+
+test("voucher purchase and expiry dates are available in the private calendar without creating appointments", async () => {
+  const { call, write, db, add } = voucherFixture();
+  const day = "2026-12-12";
+  const week = "admin?week=2026-12-07";
+  const lookup = "admin/vouchers?expires=" + day;
+  const fields = { kind: "amount", buyer_name: "Compra ficticia", beneficiary_name: "Regalo ficticio", face_minor: 100000, expires_on: day };
+  const issued = (await write("issue", fields)).voucher;
+  assert.equal(issued.issued_on, "2026-12-09");
+  assert.equal(issued.first_payment_on, null);
+  const paid = (await write("payment", { voucher_id: issued.id, amount_minor: 100000, method: "cash" })).voucher;
+  assert.equal(paid.first_payment_on, "2026-12-09");
+  const cancelled = (await write("issue", fields)).voucher;
+  assert.equal((await write("cancel", { voucher_id: cancelled.id, reason: "administrative_correction" })).status, 201);
+  await write("issue", { ...fields, expires_on: "2026-12-14" });
+  await write("issue", { ...fields, expires_on: undefined });
+  assert.equal((await call(week)).status, 401);
+  assert.equal((await call(lookup)).status, 401);
+  assert.equal((await call("admin/vouchers?expires=2026-02-30", null, true)).status, 400);
+  const calendar = (await call(week, null, true)).days.find(item => item.day === day);
+  assert.equal(calendar.voucher_expirations, 1);
+  assert.deepEqual(calendar.rows, []);
+  assert.ok(calendar.upcoming.length > 0);
+  assert.deepEqual((await call(lookup, null, true)).vouchers.map(item => item.id), [issued.id]);
+  add({ id: "expiring-voucher-booking", service_price_snapshot: 1000 });
+  const redemption = await write("redeem", { voucher_id: issued.id, booking_id: "expiring-voucher-booking", amount_minor: 100000 });
+  assert.equal(redemption.voucher.commercial_status, "used");
+  assert.equal((await call(week, null, true)).days.find(item => item.day === day).voucher_expirations, 0);
+  const reverse = await write("reverse", { voucher_id: issued.id, parent_id: redemption.voucher.history.find(row => row.kind === "redeem").id, reason: "administrative_correction" });
+  assert.equal(reverse.status, 201);
+  assert.equal((await call(week, null, true)).days.find(item => item.day === day).voucher_expirations, 1);
+  db.close();
 });
 
 test("voucher expiry requires an explicit administrator exception and cancellation does not refund automatically", async () => {
@@ -1072,6 +1232,42 @@ test("web holds match only registered campaigns, keep snapshots and do not reatt
   cleanExpiredState(db, now + 366 * 86400000);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_attributions WHERE subject_type='booking'").get().count, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_campaigns").get().count, 1);
+});
+
+test("campaign details preserve the published tags and report sourced results independently", async () => {
+  const { call, db } = statisticsFixture();
+  const path = "admin/attribution";
+  const tags = { utm_source: "instagram", utm_medium: "paid", utm_campaign: "invierno" };
+  const fields = { ...tags, name: "Invierno", channel: "instagram", diffusion: "paid", destination: "massages", budget_minor: 2500000, ad_spend_minor: 1200000 };
+  assert.equal((await call(path, { action: "campaign_create", ...fields, destination: "other" }, true)).status, 400);
+  const { campaign } = await call(path, { action: "campaign_create", ...fields }, true);
+  assert.equal(campaign.ad_spend_minor, 1200000);
+  const modified = await call(path, { action: "campaign_update", id: campaign.id, revision: 1, ...fields, name: "Invierno 2", budget_minor: null }, true);
+  assert.equal(modified.campaign.budget_minor, null);
+  assert.equal(modified.campaign.utm_campaign, tags.utm_campaign);
+  assert.equal((await call(path, { action: "campaign_update", id: campaign.id, revision: 1, ...fields }, true)).status, 409);
+  const results = path + "?campaign_results=" + campaign.id;
+  assert.equal((await call(results)).status, 401);
+  const get = async () => (await call(results, null, true)).results;
+  assert.deepEqual(await get(), { requests: 0, confirmed: 0, completed: 0, cash_minor: null, visits: null });
+  const day = "2026-12-11";
+  const hold = { client_name: "Persona ficticia", day, time: "09:00", service: "cuerpo-completo",
+    attempt_id: "e".repeat(32), campaign_tags: tags };
+  const saved = await call("hold", hold);
+  assert.equal(saved.status, 201);
+  assert.equal((await call("hold", hold)).id, saved.id);
+  assert.equal((await get()).requests, 1);
+  await call("admin", { day, id: saved.id, action: "confirm" }, true);
+  assert.equal((await get()).confirmed, 1);
+  const payment = await call("admin/finance", { action: "record", id: "fa000000-0000-4000-8000-000000000001", day: "2026-12-09",
+    kind: "deposit", amount_minor: 100000, method: "cash", booking_id: saved.id }, true);
+  assert.equal(payment.status, 201);
+  assert.equal((await get()).cash_minor, 100000);
+  await call("admin", { day, id: saved.id, action: "complete" }, true);
+  assert.deepEqual(await get(), { requests: 1, confirmed: 0, completed: 1, cash_minor: 100000, visits: null });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agenda_finance_movements").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version = 'campaign-details-v15'").get().n, 1);
+  db.close();
 });
 
 test("attribution migrates without retroactive classification and preserves edits across reopening", async () => {
@@ -1405,6 +1601,26 @@ test("manual booking requires admin access and reserves off-grid time atomically
   db.close();
 });
 
+test("manual agenda can book active private packs while the public booking flow cannot", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  await call("catalog");
+  const pack = db.prepare("SELECT id FROM booking_catalog WHERE service_type = 'pack' LIMIT 1").get().id;
+  const booking = { day, time: "09:00", service: pack, client_name: "Persona ficticia" };
+  const manual = { ...booking, action: "createBooking", status: "confirmed" };
+  db.prepare("UPDATE booking_catalog SET active = 1, show_in_booking = 0, duration_minutes = NULL WHERE id = ?").run(pack);
+  assert.equal((await call("admin", manual, true)).error, "duration_missing");
+  db.prepare("UPDATE booking_catalog SET duration_minutes = 45 WHERE id = ?").run(pack);
+  assert.equal((await call("catalog")).services.some(service => service.id === pack && service.show_in_booking), false);
+  assert.equal((await call("hold", booking)).error, "service_unavailable");
+  const result = await call("admin", manual, true);
+  assert.equal(result.status, 201);
+  assert.equal(db.prepare("SELECT service_duration_snapshot FROM appointments WHERE id = ?").get(result.id).service_duration_snapshot, 45);
+  db.prepare("UPDATE booking_catalog SET active = 0 WHERE id = ?").run(pack);
+  assert.equal((await call("admin", { ...manual, time: "11:00" }, true)).error, "service_unavailable");
+  db.close();
+});
+
 test("pending manual booking expires and does not consume the public hold counters", async () => {
   const db = new DatabaseSync(":memory:");
   let clock = Date.now();
@@ -1454,6 +1670,7 @@ test("catalog starts with existing options and persists added and hidden service
   assert.equal(initial.services.length, 14);
   assert.equal(initial.services.find(service => service.id === "cuerpo-completo").price, 45000);
   assert.equal(initial.services.find(service => service.id === "localizado").price, 35000);
+  assert.equal(initial.services.find(service => service.id === "gift-card").name, "Voucher");
   assert.equal(initial.services.find(service => service.id === "gift-card").price_mode, "quote");
   assert.equal(initial.services.find(service => service.id === "gift-card").booking_mode, "inquiry");
   assert.equal((await call("admin/catalog", { action: "add", name: "Pack nuevo", kind: "pack" })).status, 401);
@@ -1739,6 +1956,26 @@ test("service duration controls start-to-end display and prevents overlapping re
   assert.equal(remaining.available.includes("09:30"), false);
   assert.equal(remaining.available.includes("09:45"), true);
   assert.equal((await call("hold", { day, time: "09:15", service: "cuerpo-completo" })).status, 409);
+});
+
+test("public and admin catalogs label legacy gift cards as vouchers without changing stored values", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const setLabels = db.prepare("UPDATE booking_catalog SET name = ?, category = ? WHERE id = 'gift-card'");
+  setLabels.run("Gift Card", "Gift Cards");
+  for (const response of [await call("catalog"), await call("admin/catalog", undefined, true)]) {
+    const voucher = response.services.find(service => service.id === "gift-card");
+    assert.equal(voucher.name, "Voucher");
+    assert.equal(voucher.category, "Vouchers");
+    assert.equal(voucher.service_type, "gift_card");
+    assert.equal(voucher.booking_mode, "inquiry");
+  }
+  assert.equal(db.prepare("SELECT name FROM booking_catalog WHERE id = 'gift-card'").get().name, "Gift Card");
+  setLabels.run("Regalo especial", "Regalos de fin de año");
+  const custom = (await call("catalog")).services.find(service => service.id === "gift-card");
+  assert.equal(custom.name, "Regalo especial");
+  assert.equal(custom.category, "Regalos de fin de año");
+  db.close();
 });
 
 test("test-only catalog durations 30, 35, 40, 60 and 90 minutes map to exact local end times", async () => {

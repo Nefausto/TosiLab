@@ -1,4 +1,4 @@
-import { financeReportView, money, parseMinor } from "./agenda-finance-report-ui.js?v=3";
+import { financeReportView, money, parseMinor } from "./agenda-finance-report-ui.js?v=4";
 
 const path = "/finance";
 const names = {
@@ -8,7 +8,7 @@ const names = {
   expense_payment: "Registrar pago del gasto", expense_refund: "Registrar reintegro del gasto", expense_void: "Anular importe impago",
   cash: "Efectivo", transfer: "Transferencia", mercado_pago: "Mercado Pago", other: "Otro",
   rental: "Alquiler", session_commission: "Comisión por sesión", referral_commission: "Comisión por derivación",
-  advertising: "Publicidad", supplies: "Insumos", oils_creams: "Aceites y cremas", laundry: "Lavado de toallas",
+  advertising: "Publicidad / Marketing", supplies: "Insumos", oils_creams: "Aceites y cremas", laundry: "Lavado de toallas",
   cleaning: "Limpieza", equipment: "Equipamiento", maintenance: "Mantenimiento", transport: "Transporte",
   digital_services: "Dominio y servicios digitales", training: "Capacitación", fixed: "Fijo", variable: "Variable",
   extraordinary: "Extraordinario", recurring: "Recurrente", monthly_rental: "Alquiler mensual", per_session: "Alquiler por sesión",

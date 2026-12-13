@@ -60,6 +60,6 @@ La página de enlaces usa además bordes y tonos derivados definidos inline. Si 
 - Probar tanto el flujo público de Masajes como el formulario de Enlaces y el panel cuando cambie disponibilidad, catálogo, precios o selección de servicio.
 - Verificar casos de conflicto, error de red, horarios pasados, servicio inactivo y clave ausente según el alcance del cambio.
 - Si se altera UI, probar teclado y tamaños móvil/escritorio pertinentes; no afirmar accesibilidad, rendimiento o paridad de despliegue sin medirlos.
-- Actualizar README.md, AUDITORIA.md o ROADMAP.md según corresponda y añadir a CHANGELOG.md una entrada factual por cada modificación relevante. Registrar comandos, cantidad de pruebas y resultado, sin inventar verificaciones.
+- Actualizar siempre la Bitácora de README.md después de cada modificación relevante: registrar el cambio, verificaciones reales, estado (local, publicado o en ejecución), rama o commit si existe y pendientes. Añadir una entrada factual a CHANGELOG.md y actualizar AUDITORIA.md o ROADMAP.md cuando corresponda. Registrar comandos, cantidad de pruebas y resultado, sin inventar verificaciones.
 - No declarar un cambio completado si hay una regresión conocida o una verificación necesaria que no se ejecutó; explicar las limitaciones.
 - No desplegar sin autorización expresa. Tras cada cambio relevante, actualizar la documentación y registrar comandos y resultados reales de prueba.

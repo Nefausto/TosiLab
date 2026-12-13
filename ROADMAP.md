@@ -329,6 +329,7 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 ## Reglas para futuras tareas
 
 - Verificar la [matriz de consolidación](docs/CONSOLIDATION-STATUS.md) antes de publicar. TOSI-027, TOSI-030, reconciliación de Calendar y TOSI-028 se mantienen como entregas independientes.
+- TOSI-028: demo de navegador conservada; alternativa de servidor local con SQLite separado y acceso solo por panel autorizado. Para habilitar datos móviles quedan pendientes alojamiento privado con HTTPS, identidad individual, pruebas de acceso y respaldo/restauración. Sin uso clínico real ni despliegue.
 
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
 - Cada mejora funcional debe incluir pruebas pertinentes y registrar su resultado real.

@@ -10,10 +10,25 @@ const expired = { status: 409, body: { error: "voucher_expired" } };
 const ok = (body, status = 200) => ({ status, body });
 const name = value => typeof value === "string" && value.trim() && value.trim().length <= 120 &&
   !/[\p{Cc}\p{Cf}]/u.test(value) ? value.trim() : null;
+const designVersion = "voucher-design-v1";
+const datesVersion = "voucher-dates-v1";
+const datesError = error => ({ status: 409, body: { error } });
+
+function validateDesign(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      !["night", "birthday"].includes(input.template) ||
+      Object.keys(input).some(key => !["template", "recipient", "dedication", "contact"].includes(key))) return null;
+  const { template, recipient = "", dedication = "", contact = "" } = input;
+  if ([recipient, dedication, contact].some(value => typeof value !== "string") ||
+      (recipient && !name(recipient)) || (contact && !name(contact)) || dedication.length > 240 ||
+      /[\p{Cc}\p{Cf}]/u.test(dedication.replace(/\r?\n/g, ""))) return null;
+  return { template, recipient: recipient.trim(), dedication: dedication.trim(), contact: contact.trim() };
+}
 
 function migrateVouchers(database, transact, now) {
   transact(() => {
-    if (database.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(version).length) return;
+    const applied = key => database.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(key).length;
+    if (!applied(version)) {
     database.exec(`CREATE TABLE IF NOT EXISTS agenda_vouchers (
       id TEXT PRIMARY KEY NOT NULL, code TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('amount','service')),
       buyer_name TEXT NOT NULL, beneficiary_name TEXT NOT NULL, buyer_client_id TEXT REFERENCES agenda_clients(id),
@@ -34,6 +49,23 @@ function migrateVouchers(database, transact, now) {
     database.exec("CREATE INDEX IF NOT EXISTS voucher_events_by_booking ON agenda_voucher_events(booking_id) WHERE booking_id IS NOT NULL");
     database.exec("CREATE INDEX IF NOT EXISTS finance_movements_by_voucher ON agenda_finance_movements(voucher_id) WHERE voucher_id IS NOT NULL");
     database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(version, now);
+    }
+    if (!applied(designVersion)) {
+      database.exec(`CREATE TABLE IF NOT EXISTS agenda_voucher_designs (
+        voucher_id TEXT PRIMARY KEY NOT NULL REFERENCES agenda_vouchers(id),
+        revision INTEGER NOT NULL, data TEXT NOT NULL, operation_id TEXT NOT NULL
+      )`);
+      database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(designVersion, now);
+    }
+    if (!applied(datesVersion)) {
+      database.exec(`CREATE TABLE IF NOT EXISTS agenda_voucher_date_changes (
+        id TEXT PRIMARY KEY NOT NULL, voucher_id TEXT NOT NULL REFERENCES agenda_vouchers(id),
+        revision INTEGER NOT NULL, recorded_at INTEGER NOT NULL,
+        previous_issued_on TEXT NOT NULL, previous_expires_on TEXT, issued_on TEXT NOT NULL, expires_on TEXT,
+        UNIQUE(voucher_id, revision)
+      )`);
+      database.prepare("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)").run(datesVersion, now);
+    }
   });
 }
 
@@ -45,6 +77,19 @@ function createVouchers(database, transact, ledger) {
     reverse: ["voucher_id", "parent_id", "reason"], cancel: ["voucher_id", "reason"]
   };
   const row = database.prepare("SELECT * FROM agenda_vouchers WHERE id = ?");
+  const readDesign = database.prepare("SELECT revision, data, operation_id FROM agenda_voucher_designs WHERE voucher_id = ?");
+  const saveDesign = database.prepare(`INSERT INTO agenda_voucher_designs (voucher_id, revision, data, operation_id) VALUES (?, ?, ?, ?)
+    ON CONFLICT(voucher_id) DO UPDATE SET revision=excluded.revision, data=excluded.data, operation_id=excluded.operation_id`);
+  const readDateChanges = database.prepare(`SELECT revision, recorded_at, previous_issued_on, previous_expires_on, issued_on, expires_on
+    FROM agenda_voucher_date_changes WHERE voucher_id = ? ORDER BY revision DESC`);
+  const dateRevision = database.prepare("SELECT COALESCE(MAX(revision),0) AS revision FROM agenda_voucher_date_changes WHERE voucher_id = ?");
+  const dateOperation = database.prepare("SELECT voucher_id, revision, issued_on, expires_on FROM agenda_voucher_date_changes WHERE id = ?");
+  const recordDateChange = database.prepare(`INSERT INTO agenda_voucher_date_changes
+    (id, voucher_id, revision, recorded_at, previous_issued_on, previous_expires_on, issued_on, expires_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const setDates = database.prepare("UPDATE agenda_vouchers SET issued_on = ?, expires_on = ? WHERE id = ?");
+  const operationBeforeIssue = database.prepare(`SELECT 1 FROM agenda_voucher_events WHERE voucher_id = ? AND kind <> 'issue' AND day < ? LIMIT 1`);
+  const redemptionAfterExpiry = database.prepare(`SELECT 1 FROM agenda_voucher_events r WHERE r.voucher_id = ? AND r.kind = 'redeem' AND r.day > ?
+    AND NOT EXISTS (SELECT 1 FROM agenda_voucher_events x WHERE x.reverses_id = r.id) LIMIT 1`);
   const privateEventFields = `e.id, e.kind, e.day, e.recorded_at, e.booking_id, e.reason, e.spent_minor, e.credit_minor, e.adjustment_minor, e.reverses_id,
     m.amount_minor, m.method, m.parent_id`;
   const history = database.prepare(`SELECT ${privateEventFields} FROM agenda_voucher_events e
@@ -54,7 +99,8 @@ function createVouchers(database, transact, ledger) {
   const currentEvent = database.prepare("SELECT voucher_id, request_hash FROM agenda_voucher_events WHERE id = ?");
   const totalsFor = database.prepare(`SELECT
     COALESCE(SUM(CASE WHEN kind = 'voucher_sale' THEN amount_minor WHEN kind = 'voucher_refund' THEN -amount_minor END),0) AS paid_minor,
-    COALESCE(SUM(CASE WHEN kind = 'voucher_refund' THEN amount_minor END),0) AS refunded_minor
+    COALESCE(SUM(CASE WHEN kind = 'voucher_refund' THEN amount_minor END),0) AS refunded_minor,
+    MIN(CASE WHEN kind = 'voucher_sale' THEN day END) AS first_payment_on
     FROM agenda_finance_movements WHERE voucher_id = ?`);
   const spentFor = database.prepare(`SELECT COALESCE(SUM(CASE WHEN kind = 'redeem' THEN spent_minor WHEN kind = 'reverse' THEN -spent_minor END),0)
     AS spent_minor FROM agenda_voucher_events WHERE voucher_id = ?`);
@@ -65,6 +111,13 @@ function createVouchers(database, transact, ledger) {
   ) SELECT id FROM aliases WHERE merged_into IS NULL LIMIT 1`);
   const service = database.prepare(`SELECT id, name, price AS service_price_snapshot, price_mode AS service_price_mode_snapshot, duration_minutes
     FROM booking_catalog WHERE id = ? AND active = 1 AND archived = 0 AND booking_mode = 'appointment'`);
+  const remainingAtExpiry = `v.cancelled_at IS NULL AND v.face_minor > COALESCE((
+    SELECT SUM(CASE WHEN e.kind = 'reverse' THEN -e.spent_minor ELSE e.spent_minor END) FROM agenda_voucher_events e
+    WHERE e.voucher_id = v.id AND e.kind IN ('redeem', 'reverse')
+  ), 0)`;
+  const expiryCounts = database.prepare(`SELECT v.expires_on AS day, COUNT(*) AS total
+    FROM agenda_vouchers v WHERE v.expires_on BETWEEN ? AND ? AND ${remainingAtExpiry}
+    GROUP BY v.expires_on`);
 
   function state(voucher, today, eventRows) {
     const totals = totalsFor.all(voucher.id)[0];
@@ -81,12 +134,56 @@ function createVouchers(database, transact, ledger) {
 
   function detail(id, today, status) {
     const found = row.all(id)[0];
-    return found ? ok({ voucher: state(found, today, true) }, status) : missing;
+    if (!found) return missing;
+    const design = readDesign.all(id)[0];
+    const date_changes = readDateChanges.all(id);
+    return ok({ voucher: { ...state(found, today, true), design: design ? JSON.parse(design.data) : null,
+      design_revision: design?.revision ?? 0, date_revision: date_changes[0]?.revision ?? 0, date_changes } }, status);
+  }
+
+  function updateDates(input, now, today) {
+    const { id, voucher_id, revision, issued_on, expires_on } = input;
+    if (!ledger.operationId(id) || !ledger.operationId(voucher_id) || !Number.isSafeInteger(revision) || revision < 0 ||
+        !ledger.day(issued_on) || issued_on > today || (expires_on !== null && (!ledger.day(expires_on) || expires_on < issued_on)) ||
+        Object.keys(input).some(key => !["action", "id", "voucher_id", "revision", "issued_on", "expires_on"].includes(key))) return invalid;
+    return transact(() => {
+      const prior = dateOperation.all(id)[0];
+      if (prior) return prior.voucher_id === voucher_id && prior.revision === revision + 1 && prior.issued_on === issued_on &&
+        prior.expires_on === expires_on ? detail(voucher_id, today) : datesError("voucher_dates_stale");
+      const voucher = row.all(voucher_id)[0];
+      if (!voucher) return missing;
+      if (dateRevision.all(voucher_id)[0].revision !== revision) return datesError("voucher_dates_stale");
+      if (voucher.issued_on === issued_on && voucher.expires_on === expires_on) return detail(voucher_id, today);
+      if (issued_on !== voucher.issued_on && operationBeforeIssue.all(voucher_id, issued_on).length) return datesError("voucher_dates_prior_operation");
+      if (expires_on !== null && (voucher.expires_on === null || expires_on < voucher.expires_on) &&
+          redemptionAfterExpiry.all(voucher_id, expires_on).length) return datesError("voucher_dates_existing_redemption");
+      recordDateChange.run(id, voucher_id, revision + 1, now, voucher.issued_on, voucher.expires_on, issued_on, expires_on);
+      setDates.run(issued_on, expires_on, voucher_id);
+      return detail(voucher_id, today);
+    });
+  }
+
+  function updateDesign(input, today) {
+    const { id, voucher_id, revision } = input;
+    const design = validateDesign(input.design);
+    if (!design || !ledger.operationId(id) || !ledger.operationId(voucher_id) || !Number.isSafeInteger(revision) || revision < 0 ||
+        Object.keys(input).some(key => !["action", "id", "voucher_id", "revision", "design"].includes(key))) return invalid;
+    const data = JSON.stringify(design);
+    return transact(() => {
+      if (!row.all(voucher_id).length) return missing;
+      const prior = readDesign.all(voucher_id)[0];
+      if (prior?.operation_id === id) return prior.data === data && prior.revision === revision + 1 ? detail(voucher_id, today) : conflict;
+      if ((prior?.revision ?? 0) !== revision) return conflict;
+      saveDesign.run(voucher_id, revision + 1, data, id);
+      return detail(voucher_id, today);
+    });
   }
 
   function create(input, now, today, hash) {
     const { id, kind, day, service_id, expires_on, buyer_client_id, beneficiary_client_id } = input;
     const buyer = name(input.buyer_name), beneficiary = name(input.beneficiary_name);
+    const design = input.design === undefined ? null : validateDesign(input.design);
+    if (input.design !== undefined && !design) return invalid;
     if (typeof kind !== "string" || !Object.hasOwn(allowedKinds, kind) || !buyer || !beneficiary ||
         (expires_on != null && (!ledger.day(expires_on) || expires_on < day)) ||
         (kind === "service" ? !ledger.opaqueId(service_id) : service_id != null)) return invalid;
@@ -108,6 +205,7 @@ function createVouchers(database, transact, ledger) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, code, kind, buyer, beneficiary, buyer_client_id ?? null,
       beneficiary_client_id ?? null, item?.id ?? null, item?.name ?? null, item?.duration_minutes ?? null, minor, day, expires_on ?? null, now);
     event.run(id, id, "issue", day, now, null, null, null, null, null, null, hash);
+    if (design) saveDesign.run(id, 1, JSON.stringify(design), id);
     return detail(id, today, 201);
   }
 
@@ -123,18 +221,24 @@ function createVouchers(database, transact, ledger) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
     if (input.action === "lookup") return typeof input.code === "string" && Object.keys(input).every(key => ["action", "code"].includes(key))
       ? read(new URLSearchParams({ code: input.code }), today) : invalid;
-    const { action, id, day, voucher_id, amount_minor: amount, method, booking_id, parent_id, reason, expired_reason } = input;
+    if (input.action === "design") return updateDesign(input, today);
+    if (input.action === "dates") return updateDates(input, now, today);
+    const { action, id, voucher_id, amount_minor: amount, method, booking_id, parent_id, reason, expired_reason } = input;
+    const day = action === "issue" && (input.day === undefined || input.day === "") ? today : input.day;
     if (typeof action !== "string" || !Object.hasOwn(fields, action) || !ledger.operationId(id) ||
         !ledger.day(day) || day > today || (action !== "issue" && !ledger.operationId(voucher_id))) return invalid;
     const keys = ["action", "id", "day", ...fields[action]];
+    if (action === "issue" && input.design !== undefined) keys.push("design");
     if (Object.keys(input).some(key => !keys.includes(key)) || (amount != null && !ledger.amount(amount)) ||
         [booking_id, parent_id, input.buyer_client_id, input.beneficiary_client_id].some(value => value != null && !ledger.opaqueId(value))) return invalid;
-    const hash = createHash("sha256").update(JSON.stringify(keys.map(key => input[key] ?? null))).digest("hex");
+    const hash = createHash("sha256").update(JSON.stringify(keys.map(key =>
+      action === "issue" && key === "day" && input.day === "" ? null : input[key] ?? null
+    ))).digest("hex");
     return transact(() => {
       const prior = currentEvent.all(id)[0];
       if (prior) return prior.request_hash === hash ? detail(prior.voucher_id, today) : conflict;
       if (ledger.original.all(id).length) return conflict;
-      if (action === "issue") return create(input, now, today, hash);
+      if (action === "issue") return create({ ...input, day }, now, today, hash);
       const voucher = row.all(voucher_id)[0];
       if (!voucher) return missing;
       if (day < voucher.issued_on) return invalid;
@@ -211,10 +315,11 @@ function createVouchers(database, transact, ledger) {
 
   function read(params, today) {
     if (params.size === 1 && params.get("report") === "1") return ok({ report: readVoucherReport(database, today.slice(0, 7) + "-01", today, today) });
-    if ([...params.keys()].some(key => !["id", "code", "after", "client", "booking"].includes(key) || params.getAll(key).length > 1) ||
+    if ([...params.keys()].some(key => !["id", "code", "after", "client", "booking", "expires"].includes(key) || params.getAll(key).length > 1) ||
         [...params.keys()].filter(key => key !== "after").length > 1 ||
         (params.has("after") && (params.has("id") || params.has("code")))) return invalid;
     const id = params.get("id"), code = params.get("code"), cursor = params.get("after"), clientId = params.get("client"), booking = params.get("booking");
+    const expires = params.get("expires");
     if (id !== null) return ledger.operationId(id) ? detail(id, today) : invalid;
     if (code !== null) {
       const normalized = code.trim().toUpperCase();
@@ -224,6 +329,7 @@ function createVouchers(database, transact, ledger) {
     }
     if (clientId !== null && !ledger.operationId(clientId)) return invalid;
     if (booking !== null && !ledger.opaqueId(booking)) return invalid;
+    if (expires !== null && !ledger.day(expires)) return invalid;
     if (cursor !== null && !ledger.operationId(cursor)) return invalid;
     const anchor = cursor ? row.all(cursor)[0] : null;
     if (cursor && !anchor) return invalid;
@@ -234,13 +340,14 @@ function createVouchers(database, transact, ledger) {
     ) SELECT * FROM agenda_vouchers v
       WHERE (? IS NULL OR buyer_client_id IN (SELECT id FROM aliases) OR beneficiary_client_id IN (SELECT id FROM aliases))
         AND (? IS NULL OR EXISTS (SELECT 1 FROM agenda_voucher_events e WHERE e.booking_id = ? AND e.voucher_id = v.id))
+        ${expires !== null ? "AND v.expires_on = ? AND " + remainingAtExpiry : ""}
         AND (? IS NULL OR (issued_on,id) < (?,?)) ORDER BY issued_on DESC,id DESC LIMIT 31`)
-      .all(root, root, root, booking, booking, anchor?.id ?? null, anchor?.issued_on ?? null, anchor?.id ?? null);
+      .all(root, root, root, booking, booking, ...(expires !== null ? [expires] : []), anchor?.id ?? null, anchor?.issued_on ?? null, anchor?.id ?? null);
     const next = rows.length > 30 ? (rows.pop(), rows.at(-1).id) : null;
     return ok({ vouchers: rows.map(item => state(item, today, false)), next, methods: ledger.methods, override_reasons: reasons });
   }
 
-  return { read, write };
+  return { read, write, expiryCounts: (start, end) => expiryCounts.all(start, end) };
 }
 
 module.exports = { createVouchers, migrateVouchers };

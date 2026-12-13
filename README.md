@@ -18,6 +18,75 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **TOSI-001 · Selección directa en la turnera (local):** Inicio, Enlaces y Masajes muestran las categorías disponibles arriba, un selector agrupado y búsqueda opcional por nombre. Sin selector de categoría ni de Plan de atención. Chromium local a 390 px verificó búsqueda sin tildes, cero coincidencias, acceso directo desde tarjetas, consultas por Voucher sin horario y horarios de un masaje. Dos pruebas focalizadas de Agenda aprobadas. La copia antigua del puerto 5305 no se modificó; usar 5408. Sin publicar.
+
+- **TOSI-028 · Clasificación anatómica (local, `prototype/ejercicios`):** la biblioteca agrupa las 400 fichas por miembro superior, miembro inferior, tronco/columna y general/equilibrio a partir de sus regiones existentes. Los filtros de miembro y región se combinan con búsqueda y categorías; las fichas locales permiten editarlos sin cambiar el catálogo base. Chromium a 390 px verificó filtros dependientes, regiones compuestas, alta, edición y persistencia al recargar. Sin despliegue.
+
+- **TOSI-028 · Gestión de la biblioteca (local, `prototype/ejercicios`):** desde Pacientes y Rutinas se pueden crear ejercicios, editar nombre y descripción, y retirarlos con confirmación sin borrarlos de las rutinas que ya los contienen. Se guardan cambios por navegador y origen, no en el servidor. Chromium con datos ficticios verificó alta, edición de una ficha base, persistencia tras recargar, cancelación, baja y conservación en una rutina abierta; el modal entró a 390 px y se comprobó el teclado. Sin publicación.
+
+- **TOSI-016 · Importes de Historial (local, `prototype/ejercicios`):** valor histórico completado y potencial de turnos futuros confirmados o pendientes vigentes; respetan filtros y no se recortan a las 200 filas visibles. Se señalan turnos sin precio fijo; no se confunde con caja. `node --test agenda.test.cjs`: 103 aprobadas; Chromium verificó ambos indicadores con base ficticia vacía en escritorio y a 390 px. Sin publicar; el servidor del 5408 requiere reinicio para cargar la API actualizada.
+
+- **TOSI-001 · Categorías y medios de pago (local, `prototype/ejercicios`):** la turnera muestra las categorías disponibles antes de abrir el selector y no preselecciona Masajes cuando hay más de una. Junto al botón se indican efectivo y transferencia. Chromium local: Inicio y Enlaces abren con teclado; se verificaron Packs, Voucher sin horario, horarios de masaje y el acceso directo a un servicio. Sin cambios en precios, reservas ni base de datos. Sin publicación.
+
+- **TOSI-001 · Turnera pública (local):** se quitó «Plan de atención» del formulario compartido, incluido el mensaje de WhatsApp. Se comprobó en Inicio y Masajes que al elegir un masaje y una fecha siguen apareciendo horarios. Sin publicación.
+
+- **TOSI-001 · Persistencia del catálogo local (puerto 5408):** se guardaron las 15 opciones aprobadas en `%LOCALAPPDATA%\TosiLab\catalogo-local\agenda.sqlite`, fuera de Git. La API del nuevo servidor coincidió con la demo del puerto 5397; se reinició el servidor persistente y la API devolvió los mismos nombres, duraciones, precios y modos sin reaplicar el script. La demo anterior no se modificó. Ver inicio y alcance en AGENDA.md. Sin publicación.
+
+- **TOSI-001 · Catálogo de la captura (local, puerto 5397):** se cargaron las 15 opciones con los precios, las duraciones y el orden aprobados. Pack Duo quedó visible a $69.999 (60 min), Adultos Mayores a $67.500 (60 min), Cervical y lumbar a $35.000 (45 min) y Voucher a $40.000 (60 min, solo consulta). `node --check aplicar-catalogo-local.cjs` y dos ejecuciones idempotentes de `node aplicar-catalogo-local.cjs 5397` verificaron el catálogo. Chromium verificó los rótulos en ambas turneras. La demo usa Agenda en memoria: al reiniciarla, reaplicar el script con la clave ficticia en el entorno. Sin publicaciones ni cambios en el catálogo predeterminado del Worker.
+
+- **TOSI-021 · Finanzas (local):** «Publicidad» se muestra como «Publicidad / Marketing» en el formulario de gastos y en los reportes. Se conserva la clave `advertising`, los movimientos previos y su vínculo con campañas. Sintaxis y `git diff --check` aprobados; 4 pruebas focalizadas de campañas y reportes aprobadas. Sin despliegue.
+
+- **TOSI-028 · Selector de pacientes unificado (local):** las fichas del servidor aparecen en «Persona». Se crean o abren desde el botón «Ficha de anamnesis» del paciente seleccionado, sin listado ni formulario duplicado. Chromium verificó agregar una persona ficticia, guardar, recargar e iniciar sesión de nuevo, recuperar su ficha y comprobar que otra persona conserva su formulario vacío. Las dos pruebas HTTP de persistencia y adjuntos siguen aprobadas. Sin despliegue.
+
+- **TOSI-028 · Anamnesis privada en servidor (prueba local):** Panel privado → Pacientes y Rutinas → Fichas de anamnesis abre un registro por identificador en SQLite separado. La ficha y su PDF o imagen se consultan con autorización, sin URLs públicas ni caché. Solo loopback con `TOSILAB_INTAKE_DEMO_DB` explícita y datos ficticios. El ensayo HTTP verificó reinicio del servidor, recuperación exacta de archivos, 401 sin acceso, pacientes homónimos separados y conflictos de revisión. Chromium verificó la apertura del formulario autenticado; la comprobación del selector de archivos quedó interrumpida. `node --test agenda.test.cjs agenda-calendar.test.cjs agenda-intake.test.cjs`: 112 aprobadas. Sin Cloudflare remoto, sin datos reales ni cambios en pruebas de TOSI-026.
+
+- **TOSI-028 · Persistencia y adjuntos de anamnesis (demo local, `prototype/ejercicios`):** IndexedDB conserva cada ficha y un PDF o una foto de hasta 10 MB, solo en `localhost`/loopback, dentro del mismo origen y perfil de navegador. Se puede reemplazar o quitar el archivo sin subirlo al servidor. Chromium verificó un PDF tras recargar, su reemplazo por un PNG tras cerrar y reabrir la pestaña, la separación entre personas y el retiro persistente del adjunto. Solo datos ficticios; sin API, base clínica, cambios en TOSI-026 ni publicación.
+
+- **TOSI-028 · Ficha de anamnesis (demo local, `prototype/ejercicios`):** acceso junto al selector de persona, con ficha editable por perfil ficticio. Datos en memoria, sin base, adjuntos ni envíos. Chromium local verificó alta de persona, reapertura de su ficha, aislamiento entre personas, cierre con Escape, retorno del foco y ausencia de desborde a 390 px emulados. Se validó la sintaxis del JS extraído con `node:vm`. Sin despliegue.
+
+- **TOSI-022 · Corrección de fechas (local, `prototype/ejercicios`):** el detalle del voucher permite corregir emisión y vencimiento, o quitar el vencimiento. Se actualizan el recordatorio en Agenda y la vista imprimible; se conservan fechas anteriores y el historial comercial. Migración aditiva `voucher-dates-v1`. `node --test agenda.test.cjs agenda-calendar.test.cjs`: 110 aprobadas. Chromium local con datos ficticios: cambio de ambas fechas, historial visible y vencimiento removido. Sin publicar.
+
+- **TOSI-022 · Editor de vouchers (local, `prototype/ejercicios`):** Agenda arma la lámina al completar el formulario; permite guardar plantilla, nombre impreso, dedicatoria y contacto por separado. El arte usa el código, servicio, duración y fechas oficiales sin mostrar el precio. Migración aditiva `voucher-design-v1`, sin cambios en cobros ni canjes. `node --test --test-reporter=dot agenda.test.cjs agenda-calendar.test.cjs`: 108 aprobadas. Chromium local con SQLite en memoria: emisión, edición persistente, cobro ficticio y vista imprimible verificados. Queda confirmar las descargas finales, PDF y Safari físico. Sin publicación ni cambios en el candidato de TOSI-026.
+
+- **TOSI-017 · Masajes (local):** el texto de «Consultar voucher» tiene una sombra corta para dar relieve, sin cambiar el halo ni el enlace.
+
+- **TOSI-017 · Masajes (local):** «Consultar voucher» suma un halo dorado que respira, separado del destello al pasar el puntero. Chromium verificó ambas fases del halo, el destello, la versión quieta con movimiento reducido y el enlace intacto.
+
+- **TOSI-017 · Masajes (local):** el botón «Consultar voucher» tiene destello dorado al pasar el puntero o enfocar con teclado y respuesta al tocarlo. Chromium verificó el destello, el foco, el enlace intacto y el diseño a 320 px. Con movimiento reducido no hay barrido animado.
+
+- **TOSI-020 · Campañas (local):** se automatizaron las etiquetas, se agregaron destino, enlace y QR, y se separaron presupuesto/gasto manual de los cobros de Finanzas. Las etiquetas se conservan al navegar sin activar seguimiento público. 98 pruebas de Agenda y recorrido Chromium con datos ficticios aprobados. [Detalle y migración](docs/CAMPANAS-LOCAL.md). Sin publicar ni tocar TOSI-026.
+
+- **TOSI-013 · Encabezado local:** «Cerrar sesión» tiene icono, borde turquesa, brillo dorado al pasar el puntero y foco visible. No cambia el cierre de sesión.
+
+- **TOSI-013 · Navegación local:** se quitó el texto redundante «La Plata · Argentina / Hora local» de la barra lateral. Se mantienen la ubicación en la marca y el reloj de Buenos Aires arriba.
+
+- **Catálogo local, 2026-12-10 (TOSI-001):** se verificaron en Agenda los precios de las capturas: masajes $40.000 salvo Localizado ($35.000); Recuperación, Gym Recovery y Estrés Off $119.999 cada uno; Adultos Mayores $65.000; Voucher $40.000. Pack Duo quedó como borrador oculto a $69.999. La orientación sigue a consultar. No se cambiaron duraciones ni se publicaron importes.
+
+**Regla de mantenimiento:** después de cada cambio relevante, anotar acá qué se hizo, qué prueba se ejecutó y su resultado real, en qué rama o entorno quedó y qué falta. Distinguir lo local, lo publicado y lo que sigue en ejecución. No registrar credenciales ni datos privados. Enlazar el detalle técnico en el [CHANGELOG](CHANGELOG.md) o el documento correspondiente.
+
+### Pasos recientes de la copia local
+
+1. **TOSI-028 · Pacientes y Rutinas:** se agregó el acceso con icono de pesa, sin barra lateral duplicada. Se pueden administrar personas ficticias y separar sus borradores en memoria. Vista: `http://127.0.0.1:8801/agenda#ejercicios`; no usa SQLite para ejercicios ni guarda datos clínicos.
+2. **TOSI-013 · Grilla semanal:** se alineó el encabezado con las columnas con barra vertical. Chromium verificó tres anchos de escritorio y selección de día en móvil. 93 pruebas de Agenda aprobadas.
+3. **TOSI-028 · Nueva rutina y biblioteca:** formulario junto al botón, selección inmediata de la nueva rutina y conservación del borrador anterior. Chromium verificó búsqueda y paginación de 400 entradas; 50 tienen ficha y se pueden agregar a la demo, 350 son de consulta. 93 pruebas de Agenda aprobadas.
+4. **TOSI-013 · Reloj:** el encabezado muestra la hora de Buenos Aires y se actualiza por minuto. Verificado en Chromium con zona horaria del navegador distinta y en móvil. 93 pruebas de Agenda aprobadas.
+5. **TOSI-001 · Voucher:** reemplazó a «Gift Card» en las vistas, turneras y WhatsApp, conservando el identificador interno y el flujo de consulta. 94 pruebas de Agenda aprobadas.
+6. **TOSI-022 · Vencimientos:** se separaron emisión, primer cobro y vencimiento. La Agenda muestra el aviso sin bloquear un horario ni enviarlo a Google Calendar. 95 pruebas de Agenda y recorrido en Chromium aprobados.
+7. **TOSI-014/TOSI-022 · Nuevo turno:** muestra servicios y packs no archivados, indica cuáles no pueden agendarse y permite emitir un voucher sin crear turno, incluso si vence el mismo día. 96 pruebas de Agenda y recorrido en Chromium a 390 px aprobados.
+8. **TOSI-022 · Emisión sin fecha manual:** se usa el día civil de Buenos Aires; el vencimiento se elige aparte. Un reintento después de medianoche conserva la fecha original. 97 pruebas de Agenda y recorrido en Chromium a 390 px aprobados.
+9. **TOSI-022 · Propuesta visual de vouchers:** auditoría y maqueta independiente con Clásica y Cumpleaños, logo oficial, personalización en vivo y muestra A4. Chromium verificó ambos formatos, cinco anchos y textos largos; el PDF A4 de una página se revisó visualmente. Pendientes: aprobación visual, integración, demás plantillas, descarga PNG/JPG y Safari en iPhone real. Sin cambios en la emisión, caja, canje ni candidatos en prueba.
+
+Estos cambios del panel están en `prototype/ejercicios`, sin commit al momento de registrarlos. No forman parte del candidato `4f896d7` ni están publicados.
+
+### Control de pruebas prolongadas
+
+- **TOSI-026 · 2026-12-10:** INTENSIVE aprobado en `a759ddb` (16.866 solicitudes) y piloto DAILY aprobado (187). En `0f7cc05`, SOAK seguía en ejecución: último corte consultado de las 01:27 de Buenos Aires, 2 h 30 min, 4.257 solicitudes, sin errores HTTP inesperados ni solapamientos, SQLite íntegra. DAILY de 24 h pendiente de aprobación final de SOAK. Ver [consolidación y matriz de verificación](docs/CONSOLIDATION-STATUS.md).
+- **Pendiente antes de publicar:** cerrar SOAK y DAILY; fijar y verificar el candidato final, medir Estadísticas, revisar Safari y VoiceOver en iPhone, probar Calendar en un calendario privado separado y ensayar respaldo y recuperación. El staging remoto sigue descartado.
+
+### Demostración para Massi
+
+- Índice y prototipos preparados fuera de los worktrees de prueba. El índice separa lo publicado, lo implementado localmente, los prototipos interactivos y lo que sigue en diseño. El lanzador usa una copia temporal y SQLite en memoria, con salidas a WhatsApp ficticias y sin Calendar real. Se verificaron enlaces locales y barreras de acceso, sin iniciar la aplicación. Inicio del recorrido integral diferido hasta que cierre TOSI-026. Wi-Fi opcional de solo lectura; Agenda y escrituras bloqueadas desde la red.
+
 - **Candidato local:** combina el SEO publicado y los módulos comerciales con nombre persistido, contingencia 503, observaciones administrativas y correcciones visuales. No publicado ni certificado por las corridas de otro SHA.
 
 - **Publicación Cloudflare, 2026-12-09:** Worker `tosilab`, versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f` al 100 %, compilada desde `3458a7f824757b359142c135ca41879a1ccc5818` en `integration/consolidacion` con `node reorganizar.cjs` y Wrangler 4.171.0. Incluye Agenda, Estadísticas, el pulido de la interfaz, Mini Tosi y Google Calendar. Punto de reversión de código: `6508ca26-65ab-43cc-bf2d-a5a6fa2ba5ba`.

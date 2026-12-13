@@ -2,6 +2,69 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+- TOSI-001 (local): la turnera muestra las categorías arriba y permite elegir o buscar directamente un servicio en un solo selector agrupado.
+
+- TOSI-028 (local): filtros de miembro y articulación o región en la biblioteca, con clasificación visible y editable por ejercicio.
+
+- TOSI-028 (local): alta, edición y retiro de ejercicios en la biblioteca de demostración, con descripciones y persistencia en el navegador. Las bajas no eliminan ejercicios de las rutinas.
+
+- TOSI-016 (local): Historial muestra el valor histórico completado y el potencial de turnos futuros según los filtros, sin incluirlos como cobros.
+
+- TOSI-001 (local): se muestran las categorías disponibles en la turnera y se indican efectivo y transferencia como medios de pago.
+
+- TOSI-001 (local): se eliminó el selector «Plan de atención» de la turnera pública sin cambiar la selección de fecha y hora.
+
+- TOSI-001 (local): catálogo aprobado guardado en SQLite persistente, con la misma respuesta de la API tras reiniciar el servidor, sin resembrar datos.
+
+- TOSI-001 (demo local): lista aprobada de 15 servicios, packs, consulta y Voucher, con los precios y duraciones de la captura. El script de carga se limita a loopback.
+
+- TOSI-021 (local): etiqueta «Publicidad / Marketing» en Finanzas y reportes, sin cambios de categoría interna ni migración.
+
+- TOSI-028 (local): la ficha de anamnesis guardada en el servidor se abre desde el selector Persona y el botón debajo, sin un segundo apartado de pacientes.
+
+- TOSI-028 (prueba local): ficha de anamnesis y adjunto persisten en una base de servidor independiente, detrás de la autorización del panel. No se habilita en el Worker remoto.
+
+- TOSI-028 (demo local): IndexedDB conserva la ficha ficticia por persona y un adjunto PDF, JPG, PNG o WebP. No hay carga al servidor. Fuera de loopback, la ficha permanece temporal y sin adjuntos.
+
+- TOSI-028 (demo local): ficha de anamnesis editable asociada a una persona ficticia en Pacientes y Rutinas. Sin persistencia de datos, adjuntos ni uso en la turnera.
+
+- TOSI-022 (local): corrección administrativa de emisión y vencimiento, con historial de valores anteriores, nuevo recordatorio de calendario y validación contra cobros y canjes registrados.
+
+- TOSI-022 (local): dos plantillas vectoriales, vista previa en la emisión y edición gráfica persistente. La vista imprimible ofrece impresión/PDF y descarga PNG/JPG; los archivos exportados quedan pendientes de verificación manual.
+
+- TOSI-017: sombra de texto en «Consultar voucher» para dar profundidad sin alterar la animación.
+
+- TOSI-017: halo dorado pulsante en «Consultar voucher»; versión estática al preferir movimiento reducido.
+
+- TOSI-017: destello y respuesta táctil en «Consultar voucher», sin cambios en el flujo de consulta.
+
+- TOSI-020: formulario de campañas con etiquetas automáticas, destino, QR local, gastos manuales y resultados verificados por fuente. Migración aditiva `campaign-details-v15`. 98/98 pruebas de Agenda y recorrido de Chromium con atribución preservada; seguimiento público apagado.
+
+- TOSI-013: estilo propio para «Cerrar sesión», con icono, área táctil de 44 px y movimiento reducido respetado.
+
+- TOSI-013: se quitó la nota inferior redundante de la barra lateral de Agenda. No cambia la navegación ni el reloj del encabezado.
+
+## TOSI-022: emisión sin fecha manual
+- La fecha de emisión vacía usa el día civil de Buenos Aires. El vencimiento se elige por separado y un reintento que cruza medianoche conserva la fecha original. Verificado en Chromium a 390 px.
+
+## TOSI-014 / TOSI-022: catálogo en Nuevo turno
+- El selector muestra servicios y packs no archivados con su disponibilidad real. Agenda permite reservar opciones activas de uso interno con duración configurada, sin publicarlas en las turneras. «Voucher» abre su emisión, con una acción explícita para vencer el mismo día, sin crear un turno. 96/96 pruebas de Agenda y recorrido de emisión en Chromium a 390 px.
+
+## TOSI-022: fechas y recordatorios de vouchers
+- La lista y el detalle distinguen emisión, primer cobro y vencimiento. La grilla privada indica vencimientos de vouchers no cancelados con saldo por canjear. Pruebas de acceso, fechas, canje, reversión y disponibilidad en SQLite ficticia; recorrido de Chromium en escritorio y a 390 px. Sin migración ni sincronización externa.
+
+## TOSI-001: nombre visible de Voucher
+- «Voucher» reemplaza «Gift Card» en Masajes, turneras, panel y consulta por WhatsApp. El catálogo traduce las etiquetas heredadas al mostrarlas y conserva nombres personalizados, datos guardados e identificadores. 94/94 pruebas de Agenda.
+
+## TOSI-013: reloj del panel
+- Hora de Buenos Aires en el encabezado privado, visible también en móvil. Chromium verificó zona horaria con el navegador en Tokio, cambio de minuto y cierre de sesión.
+
+## TOSI-028: nueva rutina e inventario en la demo
+- Editor de nombre visible en el panel, con creación por teclado, selección de la nueva rutina y conservación del borrador anterior. Catálogo local de 400 entradas (50 con ficha, 350 de consulta), búsqueda y paginación. Chromium verificó ambos recorridos con datos ficticios, incluido cancelar en móvil. 93/93 pruebas de Agenda. Paquete local regenerado, sin publicación ni escrituras en la base productiva.
+
+## TOSI-013: alineación de la grilla semanal
+- Corrección local del desfase entre días y columnas cuando la barra vertical reduce el ancho de la grilla. Chromium: alineación exacta a 801, 1024 y 1440 px, también sin desbordamiento vertical a 1440 px; selección por teclado a 390 px. `node --test agenda.test.cjs`: 93/93. Sin despliegue ni cambios de datos.
+
 ## Candidato local consolidado
 - Se trasladaron SEO, branding y cambios visuales seleccionados sin perder la base de gestión. Se incorporó TOSI-029, la contingencia 503 sin caché y observaciones públicas exclusivamente administrativas. Las pruebas prolongadas en curso usan un SHA distinto; no se declara certificado ni publicado. [Evidencia y etapas pendientes](docs/CONSOLIDATION-STATUS.md).
 

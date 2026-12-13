@@ -124,6 +124,20 @@ node serve-tosilab.js
 - TOSI-004 agrega la migración aditiva/repetible `states-v4`: nuevas columnas de tipo y timestamps, más tabla `appointment_history`; los datos activos se conservan en `appointments`. Las transiciones terminales y el vencimiento archivan la fila en historial dentro de una transacción y liberan su franja. No se reconstruye la tabla original ni se elimina el historial al liberar disponibilidad. La migración se verificó en producción el 2026-12-07.
 - Reversión TOSI-004: se puede volver temporalmente a código previo para gestionar las filas activas, pero la interfaz anterior no leerá `appointment_history`. No borrar esa tabla ni columnas nuevas; restaurar la versión compatible para recuperar la consulta. La limpieza automática de terminales es irreversible después de los 365 días.
 - La base SQLite se guarda fuera de las rutas públicas. Por defecto es `.tosilab-agenda.sqlite`. Para desplegar, usá `TOSILAB_AGENDA_DB` con una ruta en almacenamiento persistente.
+
+### Catálogo de prueba persistente
+
+La copia local con los 15 ítems aprobados está en `%LOCALAPPDATA%\TosiLab\catalogo-local\agenda.sqlite`. Usa el puerto `5408` y no comparte los datos de la demo `5397`. No requiere volver a ejecutar el script de carga después de reiniciar. Desde el worktree, con la clave de Agenda y la clave HMAC ficticias ya configuradas en esa sesión de PowerShell:
+
+```powershell
+$env:TOSILAB_PORT = '5408'
+$env:TOSILAB_AGENDA_DB = Join-Path $env:LOCALAPPDATA 'TosiLab\catalogo-local\agenda.sqlite'
+if (-not (Test-Path -LiteralPath $env:TOSILAB_AGENDA_DB -PathType Leaf)) { throw 'No se encontró el catálogo guardado.' }
+Remove-Item Env:GCAL_WEBHOOK_URL,Env:GCAL_WEBHOOK_SECRET,Env:TOSILAB_INTAKE_DEMO_DB,Env:TOSILAB_FUNNEL_LOCAL -ErrorAction SilentlyContinue
+node serve-tosilab.js
+```
+
+Abrir `http://127.0.0.1:5408/agenda`. Esta instancia no habilita anamnesis ni Calendar. El archivo no se versiona ni se sincroniza con producción.
 - `TOSILAB_RATE_LIMIT_HMAC_KEY` es una clave aleatoria independiente, usada para identificar orígenes sin guardar IP. En producción debe configurarse como secreto de Worker antes de publicar cambios TOSI-003/006. No la reutilices ni la guardes en el repositorio. Mantenela estable: rotarla cambia las identidades temporales; esperá a que venzan las retenciones (30 minutos) y los límites (15 minutos), salvo que se planifique explícitamente su transición.
 - Configuración de un entorno nuevo: generar un valor independiente de 32 bytes aleatorios con un gestor seguro de contraseñas; en Cloudflare Dashboard ir a Workers & Pages → `tosilab` → Settings → Variables and Secrets → Production → Add variable → tipo **Secret**, nombre `TOSILAB_RATE_LIMIT_HMAC_KEY`. No reutilizar `TOSILAB_AGENDA_KEY`, no almacenar el valor en el repo, archivos, chats ni logs. Guardar este secreto desde Dashboard puede activar una nueva versión del Worker; hacerlo solo con autorización expresa y como parte de una ventana coordinada. No rotar ni editar `TOSILAB_AGENDA_KEY` para TOSI-003/006.
 - Preflight de publicación: `wrangler.jsonc` declara `TOSILAB_AGENDA_KEY` y `TOSILAB_RATE_LIMIT_HMAC_KEY` en `secrets.required`; Wrangler debe rechazar `deploy`/`versions upload` si alguno falta. Antes de publicar, ejecutá `wrangler secret list --name tosilab` y comprobá que aparezcan ambos nombres, nunca sus valores. Si se publica desde Dashboard, verificá ambos nombres en Workers & Pages → `tosilab` → Settings → Variables and Secrets → Production. No continúes si falta alguno: con la clave HMAC ausente, la API de turnos y el panel devuelven 503 por diseño.
