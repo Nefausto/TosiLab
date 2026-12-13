@@ -273,10 +273,11 @@ async function lighthouseReview(base, tools, output) {
   const { launch: chromeLaunch } = await import(absolute("chrome-launcher", "dist/index.js"));
   const desktop = (await import(absolute("lighthouse", "core/config/desktop-config.js"))).default;
   const chrome = await chromeLaunch({ chromeFlags: ["--headless=new", ...flags,
-    "--proxy-server=http://127.0.0.1:1", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
+    "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
     "--disable-background-networking"] });
   try {
-    const result = await lh(base + "/agenda", { port: chrome.port, logLevel: "error", output: "json", onlyCategories: ["performance", "accessibility"] }, desktop);
+    const result = await lh(base + "/agenda", { port: chrome.port, logLevel: "error", output: "json",
+      onlyCategories: ["performance", "accessibility"], blockedUrlPatterns: ["https://*"] }, desktop);
     const { audits, categories, runtimeError } = result.lhr;
     fs.writeFileSync(output, JSON.stringify(result.lhr, null, 2));
     return { error: runtimeError?.code ?? null, performance: categories.performance.score,
@@ -289,15 +290,17 @@ async function lighthouseReview(base, tools, output) {
 async function run() {
   const mode = process.env.TOSILAB_QA_UI_MODE;
   const compare = mode === "statistics";
+  const lighthouseOnly = mode === "lighthouse";
+  const performanceOnly = mode === "performance";
   const tools = process.env.TOSILAB_QA_UI_TOOLS;
-  if (!compare) {
+  if (!compare && !performanceOnly) {
     assert.ok(path.isAbsolute(tools ?? ""), "Set TOSILAB_QA_UI_TOOLS to the local node_modules with Lighthouse and axe-core");
     assert.equal(require(path.join(tools, "axe-core", "package.json")).version, "4.14.0");
     assert.equal(require(path.join(tools, "lighthouse", "package.json")).version, "13.6.0");
   }
   const { chromium } = toolchain();
   const out = fs.mkdtempSync(path.join(tmpdir(), "tosilab-ui-review-"));
-  const baseRef = git(["rev-parse", compare ? "da06e38" : "ea209e3"]);
+  const baseRef = git(["rev-parse", process.env.TOSILAB_QA_UI_BASE || (compare ? "da06e38" : "ea209e3")]);
   const candidateRef = git(["rev-parse", process.env.TOSILAB_QA_UI_CANDIDATE || "HEAD"]);
   assert.notEqual(baseRef, candidateRef);
   const cleanup = [];
@@ -310,17 +313,18 @@ async function run() {
     cleanup.push(baseline.stop);
     const candidate = await start(snapshot(candidateRef, out));
     cleanup.push(candidate.stop);
-    const browser = await chromium.launch({ channel: "chrome", args: flags });
-    cleanup.push(() => browser.close());
+    const browser = lighthouseOnly ? null : await chromium.launch({ channel: "chrome", args: flags });
+    if (browser) cleanup.push(() => browser.close());
     const measurements = { baseline: [], candidate: [] };
-    if (mode !== "accessibility") for (let i = 0; i < (compare ? 10 : 5); i++) {
+    if (!lighthouseOnly && mode !== "accessibility") for (let i = 0; i < (compare ? 10 : 5); i++) {
       for (const name of i % 2 ? ["candidate", "baseline"] : ["baseline", "candidate"]) {
         measurements[name].push(await perf(browser, name === "baseline" ? baseline.base : candidate.base, fixtureRows));
       }
     }
-    const { review: axe, navigation } = compare ? { review: [], navigation: [] } : await accessibility(browser, candidate.base, tools, out);
-    const report = { baseRef, candidateRef, chrome: browser.version(), fixtureRows, measurements, axe, navigation };
-    if (!compare && mode !== "accessibility") {
+    const { review: axe, navigation } = compare || lighthouseOnly || performanceOnly
+      ? { review: [], navigation: [] } : await accessibility(browser, candidate.base, tools, out);
+    const report = { baseRef, candidateRef, chrome: browser?.version(), fixtureRows, measurements, axe, navigation };
+    if (!compare && !performanceOnly && mode !== "accessibility") {
       report.lighthouse = {};
       for (const [name, instance] of [["baseline", baseline], ["candidate", candidate]]) {
         try { report.lighthouse[name] = await lighthouseReview(instance.base, tools, path.join(out, "lighthouse-" + name + ".json")); }
@@ -330,7 +334,8 @@ async function run() {
     const results = path.join(out, "ui-review.json");
     fs.writeFileSync(results, JSON.stringify(report, null, 2) + "\n");
     console.log("UI review saved:", results);
-    if (axe.some(row => row.overflow || row.violations.length)) process.exitCode = 1;
+    if (axe.some(row => row.overflow || row.violations.length) ||
+        Object.values(report.lighthouse || {}).some(item => item.error || item.performance == null)) process.exitCode = 1;
   } finally { for (const stop of cleanup.reverse()) await stop(); }
 }
 

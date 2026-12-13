@@ -1,5 +1,18 @@
 # TOSI-012: Fallos y pendientes
 
+## Estado del candidato integral
+
+El [cierre vigente](CIERRE-PUBLICACION.md) reemplaza la planificación histórica de staging remoto de este archivo: la vista es exclusivamente local, y la recuperación local no certifica PITR remoto. INTENSIVE, SOAK y el DAILY corregido se verificaron sobre el candidato anterior, no sobre el cierre integral.
+
+| Pendiente | Consecuencia |
+| --- | --- |
+| Safari/iPhone y VoiceOver físicos | Confirmar los recorridos del panel integrado, no solo la aprobación previa de Mini Tosi. |
+| Lighthouse devuelve `NO_FCP` en los dos lados | No hay puntuación válida; se informan las mediciones directas de Chromium y el informe separado de axe. |
+| Sin Billing Read ni exportación productiva verificada | No autorizar migración, cambio de plan ni publicación integral hasta controlar cuotas, permisos y respaldo. |
+| Multisesión, conciliación de Calendar y datos de salud | Permanecen fuera de la escritura productiva; ver los motivos y las ramas preservadas en el cierre. |
+
+## Registro histórico de TOSI-012
+
 | ID | Severidad | Estado | Detalle |
 | --- | --- | --- | --- |
 | QA-F01 | P1 | APROBADO tras corrección | Si el Worker guardaba y se perdía la respuesta, el cliente no recuperaba el código. Ahora el mismo intento recupera la retención pendiente sin duplicarla, consumir otro intento ni extenderla. La ruta anterior sigue aceptando solicitudes sin identificador. No cambia el esquema. |
