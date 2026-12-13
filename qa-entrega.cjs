@@ -36,6 +36,14 @@ async function verify() {
       if (!ready) await wait(100);
     }
     assert.ok(ready, "Fixture server did not start.");
+    for (const route of ["/", "/enlaces", "/masajes", "/script.js"]) {
+      const response = await fetch(base + route);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+      assert.doesNotMatch((await response.text()).replaceAll("http://www.w3.org/2000/svg", ""), /https?:\/\/|\b(?:mailto|tel):/i);
+    }
+    assert.match(await (await fetch(base + "/qa-contact?via=whatsapp")).text(), /No se enviaron mensajes/);
+    assert.equal((await fetch(base + "/sitemap.xml")).status, 404);
     const headers = { Authorization: "Bearer " + key };
     for (const route of ["/admin/intake", "/admin/packs"]) {
       assert.equal((await fetch(base + "/api/agenda" + route, { headers })).status, 404);
@@ -49,6 +57,12 @@ async function verify() {
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", err => errors.push(err.message));
+    await page.goto(base + "/enlaces");
+    const contact = page.locator('a[href="/qa-contact?via=whatsapp"]').first();
+    const target = await contact.getAttribute("href");
+    assert.equal(target, "/qa-contact?via=whatsapp");
+    await page.goto(base + target);
+    await page.getByRole("heading", { name: "Contacto de prueba" }).waitFor();
     await page.goto(base + "/agenda#pacientes");
     await page.locator("#agenda-key").fill(key);
     await page.getByRole("button", { name: "Ingresar", exact: true }).click();

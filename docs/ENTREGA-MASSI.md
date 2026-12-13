@@ -40,6 +40,6 @@ Remove-Item Env:GCAL_WEBHOOK_URL, Env:GCAL_WEBHOOK_SECRET -ErrorAction SilentlyC
 node serve-tosilab.js
 ```
 
-Entrar a [Agenda de revisión](http://127.0.0.1:5452/agenda) con la clave ficticia definida en esa sesión. En el menú, los enlaces a Pacientes, Planillas y Anamnesis abren la revisión local sin datos reales. No abrir este servidor a la red ni usar archivos privados. Las integraciones simuladas del QA no autorizan usar WhatsApp real desde la vista pública durante la revisión.
+Entrar a [Agenda de revisión](http://127.0.0.1:5452/agenda) con la clave ficticia definida en esa sesión. En el menú, los enlaces a Pacientes, Planillas y Anamnesis abren la revisión local sin datos reales. El servidor reutiliza el paquete aislado de pruebas: WhatsApp, Maps y otros destinos externos apuntan a un contacto de prueba sin envío; Calendar queda desconectado. No abrir este servidor a la red ni usar archivos privados.
 
 Pruebas: `node --test agenda.test.cjs agenda-calendar.test.cjs qa-storage.test.cjs business-location.test.cjs verificar-respaldo.test.cjs agenda-intake.test.cjs`, `node qa-migrations.cjs`, y `qa-agenda.cjs` / `qa-entrega.cjs` con Playwright 1.58.2 y Wrangler 4.171.0 en PATH, según [AGENDA.md](../AGENDA.md). Los requisitos de publicación son independientes: [validación física, cuotas, respaldo y recuperación](CIERRE-PUBLICACION.md). No desplegar las ramas experimentales.

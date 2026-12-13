@@ -15,6 +15,12 @@ if (reviewMode && (!adminKey || agendaPath !== ":memory:" || process.env.GCAL_WE
 }
 const reviewPages = reviewMode && require("./ejercicios-demo-assets.cjs")
   .exerciseDemoAssets(require("node:fs").readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8"));
+const staticRoot = reviewMode ? path.join(__dirname, ".cloudflare-staging") : __dirname;
+if (reviewMode) {
+  const build = require("node:child_process").spawnSync(process.execPath,
+    [path.join(__dirname, "reorganizar.cjs"), "--staging"], { stdio: "inherit" });
+  if (build.status !== 0) throw new Error("No se puede iniciar la revisión sin los enlaces externos simulados.");
+}
 const database = adminKey
   ? new DatabaseSync(agendaPath)
   : null;
@@ -95,9 +101,17 @@ const exerciseTypes = new Map([
   ["/biblioteca-ejercicios.js", "text/javascript; charset=utf-8"],
   ["/ejercicios-catalogo.js", "text/javascript; charset=utf-8"]
 ]);
+if (reviewMode) {
+  files.set("/qa-contact", ["qa-contact.html", "text/html; charset=utf-8"]);
+  files.delete("/sitemap.xml");
+}
 const port = Number(process.env.TOSILAB_PORT || 5184);
 const reviewTypes = { "ejercicios-demo.html": "text/html; charset=utf-8",
   "ejercicios-demo.css": "text/css; charset=utf-8", "ejercicios-demo.js": "text/javascript; charset=utf-8" };
+const reviewHeaders = {
+  "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+  "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+};
 
 http.createServer(async (request, response) => {
   const route = request.url.split("?")[0];
@@ -119,7 +133,7 @@ http.createServer(async (request, response) => {
   if (exerciseTypes.has(route) && ["GET", "HEAD"].includes(request.method)) {
     try {
       const filename = route.slice(1);
-      const content = await readFile(path.join(__dirname, filename));
+      const content = await readFile(path.join(staticRoot, filename));
       response.writeHead(200, { "Content-Type": exerciseTypes.get(route), "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
       response.end(request.method === "HEAD" ? undefined : content);
     } catch {
@@ -135,13 +149,13 @@ http.createServer(async (request, response) => {
 
   try {
     const [filename, type] = file;
-    let content = await readFile(path.join(__dirname, filename));
+    let content = await readFile(path.join(staticRoot, filename));
     if (reviewMode && route === "/agenda") {
       content = Buffer.from(content.toString().replace(/<!-- entrega-local:(pacientes|anamnesis|planillas) -->/g,
         (_, view) => '<p><a href="/ejercicios-demo.html?vista=' + view + '">Abrir revisión con datos ficticios</a></p>'));
     }
     response.writeHead(200, { "Content-Type": type, "Content-Length": content.length,
-      ...(route === "/agenda" ? { "X-Robots-Tag": "noindex, nofollow" } : {}) });
+      ...(reviewMode ? reviewHeaders : route === "/agenda" ? { "X-Robots-Tag": "noindex, nofollow" } : {}) });
     response.end(request.method === "HEAD" ? undefined : content);
   } catch {
     response.writeHead(500).end();
