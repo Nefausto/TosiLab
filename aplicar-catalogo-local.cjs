@@ -16,14 +16,14 @@ const approved = [
   ["gift-card", "Voucher", 60, 40000, "Vouchers"]
 ];
 
-async function main() {
-  const port = Number(process.argv[2] ?? 5397);
-  if (!Number.isInteger(port) || port < 1 || port > 65535 || !process.env.TOSILAB_AGENDA_KEY) {
+async function applyApprovedCatalog({ port, key, localWorker = false }) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !key) {
     throw new Error("Indicá un puerto local y configurá la clave de Agenda de la demo en el entorno.");
   }
   const base = `http://127.0.0.1:${port}/api/agenda`;
   async function request(path, payload) {
-    const headers = { Authorization: `Bearer ${process.env.TOSILAB_AGENDA_KEY}` };
+    const headers = { Authorization: `Bearer ${key}` };
+    if (localWorker) headers["CF-Connecting-IP"] = "127.0.0.1";
     if (payload) headers["Content-Type"] = "application/json";
     const response = await fetch(base + path, { headers, redirect: "error", signal: AbortSignal.timeout(5000),
       ...(payload ? { method: "POST", body: JSON.stringify(payload) } : {}) });
@@ -60,7 +60,14 @@ async function main() {
     const row = chosen[index];
     return row.name !== name || row.duration_minutes !== duration || row.price !== price || row.category !== category || !row.show_in_booking;
   })) throw new Error("La turnera local no coincide con la lista aprobada.");
-  console.log(`${chosen.length} opciones verificadas en el catálogo público local (puerto ${port}).`);
+  return chosen.length;
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+if (require.main === module) {
+  const port = Number(process.argv[2] ?? 5397);
+  applyApprovedCatalog({ port, key: process.env.TOSILAB_AGENDA_KEY })
+    .then(count => console.log(`${count} opciones verificadas en el catálogo público local (puerto ${port}).`))
+    .catch(error => { console.error(error.message); process.exitCode = 1; });
+}
+
+module.exports = { applyApprovedCatalog };

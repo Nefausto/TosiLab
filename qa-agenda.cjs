@@ -616,6 +616,25 @@ async function verify(cli, browserType) {
       const relocated = (await api("admin?day=" + nextMonday, { admin: true })).rows.find(item => item.client_name === "Modalidad ficticia QA");
       assert.equal(relocated.modality.agreed_price, 0);
       assert.equal(relocated.time, "11:00");
+      const beforeRace = calendarState(state);
+      const attempt = (route, payload, origin, admin = false) => fetch(base + "/api/agenda/" + route, {
+        method: "POST", signal: AbortSignal.timeout(6000),
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": origin,
+          ...(admin ? { Authorization: "Bearer " + key } : {}) },
+        body: JSON.stringify(payload)
+      });
+      const targetTime = "12:30";
+      const [move, hold] = await Promise.all([
+        attempt("admin", { action: "rescheduleBooking", id: relocated.id, day: nextMonday,
+          previous_time: relocated.time, to_day: nextMonday, to_time: targetTime }, ip, true),
+        attempt("hold", { day: nextMonday, time: targetTime, service, client_name: "Retencion ficticia en carrera" }, "192.0.2.200")
+      ]);
+      assert.deepEqual([move.status, hold.status], move.ok ? [200, 409] : [409, 201]);
+      const afterRace = calendarState(state);
+      const occupying = afterRace.appointments.filter(item => item.day === nextMonday && item.time === targetTime);
+      assert.equal(occupying.length, 1, "exactly one winner can occupy the contested time");
+      assert.equal(afterRace.appointments.find(item => item.id === relocated.id).time, move.ok ? targetTime : relocated.time);
+      assert.deepEqual(afterRace.agenda_finance_movements, beforeRace.agenda_finance_movements);
       await modalityPage.getByRole("button", { name: "Nuevo turno", exact: true }).click();
       await bookingWithMode.locator("[name=client_name]").fill("Sesión anterior ficticia QA");
       await bookingWithMode.locator("[name=service]").selectOption(service);
@@ -628,8 +647,9 @@ async function verify(cli, browserType) {
       const archived = modalityPage.getByRole("row").filter({ hasText: "Sesión anterior ficticia QA" });
       await archived.getByText("En mi casa").waitFor();
       await archived.getByText("Completado").waitFor();
+      assert.deepEqual(calendarState(state).agenda_finance_movements, beforeRace.agenda_finance_movements);
       await modalityPage.screenshot({ path: path.join(dir, "sesion-realizada.png") });
-      console.log("PASS: modality rescheduling and retrospective session through the real local browser and Worker.");
+      console.log("PASS: modality rescheduling, contested slot with a public hold, and retrospective session without payment.");
       return;
     }
     await modalityPage.close();

@@ -6,6 +6,7 @@ const http = require("node:http");
 const { networkInterfaces } = require("node:os");
 const path = require("node:path");
 const { setTimeout: wait } = require("node:timers/promises");
+const { applyApprovedCatalog } = require("./aplicar-catalogo-local.cjs");
 
 const host = process.argv[2] ?? "127.0.0.1";
 const port = Number(process.argv[3] ?? 5442);
@@ -68,6 +69,8 @@ async function launch() {
     await wait(250);
   }
 
+  const options = await applyApprovedCatalog({ port: backend, key, localWorker: true });
+  console.log(options + " opciones del catálogo aprobado en la SQLite ficticia.");
   const server = http.createServer((req, res) => {
     const remote = req.socket.remoteAddress ?? "";
     if (!privateIPv4.test(remote) || (asNumber(remote) & mask) !== network) {

@@ -226,6 +226,18 @@ async function accessibility(browser, base, tools, out) {
           await page.keyboard.press("Escape");
           await page.locator("dialog[open]").waitFor({ state: "hidden" });
         }
+        const openModalities = page.locator("[data-open-modalities]");
+        if (route === "#servicios" && await openModalities.isVisible()) {
+          await openModalities.press("Enter");
+          const dialog = page.locator("#catalog-modalities");
+          await dialog.waitFor();
+          await audit("Modalidades · lugares");
+          await dialog.locator('[data-modality-mode="rules"]').press("Enter");
+          await audit("Modalidades · servicio");
+          await page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+          assert(await openModalities.evaluate(node => document.activeElement === node), "modality modal restores focus");
+        }
         if (route === "#clientes") {
           await page.getByRole("button", { name: new RegExp("Ficha ficticia A11y " + width) }).press("Enter");
           await page.locator("[data-client-profile]").waitFor();
