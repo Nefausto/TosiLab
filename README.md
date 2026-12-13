@@ -4,6 +4,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Documentación
 
+- [Mini Tosi en iPhone](docs/MINI-TOSI-IPHONE.md): vista local sin Agenda, comparación con producción, marcas de contacto y pasos de validación física.
+
 Para verificar el ajuste de Mini Tosi exclusivo de Enlaces (TOSI-010C/D), ejecutá `node reorganizar.cjs` y `node qa-mini-tosi-enlaces.cjs` con Playwright, Edge y WebKit disponibles. La prueba bloquea los destinos externos y no genera reservas ni mensajes.
 
 - [AGENTS.md](AGENTS.md): reglas permanentes para agentes y colaboradores.

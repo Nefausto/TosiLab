@@ -104,14 +104,15 @@
   --mini-tosi-size: clamp(38px, 11.5vw, 64px);
   position: absolute;
   z-index: 2;
-  /* The right-facing push reaches x=101, y=38 in the 128px sheet. */
-  inset-inline-start: calc(var(--mini-tosi-size) * -.7890625);
-  inset-block-start: calc(50% - var(--mini-tosi-size) * .296875);
+  /* Fingertip on push frame 7: x=90, y=44. The spark is farther right and higher. */
+  inset-inline-start: calc(var(--mini-tosi-size) * -.703125);
+  inset-block-start: calc(50% - var(--mini-tosi-size) * .34375);
+  transform-origin: left top;
 }
-.visit-label.mini-tosi-contact { display: inline-block; }
+.visit-label { display: inline-block; }
 .visit-label > .mini-tosi-contact-sprite {
   --mini-tosi-size: clamp(48px, 13vw, 70px);
-  margin-inline-start: -4px;
+  clip-path: inset(0 29% 0 0);
 }
 @media (prefers-reduced-motion: reduce) {
   .mini-tosi-contact-sprite { display: none; }

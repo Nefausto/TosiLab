@@ -41,7 +41,7 @@ async function check(browser, origin, width, reducedMotion) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     for (const [anchor, link, label, destination, gap] of [
       ['a[href^="https://wa.me/"] > .icon', 'a[href^="https://wa.me/"]', 'strong', 'https://wa.me/', 0],
-      [".visit-label", ".website", ".visit-label", "/masajes", 4]
+      [".visit-label", ".website", ".visit-label", "/masajes", 0]
     ]) {
       const target = page.locator(anchor);
       await target.evaluate(element => element.scrollIntoView({ block: "center" }));
@@ -58,12 +58,13 @@ async function check(browser, origin, width, reducedMotion) {
         assert.equal(await mascot.count(), 0);
       } else {
         await mascot.waitFor({ state: "visible", timeout: 9000 });
-        // Use the sprite sheet's hand coordinate and check that a real frame was rendered.
+        // A yellow spark can be opaque too. Sample skin on the extended hand.
         await page.waitForFunction(selector => {
           const canvas = document.querySelector(selector);
           if (!canvas || canvas.getAnimations().length) return false;
-          const alpha = canvas.getContext("2d").getImageData(95, 30, 12, 17).data;
-          return alpha.some((value, index) => index % 4 === 3 && value > 200);
+          const skin = canvas.getContext("2d").getImageData(87, 43, 3, 5).data;
+          return skin.some((value, i) => i % 4 === 0 && value > 180 && skin[i + 1] > 60 &&
+            skin[i + 2] >= 45 && skin[i + 3] > 200);
         }, anchor + " > canvas.mini-tosi-contact-sprite", { timeout: 2500 });
         const scene = await mascot.evaluate((canvas, textSelector) => {
           const a = canvas.parentNode.getBoundingClientRect();
@@ -77,9 +78,10 @@ async function check(browser, origin, width, reducedMotion) {
             left = Math.min(left, x);
             right = Math.max(right, x);
           }
-          return { x: c.left + c.width * 101 / 128 - a.left,
-            y: c.top + c.height * 38 / 112 - (a.top + a.height / 2),
-            left: c.left + left * c.width / canvas.width, right: c.left + right * c.width / canvas.width,
+          const paintedRight = getComputedStyle(canvas).clipPath === "none" ? right : Math.min(right, canvas.width * .71);
+          return { x: c.left + c.width * 90 / 128 - a.left,
+            y: c.top + c.height * 44 / 112 - (a.top + a.height / 2),
+            left: c.left + left * c.width / canvas.width, right: c.left + paintedRight * c.width / canvas.width,
             text: text.left, pointer: getComputedStyle(canvas).pointerEvents };
         }, label);
         assert(Math.abs(scene.x + gap) <= 1 && Math.abs(scene.y) <= 1, JSON.stringify(scene));
@@ -95,6 +97,14 @@ async function check(browser, origin, width, reducedMotion) {
         element.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
       });
       assert.deepEqual(await colors(), initialColors);
+    }
+    if (reducedMotion === "no-preference" && width === 390) {
+      await page.setViewportSize({ width: 760, height: 390 });
+      await page.locator(".visit-label").evaluate(node => node.scrollIntoView({ block: "center" }));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 760);
+      assert.equal(await page.locator(".mini-tosi-contact-sprite").count() <= 1, true);
+      await page.locator(".visit-label").tap();
+      assert.equal(await page.evaluate(() => window.lastLink), "/masajes");
     }
     assert.deepEqual(errors, []);
   } finally {
