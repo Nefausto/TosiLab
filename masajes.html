@@ -24,8 +24,7 @@
     <meta name="twitter:image" content="https://tosilab.com.ar/assets/og-masajes.jpg">
     <meta name="twitter:image:alt" content="Logo de TOSI LAB y manos de Fausto durante un masaje de espalda. Texto: Masajes y tratamientos.">
     <title>Masajes descontracturantes y deportivos | TOSI LAB</title>
-    <!-- PENDIENTE: confirmar calle y número que se pueden publicar, y precios. -->
-    <script type="application/ld+json">
+    <script type="application/ld+json" data-business-schema>
     {
       "@context": "https://schema.org",
       "@type": "HealthAndBeautyBusiness",
@@ -37,13 +36,13 @@
       "telephone": "+5492216324432",
       "address": {
         "@type": "PostalAddress",
-        "streetAddress": "Calle 12 e/ 47 y 48, n° 756",
+        "streetAddress": "Calle 16 N.º 1302, esquina 59",
         "addressLocality": "La Plata",
         "addressRegion": "Buenos Aires",
         "addressCountry": "AR"
       },
       "areaServed": "La Plata, Buenos Aires",
-      "hasMap": "https://maps.app.goo.gl/aD9Xj8rGpx4TvyZc9",
+      "hasMap": "https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9",
       "openingHoursSpecification": [
         {
           "@type": "OpeningHoursSpecification",
@@ -78,7 +77,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=21">
-<link rel="stylesheet" href="/mascot.css?v=18">
+<link rel="stylesheet" href="/mascot.css?v=21">
 </head>
   <body>
     <header class="site-header" data-header>
@@ -414,15 +413,15 @@
       <div class="location-header">
         <div>
           <h2 id="location-title">Dónde encontrarnos</h2>
-          <p>Calle 12 e/ 47 y 48, n° 756 · La Plata, Buenos Aires</p>
+          <p data-business-address="full">Calle 16 N.º 1302, esquina 59, La Plata, Buenos Aires</p>
         </div>
         <div class="location-actions">
-          <a class="btn btn-secondary dark" href="https://maps.app.goo.gl/aD9Xj8rGpx4TvyZc9" target="_blank" rel="noopener">Cómo llegar</a>
+          <a class="btn btn-secondary dark" data-business-map href="https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9" target="_blank" rel="noopener">Cómo llegar</a>
           <a class="btn btn-primary" href="https://search.google.com/local/writereview?placeid=ChIJi41-HwDnopURZT1eOuFRlD0" target="_blank" rel="noopener">Dejar una reseña en Google</a>
         </div>
       </div>
       <iframe class="location-map" title="Ubicación de TosiLab en Google Maps"
-        src="https://www.google.com/maps?q=-34.9179509,-57.9568541&amp;z=17&amp;output=embed"
+        data-business-map-embed src="https://www.google.com/maps?q=-34.928436%2C-57.951771&amp;z=17&amp;output=embed"
         loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
     </section>
 
@@ -440,6 +439,6 @@
     </div>
 
     <script src="/script.js?v=booking-consolidation-6"></script>
-<script src="/mascot.js?v=20" defer></script>
+<script src="/mascot.js?v=21" defer></script>
   </body>
 </html>

@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const mascot = require("./assets/mascot/frames.json");
 const { exerciseDemoAssets } = require("./ejercicios-demo-assets.cjs");
+const { publicPages, renderBusinessLocation } = require("./business-location.cjs");
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || args[0] !== "--staging")) throw new Error("Expected --staging or no arguments");
@@ -16,7 +17,7 @@ const files = [
   "assets/tosilab-monograma.png", "assets/tosilab-monograma.webp", "assets/tosilab-foto-portada.png",
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp", "mascot.js", "mascot.css", "assets/mascot/frames.json",
-  "assets/plaza-moreno-preview.webp", "assets/review-stars.webp", "assets/qrcode-generator-2.0.4.mjs", "agenda-voucher-art.mjs",
+  "assets/review-stars.webp", "assets/qrcode-generator-2.0.4.mjs", "agenda-voucher-art.mjs",
   "assets/og-inicio.jpg", "assets/og-masajes.jpg", "assets/og-enlaces.jpg", "assets/apple-touch-icon.png",
   ...Object.keys(mascot.frames).map(name => "assets/mascot/" + name + ".webp")
 ];
@@ -25,7 +26,7 @@ if (!staging) files.push("sitemap.xml", "robots.txt", "_headers");
 const sink = "/qa-contact";
 function stagingHtml(markup) {
   return markup
-    .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")
+    .replace(/<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g, "")
     .replace(/^\s*<link [^\n]*https:\/\/fonts\.[^\n]*\r?\n/gm, "\n")
     .replace(/https?:\/\/[^\s"'<>]+/g, value => {
       if (value === "http://www.w3.org/2000/svg") return value;
@@ -48,16 +49,18 @@ function stagingText(file, code) {
   }
   if (file === "mascot.js" || file === "mascot.css") {
     return code
-      .replaceAll("https://wa.me/", "/qa-contact?via=whatsapp")
-      .replaceAll("aD9Xj8rGpx4TvyZc9", "/qa-contact#map");
+      .replaceAll("https://wa.me/", "/qa-contact?via=whatsapp");
   }
   return code;
 }
 
+const locationPages = new Map(publicPages.map(file => [
+  file, renderBusinessLocation(fs.readFileSync(path.join(__dirname, file), "utf8"))
+]));
 const stagingTexts = new Map();
 if (staging) {
   for (const file of files.filter(file => /\.(?:html|js|css)$/.test(file))) {
-    const content = stagingText(file, fs.readFileSync(path.join(__dirname, file), "utf8"));
+    const content = stagingText(file, locationPages.get(file) ?? fs.readFileSync(path.join(__dirname, file), "utf8"));
     const checked = content.replaceAll("http://www.w3.org/2000/svg", "");
     if (/https?:\/\/|\b(?:mailto|tel):|\b(?:href|src|action)=["']\/\//i.test(checked)) {
       throw new Error("Review residual destinations in staging asset " + file);
@@ -72,6 +75,8 @@ for (const file of files) {
   const source = path.join(__dirname, file);
   if (stagingTexts.has(file)) {
     fs.writeFileSync(destination, stagingTexts.get(file));
+  } else if (locationPages.has(file)) {
+    fs.writeFileSync(destination, locationPages.get(file));
   } else if (!staging && file === "agenda.html") {
     fs.writeFileSync(destination, fs.readFileSync(source, "utf8").replace(" data-local-exercises", ""));
   } else {

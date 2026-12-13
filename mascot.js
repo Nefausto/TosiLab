@@ -28,7 +28,7 @@
       ".links > a[href^='https://wa.me/']": "push",
       ".website": "visit",
       ".links a[href*='writereview']": "peek",
-      ".links a[href*='aD9Xj8rGpx4TvyZc9']": "curious",
+      ".links a[data-business-map]": "curious",
       "[data-mascot-review]": "review",
       "[data-mascot-social] > a": "social",
       "[data-service-cards] article": "massage"
@@ -93,9 +93,9 @@
           continue;
         }
         touchVisible.add(card);
-        if (card.querySelector(".location-preview, .review-stars")) {
+        if (card.querySelector(".review-stars")) {
           card.setAttribute("data-mascot-in-view", "");
-          dismissals.set(card, setTimeout(() => clear(card), card.querySelector(".review-stars") ? 3300 : 2800));
+          dismissals.set(card, setTimeout(() => clear(card), 3300));
         }
       }
       nextTouchCard();
@@ -379,7 +379,7 @@
     syncActor();
     if (!roaming) { nextTouchCard(); return; }
     if (roaming.anchor || roaming.name === "massage") {
-      if (!roaming.target.isConnected) rest();
+      if (!roaming.target.isConnected || (roaming.anchor && !contactVisible(roaming.anchor))) rest();
       return;
     }
     const position = placement(roaming.target, roaming.name);
@@ -390,16 +390,26 @@
     }
   }
 
+  function contactVisible(anchor) {
+    const rect = anchor.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const left = viewport?.offsetLeft ?? 0;
+    const top = viewport?.offsetTop ?? 0;
+    return rect.width > 0 && rect.left < left + (viewport?.width ?? innerWidth) &&
+      rect.right > left && rect.top < top + (viewport?.height ?? innerHeight) && rect.bottom > top;
+  }
+
   function playContact(target, name) {
     const anchor = target.querySelector(name === "visit" ? ".visit-label" : ".icon");
-    if (!anchor) return false;
-    const bounds = anchor.getBoundingClientRect();
-    if (!bounds.width || bounds.bottom <= 0 || bounds.top >= innerHeight) return false;
+    if (!anchor || !contactVisible(anchor)) return false;
+    stop();
     park(anchor);
-    roaming = { target, name, anchor };
+    const scene = { target, name, anchor };
+    roaming = scene;
     target.setAttribute("data-mini-tosi-actor", "");
     anchor.classList.add("mini-tosi-contact");
     canvas.classList.add("mini-tosi-contact-sprite");
+    canvas.hidden = true;
     const away = "translateX(-8%)";
     function walk(from, to, done, flip = false) {
       play("walk", { flip });
@@ -407,7 +417,12 @@
       ambient.track(movement);
       movement.onfinish = done;
     }
-    walk(away, "none", () => play("push", { done: () => walk("none", away, rest, true) }));
+    Promise.all([loadFrames(), sheet("walk"), sheet("push")]).then(resources => {
+      if (roaming !== scene) return;
+      if (!resources.every(Boolean) || !contactVisible(anchor) || reduced.matches) { rest(); return; }
+      canvas.hidden = false;
+      walk(away, "none", () => play("push", { done: () => walk("none", away, rest, true) }));
+    });
     return true;
   }
 
@@ -447,7 +462,17 @@
   document.addEventListener("pointerover", event => { if (event.pointerType === "mouse") onTarget(event); });
   document.addEventListener("focusin", onTarget);
   window.addEventListener("scroll", reposition, { passive: true });
-  window.addEventListener("resize", reposition);
+  let pendingViewportFrame = 0;
+  function onViewportChange() {
+    if (pendingViewportFrame) return;
+    pendingViewportFrame = requestAnimationFrame(() => {
+      pendingViewportFrame = 0;
+      reposition();
+    });
+  }
+  window.addEventListener("resize", onViewportChange);
+  window.visualViewport?.addEventListener("resize", onViewportChange);
+  window.visualViewport?.addEventListener("scroll", onViewportChange, { passive: true });
   if ("ResizeObserver" in window) {
     const resize = new ResizeObserver(reposition);
     resize.observe(mount);

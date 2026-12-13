@@ -10,9 +10,9 @@ En el bloque inferior de redes de Inicio y Enlaces, Mini Tosi con el hueso y el 
 
 «Experiencias de quienes vinieron» muestra a la derecha al personaje asomándose y levantando el pulgar entre estrellas. La reacción dura 3 segundos y se retira sola. No reemplaza ningún enlace. Para regenerar solo esta hoja WebP transparente: `node prepare-mascot.cjs --review "<GIF original>"` con Sharp disponible.
 
-En Inicio y Enlaces, la escena de masaje permanece visible sobre «Reservá tu sesión» aunque se active la guía o el personaje lateral. Se reproduce con pausas y respeta «Ocultar personaje». En escritorio, «Cómo llegar» conserva el gesto de asomarse por el borde superior. En móvil se conserva la miniatura de Plaza Moreno, y en la reseña de Google, las cinco estrellas decorativas.
+En Inicio y Enlaces, la escena de masaje permanece visible sobre «Reservá tu sesión» aunque se active la guía o el personaje lateral. Se reproduce con pausas y respeta «Ocultar personaje». En escritorio, «Cómo llegar» conserva el gesto de asomarse por el borde superior; no muestra una imagen de la ubicación anterior. La reseña de Google conserva las cinco estrellas decorativas.
 
-«Cómo llegar» también muestra a la derecha una miniatura de Plaza Moreno al pasar el mouse o enfocar la tarjeta. El mismo preparador convierte el GIF original en una hoja WebP de 16 fotogramas; con movimiento reducido solo se muestra el primero. El enlace al mapa no cambia.
+La dirección y el enlace de «Cómo llegar» se mantienen en `business-location.cjs`. WhatsApp y «Visitar TosiLab» reutilizan la geometría y la detección del viewport de la corrección `290ba9a`, validada en iPhone antes de su publicación selectiva.
 
 «Dejá tu reseña en Google» muestra cinco estrellas pixeladas que se llenan al pasar el mouse o enfocar la tarjeta. El GIF se convierte a una hoja WebP transparente de 30 cuadros con `node prepare-mascot.cjs "<carpeta de GIF originales>" "<GIF de estrellas>"`. Con movimiento reducido se muestra el último cuadro. La animación es decorativa y no califica ni publica una reseña.
 
