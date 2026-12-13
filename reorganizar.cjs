@@ -1,7 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const mascot = require("./assets/mascot/frames.json");
-const { exerciseDemoAssets } = require("./ejercicios-demo-assets.cjs");
 const { locationPages, renderBusinessLocation } = require("./business-location.cjs");
 
 const args = process.argv.slice(2);
@@ -18,6 +17,7 @@ const files = [
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp", "mascot.js", "mascot.css", "assets/mascot/frames.json",
   "assets/review-stars.webp", "assets/qrcode-generator-2.0.4.mjs", "agenda-voucher-art.mjs",
+  "biblioteca-ejercicios.html", "biblioteca-ejercicios.css", "biblioteca-ejercicios.js", "ejercicios-catalogo.js",
   "assets/og-inicio.jpg", "assets/og-masajes.jpg", "assets/og-enlaces.jpg", "assets/apple-touch-icon.png",
   ...Object.keys(mascot.frames).map(name => "assets/mascot/" + name + ".webp")
 ];
@@ -26,7 +26,6 @@ if (!staging) files.push("sitemap.xml", "robots.txt", "_headers");
 const sink = "/qa-contact";
 function stagingHtml(markup) {
   return markup
-    .replace(" data-local-exercises", "")
     .replace(/<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g, "")
     .replace(/^\s*<link [^\n]*https:\/\/fonts\.[^\n]*\r?\n/gm, "\n")
     .replace(/https?:\/\/[^\s"'<>]+/g, value => {
@@ -76,8 +75,6 @@ for (const file of files) {
   const source = path.join(__dirname, file);
   if (stagingTexts.has(file)) {
     fs.writeFileSync(destination, stagingTexts.get(file));
-  } else if (!staging && file === "agenda.html") {
-    fs.writeFileSync(destination, locationTexts.get(file).replace(" data-local-exercises", ""));
   } else if (locationTexts.has(file)) {
     fs.writeFileSync(destination, locationTexts.get(file));
   } else {
@@ -91,15 +88,6 @@ if (staging) {
   fs.writeFileSync(path.join(output, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n");
   files.push("qa-contact.html", "_headers", "robots.txt");
 }
-
-const exercises = fs.readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8");
-const exerciseMarkup = exercises.replace('<html lang="es-AR">', '<html lang="es-AR" data-library-only>');
-for (const [name, content] of Object.entries(exerciseDemoAssets(exerciseMarkup))) {
-  fs.writeFileSync(path.join(output, name), content);
-  files.push(name);
-}
-fs.copyFileSync(path.join(__dirname, "ejercicios-catalogo.js"), path.join(output, "ejercicios-catalogo.js"));
-files.push("ejercicios-catalogo.js");
 
 // Keep stale files from earlier builds out of the public upload.
 const allowed = ["*", "!/assets/", "!/assets/mascot/", ...files.map(file => "!/" + file)];

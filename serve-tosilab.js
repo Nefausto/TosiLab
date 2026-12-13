@@ -6,7 +6,6 @@ const { createOriginKey } = require("./origin-context");
 const { calendarOptions } = require("./agenda-calendar");
 const { DatabaseSync } = require("node:sqlite");
 const mascot = require("./assets/mascot/frames.json");
-const { exerciseDemoAssets } = require("./ejercicios-demo-assets.cjs");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const limits = rateLimitsFromEnv(process.env);
 const agendaPath = process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite");
@@ -77,9 +76,9 @@ const files = new Map([
 ]);
 
 const exerciseTypes = new Map([
-  ["/ejercicios-demo.html", "text/html; charset=utf-8"],
-  ["/ejercicios-demo.css", "text/css; charset=utf-8"],
-  ["/ejercicios-demo.js", "text/javascript; charset=utf-8"],
+  ["/biblioteca-ejercicios.html", "text/html; charset=utf-8"],
+  ["/biblioteca-ejercicios.css", "text/css; charset=utf-8"],
+  ["/biblioteca-ejercicios.js", "text/javascript; charset=utf-8"],
   ["/ejercicios-catalogo.js", "text/javascript; charset=utf-8"]
 ]);
 const port = Number(process.env.TOSILAB_PORT || 5184);
@@ -99,9 +98,7 @@ http.createServer(async (request, response) => {
   if (exerciseTypes.has(route) && ["GET", "HEAD"].includes(request.method)) {
     try {
       const filename = route.slice(1);
-      const content = filename === "ejercicios-catalogo.js"
-        ? await readFile(path.join(__dirname, filename))
-        : exerciseDemoAssets(await readFile(path.join(__dirname, "ejercicios-demo.html"), "utf8"))[filename];
+      const content = await readFile(path.join(__dirname, filename));
       response.writeHead(200, { "Content-Type": exerciseTypes.get(route), "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
       response.end(request.method === "HEAD" ? undefined : content);
     } catch {

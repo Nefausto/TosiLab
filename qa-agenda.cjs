@@ -102,7 +102,7 @@ async function verify(cli, browserType) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
-  for (const file of ["business-location.cjs", "ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-modalities.js"]) {
+  for (const file of ["business-location.cjs", "biblioteca-ejercicios.html", "biblioteca-ejercicios.css", "biblioteca-ejercicios.js", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-modalities.js"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -534,7 +534,9 @@ async function verify(cli, browserType) {
     await libraryPage.locator("[data-exercise-notice]").waitFor();
     const library = libraryPage.frameLocator("#ejercicios iframe");
     await library.locator("#library-count").filter({ hasText: "400 de 400" }).waitFor();
-    assert.equal(await library.locator("#person-picker").isVisible(), false);
+    assert.equal(await library.locator("#person-picker, #routine-form, #library-editor").count(), 0);
+    assert.equal((await fetch(base + "/ejercicios-demo.html")).status, 404);
+    assert.equal((await fetch(base + "/ejercicios-demo.js")).status, 404);
     assert.equal(await library.locator('[data-filter="hip"], [data-filter="knee"]').count(), 0);
     await library.locator("#exercise-limb").selectOption("lower");
     await library.locator("#exercise-region").selectOption({ label: "Cadera" });
@@ -542,9 +544,12 @@ async function verify(cli, browserType) {
     assert.ok(parseInt(await library.locator("#library-count").innerText(), 10) > 0, "the hip region returns exercises");
     await library.locator("#exercise-region").selectOption({ label: "Rodilla" });
     assert.match(await library.locator("#library-count").innerText(), /40 de 400/);
-    assert.equal(await library.locator("#new-exercise").isVisible(), false);
-    assert.equal(await library.locator("[data-edit-exercise]:visible, [data-delete-exercise]:visible").count(), 0);
-    assert.equal(await library.locator("[data-add-to-routine]:visible").count(), 0);
+    assert.equal(await library.locator("#new-exercise, [data-edit-exercise], [data-delete-exercise], [data-add-to-routine]").count(), 0);
+    await library.locator("#exercise-query").fill("qz-no-resultados");
+    assert.match(await library.locator("#library-count").innerText(), /0 de 400/);
+    await library.locator("#exercise-query").clear();
+    await library.locator("#library-next").click();
+    assert.match(await library.locator("#library-page").innerText(), /gina 2 de 2/);
     assert.equal(await libraryPage.evaluate(() => localStorage.getItem("tosilab.exercise-library.v1")), null);
     assert.ok(await libraryPage.locator(".panel-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth));
     await libraryPage.screenshot({ path: path.join(dir, "panel-operativo.png") });

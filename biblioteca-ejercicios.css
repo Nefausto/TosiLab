@@ -1,0 +1,45 @@
+:root {
+  --navy: #081724;
+  --teal: #107a74;
+  --paper: #f5f8f6;
+  --line: #dce5e1;
+  --muted: #526675;
+  background: var(--paper);
+  color: var(--navy);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, p { margin: 0; }
+[hidden] { display: none !important; }
+main {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+}
+h1 { margin-bottom: 12px; font: 400 25px/1.18 Georgia, serif; }
+h2 { font-size: 16px; overflow-wrap: anywhere; }
+label { display: grid; min-width: 0; gap: 4px; font-weight: 600; }
+button, input, select {
+  font: inherit;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+}
+input, select { color: var(--navy); width: 100%; min-width: 0; padding: 7px 9px; font-size: 16px; }
+button { color: var(--teal); padding: 0 12px; font-weight: 700; cursor: pointer; }
+button:disabled { color: var(--muted); cursor: default; }
+button[aria-pressed="true"] { background: #10283b; color: white; }
+:is(button, input, select, summary):focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+@media (hover: hover) { button:enabled:hover { border-color: var(--teal); } }
+.muted { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.library-anatomy { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; margin-block: 10px; }
+.library-filters, .library-paging { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 10px; }
+.library-filters button:not([aria-pressed="true"]) { background: var(--paper); }
+.library-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-top: 10px; }
+.library-items article { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.library-paging { justify-content: space-between; margin-bottom: 0; }
+summary { min-height: 44px; padding-block: 12px; cursor: pointer; color: var(--teal); font-weight: 700; }
+details p { overflow-wrap: anywhere; white-space: pre-wrap; }

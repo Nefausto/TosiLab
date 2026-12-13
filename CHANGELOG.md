@@ -5,6 +5,7 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 ## Cierre integral local
 - Nueva dirección comercial en Inicio, Enlaces, Masajes y la configuración de Agenda. Se conserva el contacto de Mini Tosi aprobado en el iPhone y se retira la miniatura del lugar anterior.
 - Reprogramación y modalidades integradas; vista en una sola URL con Worker local y SQLite ficticia. Los criterios que faltan y los módulos deshabilitados se documentan en [docs/CIERRE-PUBLICACION.md](docs/CIERRE-PUBLICACION.md).
+- El paquete operativo sirve una biblioteca de consulta separada con 400 entradas, fichas, búsqueda y filtros anatómicos. El prototipo de rutinas y su código de escritura no se sirven.
 
 ## 2026-12-13: checkpoint de revisión para Massi
 - Inventario de módulos, ramas independientes y ejecución local en [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md). La regresión de la base operativa aprobó 114/114 y se verificaron los informes existentes de TOSI-026 sin repetir las corridas.

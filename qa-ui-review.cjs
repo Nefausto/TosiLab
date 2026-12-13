@@ -18,6 +18,7 @@ const modules = [
   ["Catálogo", "#servicios", "[data-open-catalog]"], ["Disponibilidad", "#configuracion"],
   ["Clientes", "#clientes", "[data-open-client]"], ["Captación", "#captacion", "[data-open-campaign]"],
   ["Finanzas", "#finanzas", "[data-finance-expense]"], ["Vouchers", "#vouchers", "[data-open-voucher]"],
+  ["Biblioteca", "#ejercicios"],
   ["Estadísticas", "#estadisticas"]
 ];
 
@@ -188,8 +189,9 @@ async function accessibility(browser, base, tools, out) {
           incomplete: result.incomplete.map(item => item.id),
           violations: result.violations.map(item => ({ id: item.id, impact: item.impact, targets: item.nodes.map(node => node.target) })) });
       }
-      for (const route of ["/", "/enlaces", "/masajes", "/agenda"]) {
+      for (const route of ["/", "/enlaces", "/masajes", "/agenda", "/biblioteca-ejercicios.html"]) {
         await page.goto(base + route);
+        if (route === "/biblioteca-ejercicios.html") await page.locator("#library-count").filter({ hasText: "400 de 400" }).waitFor();
         await audit(route);
         if (route === "/" || route === "/enlaces") {
           await page.locator("[data-booking-disclosure] > summary").press("Enter");
@@ -199,6 +201,7 @@ async function accessibility(browser, base, tools, out) {
           await audit(route + " · turnera");
         }
       }
+      await page.goto(base + "/agenda");
       const created = await fetch(base + "/api/agenda/admin/clients", {
         method: "POST", signal: AbortSignal.timeout(3500), redirect: "error",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
