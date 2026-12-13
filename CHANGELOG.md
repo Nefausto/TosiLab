@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Entrega integral para Massi
+- El menú separa Pacientes y Rutinas, Anamnesis, biblioteca, planillas y modalidades. Se recuperan editor y ficha para revisión local explícita, con sesiones y planillas imprimibles y exportables. Cloudflare no sirve los formularios ni monta la API de salud.
+- Los límites entre módulos operativos y parciales, contratos y arranque con datos ficticios quedan en [la guía de entrega](docs/ENTREGA-MASSI.md).
+
 ## Cierre integral local
 - Nueva dirección comercial en Inicio, Enlaces, Masajes y la configuración de Agenda. Se conserva el contacto de Mini Tosi aprobado en el iPhone y se retira la miniatura del lugar anterior.
 - Reprogramación y modalidades integradas; vista en una sola URL con Worker local y SQLite ficticia. Los criterios que faltan y los módulos deshabilitados se documentan en [docs/CIERRE-PUBLICACION.md](docs/CIERRE-PUBLICACION.md).

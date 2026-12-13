@@ -4,6 +4,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Documentación
 
+- [Entrega integral para Massi](docs/ENTREGA-MASSI.md): estado operativo, módulos de revisión, arranque ficticio y repositorios complementarios.
+
 - [Cierre integral](docs/CIERRE-PUBLICACION.md): estado de `candidate/cierre-integral`, vista conjunta en LAN y puertas de publicación. La Agenda móvil integra el reloj y Cerrar sesión en el encabezado azul; conserva el menú en dos columnas y no modifica escritorio.
 
 - [Estado del proyecto para Massi](docs/ESTADO-PROYECTO.md): módulos, ramas, pruebas, migraciones y arranque local seguro.

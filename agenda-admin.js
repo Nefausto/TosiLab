@@ -30,7 +30,12 @@ const exceptionsList = document.querySelector("[data-exceptions-list]");
 const blockForm = document.querySelector("[data-block-form]");
 const quickDuration = document.querySelector("[data-quick-block-duration]");
 const calendarGrid = document.querySelector("[data-calendar-grid]");
-const exercisesTitle = "Pacientes y Rutinas";
+const deliverySections = new Map([
+  ["#ejercicios", "Biblioteca de ejercicios"],
+  ["#pacientes", "Pacientes y Rutinas"],
+  ["#anamnesis", "Ficha de anamnesis"],
+  ["#planillas", "Planillas de ejercicios"]
+]);
 const panelTopline = document.querySelector("[data-panel-topline]");
 const panelClock = panelTopline.querySelector("[data-panel-clock]");
 const panelAccount = panelClock.closest(".panel-account");
@@ -209,7 +214,7 @@ function locked() {
   signOutButton.hidden = navigation.hidden = true;
   panelTopline.hidden = openBlock.hidden = openBooking.hidden = openCatalog.hidden = openClient.hidden = openCampaign.hidden = openVoucher.hidden = true;
   clearTimeout(panelClockTimeout);
-  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", "#ejercicios", "#captacion", "#finanzas", "#vouchers"]) document.querySelector(section).hidden = true;
+  for (const section of ["#horarios", "#servicios", "#historial", "#configuracion", "#estadisticas", "#clientes", ...deliverySections.keys(), "#captacion", "#finanzas", "#vouchers"]) document.querySelector(section).hidden = true;
   document.querySelector("#ejercicios iframe").removeAttribute("src");
   clientsView?.clear();
   attributionView?.clear();
@@ -1615,12 +1620,14 @@ async function withClientUI(action) {
 }
 
 async function showSection(hash) {
-  const catalog = hash === "#servicios";
+  const modalities = hash === "#modalidades";
+  const catalog = hash === "#servicios" || modalities;
   const configuration = hash === "#configuracion";
   const history = hash === "#historial";
   const stats = hash === "#estadisticas";
   const clients = hash === "#clientes";
   const exercises = hash === "#ejercicios";
+  const deliveryTitle = deliverySections.get(hash);
   const acquisition = hash === "#captacion";
   const finance = hash === "#finanzas";
   const vouchers = hash === "#vouchers";
@@ -1631,10 +1638,10 @@ async function showSection(hash) {
   else if (acquisition) await (await attributionUI()).load();
   else if (finance) await (await financeUI()).load();
   else if (vouchers) await (await voucherUI()).load();
-  else if (exercises && !login.hidden) await loadWeek();
+  else if (deliveryTitle && !login.hidden) await loadWeek();
   else if (stats && !login.hidden) await loadStatistics();
-  else if (!stats && !exercises) await loadWeek();
-  const outsideAgenda = catalog || configuration || history || stats || clients || exercises || acquisition || finance || vouchers;
+  else if (!stats && !deliveryTitle) await loadWeek();
+  const outsideAgenda = catalog || configuration || history || stats || clients || Boolean(deliveryTitle) || acquisition || finance || vouchers;
   document.querySelector("#horarios").hidden = outsideAgenda;
   document.querySelector("#servicios").hidden = !catalog;
   document.querySelector("#historial").hidden = !history;
@@ -1642,7 +1649,7 @@ async function showSection(hash) {
   statistics.hidden = !stats;
   document.querySelector("#clientes").hidden = !clients;
   const exercisePanel = document.querySelector("#ejercicios");
-  exercisePanel.hidden = !exercises;
+  for (const section of deliverySections.keys()) document.querySelector(section).hidden = section !== hash;
   if (exercises) {
     const frame = exercisePanel.querySelector("iframe");
     if (!frame.hasAttribute("src")) {
@@ -1652,10 +1659,10 @@ async function showSection(hash) {
   document.querySelector("#captacion").hidden = !acquisition;
   document.querySelector("#finanzas").hidden = !finance;
   document.querySelector("#vouchers").hidden = !vouchers;
-  document.querySelector("[data-title]").textContent = exercises ? exercisesTitle : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes";
+  document.querySelector("[data-title]").textContent = deliveryTitle || (modalities ? "Modalidades de atención" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes");
   document.querySelector("[data-panel-crumb]").hidden = exercises;
   document.querySelector("[data-panel-subtitle]").hidden = exercises;
-  document.querySelector("[data-panel-location]").textContent = exercises ? exercisesTitle : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda";
+  document.querySelector("[data-panel-location]").textContent = deliveryTitle || (modalities ? "Modalidades" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda");
   panelTopline.hidden = false;
   refreshPanelClock();
   openBlock.hidden = outsideAgenda;
@@ -1904,6 +1911,8 @@ login.addEventListener("submit", event => {
     login.hidden = true;
     signOutButton.hidden = navigation.hidden = false;
     document.querySelector("[data-title]").focus();
+  }).then(ok => {
+    if (ok && location.hash === "#modalidades") openModalities();
   });
 });
 
@@ -1918,11 +1927,26 @@ navigation.addEventListener("click", event => {
   const link = event.target.closest("a");
   if (!link) return;
   event.preventDefault();
-  if (busy || link.getAttribute("aria-current") === "page") return;
+  if (busy) return;
+  if (link.getAttribute("aria-current") === "page") {
+    if (link.hash === "#modalidades") openModalities();
+    return;
+  }
   run(async () => {
     await showSection(link.hash);
     history.replaceState(null, "", link.hash);
+  }).then(ok => {
+    if (ok && link.hash === "#modalidades") openModalities();
   });
+});
+
+document.querySelector("#pacientes").addEventListener("click", event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link) return;
+  const item = [...navigation.querySelectorAll("a")].find(entry => entry.hash === link.hash);
+  if (!item) return;
+  event.preventDefault();
+  item.click();
 });
 
 historyFilters.addEventListener("submit", event => {
@@ -2022,8 +2046,8 @@ function showModalityMode(mode) {
   for (const button of modalityModes) button.setAttribute("aria-pressed", String(button.dataset.modalityMode === mode));
 }
 
-document.querySelector("[data-open-modalities]").addEventListener("click", () => {
-  if (busy) return;
+function openModalities() {
+  if (busy || modalitiesDialog.open) return;
   showModalityMode("modalities");
   const submit = modalityForm.querySelector('button[type="submit"]');
   submit.disabled = true;
@@ -2038,7 +2062,8 @@ document.querySelector("[data-open-modalities]").addEventListener("click", () =>
     submit.disabled = false;
     for (const button of modalityModes) button.disabled = false;
   });
-});
+}
+document.querySelector("[data-open-modalities]").addEventListener("click", openModalities);
 for (const button of modalityModes) button.addEventListener("click", () => {
   if (busy || button.getAttribute("aria-pressed") === "true") return;
   const mode = button.dataset.modalityMode;

@@ -4,8 +4,8 @@ function exerciseDemoAssets(markup) {
   if (!styles || !script) throw new Error("Revisar el formato del prototipo local");
   return {
     "ejercicios-demo.html": markup
-      .replace(styles[0], '<link rel="stylesheet" href="/ejercicios-demo.css?v=10">')
-      .replace(script[0], '<script src="/ejercicios-demo.js?v=10" defer></script>'),
+      .replace(styles[0], '<link rel="stylesheet" href="/ejercicios-demo.css?v=7">')
+      .replace(script[0], '<script src="/ejercicios-demo.js?v=7" defer></script>'),
     "ejercicios-demo.css": styles[1],
     "ejercicios-demo.js": script[1]
   };

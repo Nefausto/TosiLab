@@ -266,8 +266,12 @@
         <a href="#horarios" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>Agenda</a>
         <a href="#historial"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial de turnos</a>
         <a href="#clientes"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 1 1 0 6m2 3a4 4 0 0 1 2 4v2"/></svg>Clientes</a>
-        <a href="#ejercicios"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 7v10m12-10v10M3 9v6m18-6v6M6 12h12M3 12h3m12 0h3"/></svg><span class="panel-nav-item">Pacientes y Rutinas<small data-exercise-status>En desarrollo</small></span></a>
+        <a href="#pacientes"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-9h5m-2.5-2.5v5"/></svg><span class="panel-nav-item">Pacientes y Rutinas<small>En desarrollo</small></span></a>
+        <a href="#anamnesis"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 8h6m-3-3v6"/></svg><span class="panel-nav-item">Ficha de anamnesis<small>No habilitada</small></span></a>
+        <a href="#ejercicios"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 7v10m12-10v10M3 9v6m18-6v6M6 12h12M3 12h3m12 0h3"/></svg>Biblioteca de ejercicios</a>
+        <a href="#planillas"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16m-10-5v10"/></svg><span class="panel-nav-item">Planillas de ejercicios<small>En desarrollo</small></span></a>
         <a href="#servicios"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 14h6"/></svg>Servicios y packs</a>
+        <a href="#modalidades"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2"/></svg>Modalidades de atención</a>
         <a href="#configuracion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Horarios y disponibilidad</a>
         </div>
         <div class="panel-nav-group" role="group" aria-label="Comercial">
@@ -575,9 +579,22 @@
         </div>
         <div class="history-panel clients-profile" data-client-profile hidden></div>
       </section>
-      <section id="ejercicios" aria-label="Pacientes y Rutinas" hidden>
-        <p class="panel-module-status" data-exercise-notice>Pacientes y Rutinas está en desarrollo. La biblioteca está disponible para consulta.</p>
+      <section id="ejercicios" aria-label="Biblioteca de ejercicios" hidden>
+        <p class="panel-module-status" data-exercise-notice>Catálogo de consulta.</p>
         <iframe class="exercise-demo" title="Biblioteca de ejercicios"></iframe>
+      </section>
+      <section id="pacientes" aria-label="Pacientes y Rutinas" hidden>
+        <p class="panel-module-status">En desarrollo. Todavía no se guardan fichas clínicas ni rutinas desde este panel.</p>
+        <p><a href="#clientes">Abrir Clientes</a> · <a href="#ejercicios">Abrir biblioteca</a></p>
+        <!-- entrega-local:pacientes -->
+      </section>
+      <section id="anamnesis" aria-label="Ficha de anamnesis" hidden>
+        <p class="panel-module-status">No habilitada. El panel no admite datos de salud ni adjuntos.</p>
+        <!-- entrega-local:anamnesis -->
+      </section>
+      <section id="planillas" aria-label="Planillas de ejercicios" hidden>
+        <p class="panel-module-status">En desarrollo. La creación e impresión se pueden revisar con datos ficticios en el editor local.</p>
+        <!-- entrega-local:planillas -->
       </section>
       <section id="captacion" aria-label="Captación" hidden>
         <div class="history-panel clients-panel">
@@ -778,6 +795,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=mobile-header-1"></script>
+  <script src="/agenda-admin.js?v=entrega-1"></script>
 </body>
 </html>

@@ -579,11 +579,11 @@ async function verify(cli, browserType) {
     assert.equal(await libraryPage.locator("#ejercicios iframe").getAttribute("src"), null);
     await libraryPage.locator("#agenda-key").fill(key);
     await libraryPage.getByRole("button", { name: "Ingresar", exact: true }).click();
-    await libraryPage.getByRole("heading", { name: "Pacientes y Rutinas" }).waitFor();
+    await libraryPage.getByRole("heading", { name: "Biblioteca de ejercicios", exact: true }).waitFor();
     assert.deepEqual(await libraryPage.locator(".panel-nav-label").allTextContents(), ["Gestión", "Comercial", "Análisis"]);
     assert.ok(await libraryPage.locator(".panel-nav-label").first().isVisible());
     const patientLink = libraryPage.getByRole("link", { name: /Pacientes y Rutinas.*En desarrollo/ });
-    assert.equal(await patientLink.getAttribute("aria-current"), "page");
+    assert.equal(await libraryPage.getByRole("link", { name: "Biblioteca de ejercicios", exact: true }).getAttribute("aria-current"), "page");
     await libraryPage.locator("[data-exercise-notice]").waitFor();
     const library = libraryPage.frameLocator("#ejercicios iframe");
     await library.locator("#library-count").filter({ hasText: "400 de 400" }).waitFor();
@@ -605,14 +605,21 @@ async function verify(cli, browserType) {
     assert.match(await library.locator("#library-page").innerText(), /gina 2 de 2/);
     assert.equal(await libraryPage.evaluate(() => localStorage.getItem("tosilab.exercise-library.v1")), null);
     assert.ok(await libraryPage.locator(".panel-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth));
+    await patientLink.click();
+    await libraryPage.locator("#pacientes").waitFor();
+    for (const [hash, name] of [["#anamnesis", /Ficha de anamnesis/], ["#planillas", /Planillas de ejercicios/]]) {
+      await libraryPage.getByRole("link", { name }).click();
+      const section = libraryPage.locator(hash);
+      await section.waitFor();
+      assert.equal(await section.locator("input, form, iframe, a").count(), 0);
+    }
     await libraryPage.screenshot({ path: path.join(dir, "panel-operativo.png") });
     await libraryPage.close();
     const modalityPage = await context.newPage();
     modalityPage.on("pageerror", error => errors.push(error.message));
-    await modalityPage.goto(base + "/agenda#servicios");
+    await modalityPage.goto(base + "/agenda#modalidades");
     await modalityPage.locator("#agenda-key").fill(key);
     await modalityPage.getByRole("button", { name: "Ingresar", exact: true }).click();
-    await modalityPage.getByRole("button", { name: "Lugares y tarifas" }).click();
     const modalityDialog = modalityPage.getByRole("dialog", { name: "Lugares y tarifas" });
     const baseForm = modalityDialog.locator("[data-modality-form]");
     await baseForm.locator('[name="id"]').selectOption("gabinete");

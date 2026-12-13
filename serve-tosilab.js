@@ -9,6 +9,12 @@ const mascot = require("./assets/mascot/frames.json");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const limits = rateLimitsFromEnv(process.env);
 const agendaPath = process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite");
+const reviewMode = process.env.TOSILAB_REVIEW_FIXTURES === "1";
+if (reviewMode && (!adminKey || agendaPath !== ":memory:" || process.env.GCAL_WEBHOOK_URL || process.env.GCAL_WEBHOOK_SECRET)) {
+  throw new Error("La revisión requiere clave ficticia, SQLite en memoria y Calendar desconectado.");
+}
+const reviewPages = reviewMode && require("./ejercicios-demo-assets.cjs")
+  .exerciseDemoAssets(require("node:fs").readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8"));
 const database = adminKey
   ? new DatabaseSync(agendaPath)
   : null;
@@ -18,6 +24,14 @@ const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
   calendar: calendarOptions(process.env),
   limits
 }) : null;
+if (reviewMode) {
+  const seed = database.prepare(`INSERT INTO agenda_clients
+    (id, first_name, last_name, name_key, reverse_name_key, created_at, updated_at)
+    VALUES (?, ?, 'Ejemplo', ?, ?, ?, ?)`);
+  const now = Date.now();
+  seed.run("00000000-0000-4000-8000-000000000001", "María", "maria ejemplo", "ejemplo maria", now, now);
+  seed.run("00000000-0000-4000-8000-000000000002", "Julián", "julian ejemplo", "ejemplo julian", now, now);
+}
 if (database) {
   const cleanupTimer = setInterval(() => cleanExpiredState(database, Date.now(), limits), 60_000);
   cleanupTimer.unref();
@@ -82,9 +96,16 @@ const exerciseTypes = new Map([
   ["/ejercicios-catalogo.js", "text/javascript; charset=utf-8"]
 ]);
 const port = Number(process.env.TOSILAB_PORT || 5184);
+const reviewTypes = { "ejercicios-demo.html": "text/html; charset=utf-8",
+  "ejercicios-demo.css": "text/css; charset=utf-8", "ejercicios-demo.js": "text/javascript; charset=utf-8" };
 
 http.createServer(async (request, response) => {
   const route = request.url.split("?")[0];
+  if (reviewPages && Object.hasOwn(reviewTypes, route.slice(1)) && ["GET", "HEAD"].includes(request.method)) {
+    const filename = route.slice(1);
+    response.writeHead(200, { "Content-Type": reviewTypes[filename], "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
+    return response.end(request.method === "HEAD" ? undefined : reviewPages[filename]);
+  }
   if (route.startsWith("/api/agenda/")) {
     try {
       if (!agenda) return json(response, 503, { error: "agenda_disabled" });
@@ -114,7 +135,11 @@ http.createServer(async (request, response) => {
 
   try {
     const [filename, type] = file;
-    const content = await readFile(path.join(__dirname, filename));
+    let content = await readFile(path.join(__dirname, filename));
+    if (reviewMode && route === "/agenda") {
+      content = Buffer.from(content.toString().replace(/<!-- entrega-local:(pacientes|anamnesis|planillas) -->/g,
+        (_, view) => '<p><a href="/ejercicios-demo.html?vista=' + view + '">Abrir revisión con datos ficticios</a></p>'));
+    }
     response.writeHead(200, { "Content-Type": type, "Content-Length": content.length,
       ...(route === "/agenda" ? { "X-Robots-Tag": "noindex, nofollow" } : {}) });
     response.end(request.method === "HEAD" ? undefined : content);
