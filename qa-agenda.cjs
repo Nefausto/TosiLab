@@ -519,6 +519,54 @@ async function verify(cli, browserType) {
       /agenda-(?:clients|attribution|finance|vouchers|followups|planning|statistics)-.*\.(?:m?js)$/.test(path)),
       "Agenda must not preload commercial datasets or modules");
     assert.ok(!startupPaths.some(path => path.startsWith("/ejercicios-")), "Agenda must lazy-load the library");
+    if (process.env.TOSILAB_QA_MODE === "mobile-header") {
+      const logout = admin.getByRole("button", { name: "Cerrar sesión", exact: true });
+      await logout.focus();
+      for (const width of [320, 375, 390, 414, 430, 760, 761, 1440, 390]) {
+        await admin.setViewportSize({ width, height: 850 });
+        const mobile = width <= 760;
+        const header = admin.locator(mobile ? ".panel-brand-row" : ".panel-topline");
+        await header.getByRole("button", { name: "Cerrar sesión", exact: true }).waitFor();
+        assert.equal(await logout.evaluate(button => button === document.activeElement), true, "maintain focus at " + width + " px");
+        const layout = await admin.evaluate(() => {
+          const get = selector => document.querySelector(selector);
+          const rect = selector => get(selector).getBoundingClientRect();
+          const button = rect("[data-sign-out]");
+          return {
+            width: document.documentElement.scrollWidth,
+            crumb: rect("[data-panel-topline]").height,
+            brand: rect(".brand"),
+            clock: rect("[data-panel-clock]"),
+            clockText: get("[data-panel-clock]").textContent,
+            button,
+            color: getComputedStyle(get("[data-sign-out]")).backgroundColor,
+            visibleLabel: getComputedStyle(get("[data-sign-out] > span")).display !== "none",
+            columns: [...document.querySelectorAll(".panel-nav-group")].map(group => getComputedStyle(group).gridTemplateColumns.split(" ").length),
+            minimumTarget: Math.min(...[...document.querySelectorAll(".panel-nav a")].map(link => link.getBoundingClientRect().height))
+          };
+        });
+        assert.equal(layout.width, width);
+        assert.match(layout.clockText, /^\d{2}:\d{2}$/);
+        assert(layout.button.width >= 44 && layout.button.height >= 44);
+        assert.equal(layout.visibleLabel, !mobile);
+        assert.equal(layout.crumb === 0, mobile);
+        if (mobile) {
+          assert.equal(layout.color, "rgba(0, 0, 0, 0)");
+          assert.deepEqual(layout.columns, [2, 2, 2]);
+          assert(layout.minimumTarget >= 44);
+          assert(layout.brand.right <= layout.clock.left && layout.clock.right <= layout.button.left);
+          assert(layout.button.right <= width);
+        }
+      }
+      for (const name of ["Nuevo turno", "Bloquear horario"]) await admin.getByRole("button", { name, exact: true }).waitFor();
+      await admin.locator("[data-week-metrics]").waitFor();
+      await logout.press("Enter");
+      await admin.locator("#agenda-key").waitFor();
+      assert.equal(await admin.locator(".panel-brand-row").isVisible(), false);
+      assert.deepEqual(errors, []);
+      console.log("PASS: mobile panel geometry, desktop restoration, keyboard focus and sign-out.");
+      return;
+    }
     const libraryPage = await context.newPage();
     libraryPage.on("pageerror", error => errors.push(error.message));
     await libraryPage.goto(base + "/agenda#ejercicios");

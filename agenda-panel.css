@@ -536,6 +536,43 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
   .dialog-actions > button { flex: 1 1 auto; }
   .panel-dialog :is(.dialog-actions, .catalog-actions) { justify-content: start; }
 }
+@media (max-width: 760px) {
+  .layout:has(.panel-topline:not([hidden])) > aside {
+    padding-block: max(10px, env(safe-area-inset-top)) 10px;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    gap: 4px;
+  }
+  .panel-brand-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; width: 100%; min-width: 0;
+  }
+  .panel-brand-row .brand { min-width: 0; }
+  .panel-brand-row .brand img { flex: none; }
+  .panel-brand-row .brand small { overflow-wrap: anywhere; }
+  .panel-brand-row .panel-account { flex: none; flex-wrap: nowrap; gap: 8px; color: var(--white); }
+  .panel-brand-row .panel-clock { font-size: .8125rem; }
+  .panel-brand-row .panel-clock > span, .panel-brand-row .panel-sign-out > span { display: none; }
+  .layout .panel-brand-row .panel-account .panel-sign-out:not([hidden]) {
+    inline-size: 44px; block-size: 44px; padding: 0; background-color: transparent;
+    border-color: var(--teal); color: var(--white); box-shadow: none;
+  }
+  .layout .panel-brand-row .panel-sign-out:focus-visible { outline-color: var(--gold); }
+  .layout .panel-brand-row .panel-account .panel-sign-out:not([hidden]):active { background-color: var(--navy-2); }
+  @media (hover: hover) and (pointer: fine) {
+    .layout .panel-brand-row .panel-account .panel-sign-out:not([hidden]):hover { background-color: var(--navy-2); border-color: var(--gold); }
+  }
+  aside .panel-nav { gap: 3px; }
+  .panel-nav-group { gap: 2px 4px; }
+  .panel-nav-label { padding-block: 3px 1px; }
+  aside .panel-nav a { padding-block: 4px; }
+  .panel-topline:not(:has(.panel-account)), .panel-topline > [data-panel-crumb] { display: none; }
+  .layout:has(.panel-topline:not([hidden])) > main {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    padding-block-end: max(24px, env(safe-area-inset-bottom));
+  }
+  .layout:has(.panel-topline:not([hidden])) .panel-heading { padding-block-start: 16px; }
+  .panel-actions button { min-height: 44px; }
+}
 @media (max-width: 360px) {
   .week-picker .mini-week button { grid-template-columns: minmax(0, 1fr); justify-items: center; line-height: 1.15; }
 }

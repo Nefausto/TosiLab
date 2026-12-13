@@ -33,6 +33,18 @@ const calendarGrid = document.querySelector("[data-calendar-grid]");
 const exercisesTitle = "Pacientes y Rutinas";
 const panelTopline = document.querySelector("[data-panel-topline]");
 const panelClock = panelTopline.querySelector("[data-panel-clock]");
+const panelAccount = panelClock.closest(".panel-account");
+const panelBrandRow = document.querySelector("[data-panel-brand-row]");
+const mobilePanelHeader = matchMedia("(max-width: 760px)");
+function positionPanelAccount() {
+  const destination = mobilePanelHeader.matches ? panelBrandRow : panelTopline;
+  if (panelAccount.parentElement === destination) return;
+  const focused = panelAccount.contains(document.activeElement) ? document.activeElement : null;
+  destination.append(panelAccount);
+  focused?.focus({ preventScroll: true });
+}
+mobilePanelHeader.addEventListener("change", positionPanelAccount);
+positionPanelAccount();
 const openBlock = document.querySelector("[data-open-block]");
 const openBooking = document.querySelector("[data-open-booking]");
 const bookingForm = document.querySelector("[data-manual-booking]");

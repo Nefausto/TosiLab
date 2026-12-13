@@ -5,6 +5,7 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 ## Documentación
 
 - [Cierre integral](docs/CIERRE-PUBLICACION.md): dirección comercial, decisiones de alcance, vista conjunta en LAN y puertas de publicación.
+- En la Agenda móvil, el reloj de Buenos Aires y Cerrar sesión se integran en el encabezado azul. El menú mantiene dos columnas y el contenido empieza directamente con el título. En escritorio se conserva la barra superior.
 
 - [Estado del proyecto para Massi](docs/ESTADO-PROYECTO.md): módulos, ramas, pruebas, migraciones y arranque local seguro.
 

@@ -252,12 +252,14 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=modalidades-3">
+  <link rel="stylesheet" href="/agenda-panel.css?v=mobile-header-2">
 </head>
 <body>
   <div class="layout">
     <aside>
-      <a class="brand" href="/"><picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt=""></picture><span>TosiLab<small>Masajes · La Plata</small></span></a>
+      <div class="panel-brand-row" data-panel-brand-row>
+        <a class="brand" href="/"><picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt=""></picture><span>TosiLab<small>Masajes · La Plata</small></span></a>
+      </div>
       <nav class="panel-nav" aria-label="Navegación del panel" hidden>
         <div class="panel-nav-group" role="group" aria-label="Gestión">
         <span class="panel-nav-label" aria-hidden="true">Gestión</span>
@@ -287,9 +289,9 @@
           <div class="panel-clock">
             <time data-panel-clock title="Hora de Buenos Aires"></time><span>Buenos Aires</span>
           </div>
-          <button type="button" class="panel-sign-out" data-sign-out hidden>
+          <button type="button" class="panel-sign-out" data-sign-out aria-label="Cerrar sesión" hidden>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m12-8h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>
-            Cerrar sesión
+            <span>Cerrar sesión</span>
           </button>
         </div>
       </div>
@@ -776,6 +778,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=biblioteca-1"></script>
+  <script src="/agenda-admin.js?v=mobile-header-1"></script>
 </body>
 </html>
