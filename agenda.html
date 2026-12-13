@@ -72,10 +72,41 @@
     }
     .logo-picture { display:contents; }
     .login-brand { display:grid; justify-items:center; gap:10px; text-align:center; }
-    .login-brand img {
+    .login-logo { position:relative; isolation:isolate; overflow:visible; }
+    .login-logo::before, .login-logo::after {
+      content:""; position:absolute; z-index:0; pointer-events:none; border-radius:50%;
+    }
+    .login-logo::before {
+      inset:-24px;
+      background:repeating-conic-gradient(from 12deg, transparent 0deg 19deg, #d8aa6266 28deg, transparent 39deg 51deg);
+      filter:blur(8px);
+      mask-image:radial-gradient(circle, #000 19%, #000b 48%, transparent 71%);
+      opacity:.48;
+      animation:login-logo-rays 22s linear infinite;
+    }
+    .login-logo::after {
+      inset:-20px;
+      background:radial-gradient(circle, #d8aa6266 22%, #d8aa6233 49%, transparent 72%);
+      opacity:.57;
+      animation:login-logo-halo 5.5s ease-in-out infinite;
+    }
+    .login-logo img {
+      position:relative; z-index:1;
       display:block; width:70px; height:70px; padding:8px; object-fit:contain;
       background:var(--white); border:1px solid var(--gold); border-radius:50%;
       box-shadow:0 0 17px #d8aa6240;
+    }
+    @keyframes login-logo-rays {
+      from { transform:rotate(0turn); opacity:.42; }
+      50% { opacity:.65; }
+      to { transform:rotate(1turn); opacity:.42; }
+    }
+    @keyframes login-logo-halo {
+      0%, 100% { transform:scale(.96); opacity:.44; }
+      50% { transform:scale(1.12); opacity:.75; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .login-logo::before, .login-logo::after { animation:none; }
     }
     .login-brand h1 { margin:2px 0 0; color:var(--navy); font-size:29px; }
     .login-brand p { color:var(--muted); }
@@ -287,7 +318,7 @@
       </header>
       <form data-agenda-form class="login" method="post" aria-labelledby="login-title">
         <div class="login-brand">
-          <picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt="TosiLab" width="70" height="70"></picture>
+          <div class="login-logo"><picture class="logo-picture"><source srcset="/assets/tosilab-monograma.webp" type="image/webp"><img src="/assets/tosilab-monograma.png" alt="TosiLab" width="70" height="70"></picture></div>
           <h1 id="login-title">Agenda privada</h1>
           <p>Panel de turnos de TosiLab</p>
         </div>

@@ -2,6 +2,21 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Anclajes de Mini Tosi en Enlaces (TOSI-010)
+- En Inicio y Enlaces, WhatsApp ancla el personaje al borde izquierdo del icono y «Visitar TosiLab» al inicio del texto. Se reutilizaron los sprites de caminata y empuje, ajustando por el margen transparente del fotograma de contacto. Sin cambios al catálogo, la turnera ni los recursos gráficos.
+- «Visitar TosiLab» conserva el degradado durante el desplazamiento táctil. El estado activo usa un contorno en lugar de oscurecer el fondo; el brillo automático de visita queda limitado al puntero preciso. Se retiró la compresión del botón por parte de la mascota. Sin despliegue.
+- Chromium y WebKit emulados: 320/375/390/430/768/1024/1440 px, contacto del sprite y enlaces, recorte, desplazamiento, teclado y movimiento reducido comprobados. Degradado estable en scroll y pulsación emulados a 390 px. Prueba breve de escena persistente, reacción social y turnera sin enviar mensajes. iPhone físico pendiente.
+
+## Selector de la turnera pública (TOSI-002)
+- La turnera separa categorías y servicios en Inicio, Enlaces y Masajes. Se mantiene el catálogo como fuente, se oculta el selector de categoría si solo hay una y los atajos preseleccionan el servicio incluso desde otra categoría. Chrome local verificó rutas a 320/390/1440 px, cambios de grupo, consultas sin agenda, actualización del catálogo y atajos. Sin despliegue.
+
+## Brillo del acceso administrativo (TOSI-011)
+- Agenda privada: haces dorados con giro de 22 s y halo de 5,5 s detrás del logo, solo con CSS. Chrome verificó las capas sin recorte a 320, 390 y 1440 px, el modo de movimiento reducido y el acceso con datos ficticios. Sin despliegue.
+
+## Botones de Inicio y Enlaces (TOSI-010)
+- Se unificó el reflejo diagonal y el halo turquesa de los botones de consulta y visita. Chrome local verificó hover, foco de teclado, estado táctil emulado y movimiento reducido en ambas rutas. Sin cambios en la lógica de reserva ni despliegue.
+- Se replicó el efecto de la vista de Turnos usada como referencia (degradado, halo de 2,4 s y reflejo de 3,2 s) en «Consultar/Solicitar turno por WhatsApp» y «Visitar TosiLab». Chrome local verificó los tres estados, la animación sin hover y el modo de movimiento reducido en Inicio y Enlaces a 390 y 1000 px.
+
 ## Mini Tosi en Masajes (TOSI-010)
 - Publicada la corrección de posición en las tarjetas y retirado el personaje suelto debajo de los horarios, sin quitar la guía de reserva. Cloudflare recibió solo `masajes.html`, `mascot.css` y `mascot.js` como assets modificados. Versión `58ea2a11-f05f-4995-95e1-23eef4098bf2`, commit `d34b6bd`. Verificación por HTTPS sin crear turnos.
 

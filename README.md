@@ -16,6 +16,12 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Mini Tosi en Enlaces (local):** gesto anclado al icono de WhatsApp y a la izquierda de «Visitar TosiLab». El degradado del botón no cambia durante el scroll táctil. Sin despliegue.
+
+- **Turnera pública (local):** selector de categoría y lista corta de servicios del grupo seleccionado. Masajes queda como opción inicial cuando existe. No cambia precios, horarios ni reglas de reserva.
+
+- **Brillo de botones (local):** el botón de WhatsApp y «Visitar TosiLab» reproducen la animación de referencia de Turnos: degradado turquesa, halo de 2,4 s y reflejo diagonal de 3,2 s, sin hover. Con movimiento reducido, conservan el degradado sin animar. Sin cambios en la lógica de reserva ni despliegue.
+
 - **Mini Tosi en Masajes (Cloudflare):** activo al 100 % en `58ea2a11-f05f-4995-95e1-23eef4098bf2`, desde `d34b6bd`. La escena de masaje queda junto al enlace de consulta y no aparece el personaje suelto debajo de los horarios. La guía del formulario se conserva. Se verificaron Chrome a 320/390/1440 px y los hashes de los archivos públicos por HTTPS. Versión anterior: `ad1dca58-bb30-47ef-891a-364847f61d81`. Sin migraciones ni cambios de secretos.
 
 - **Mini Tosi (local):** pulido del recorte de «Experiencias de quienes vinieron»: sin halo claro ni línea bajo las manos, con los 30 fotogramas originales. Sin despliegue.

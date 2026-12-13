@@ -86,9 +86,35 @@
 @keyframes review-stars-rows { from { background-position-y: 0; } to { background-position-y: 100%; } }
 @keyframes review-stars-dismiss { to { opacity: 0; visibility: hidden; } }
 [data-mini-tosi-hidden] [data-mascot-social] > a, [data-mini-tosi-hidden] [data-mascot-review] { padding-inline-end: 16px; }
-@media (max-width: 879px), (hover: none) {
-  :root:not([data-mini-tosi-hidden]) .links > a[href^="https://wa.me/"] { padding-inline-end: 70px; }
-  :root:not([data-mini-tosi-hidden]) .website .visit { padding-inline: 48px; }
+.mini-tosi-contact { position: relative; }
+.links > a[data-mini-tosi-actor]:has(> .mini-tosi-contact) { overflow: visible; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .links > a[data-mini-tosi-actor]:has(> .mini-tosi-contact):hover::after {
+    border-radius: inherit;
+    background-size: 300% 100%;
+    transform: none;
+    animation: mini-tosi-card-shine .18s ease-out both;
+  }
+  @keyframes mini-tosi-card-shine {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+  }
+}
+.mini-tosi-contact-sprite {
+  --mini-tosi-size: clamp(44px, 12vw, 64px);
+  position: absolute;
+  z-index: 2;
+  /* The right-facing push reaches x=101, y=38 in the 128px sheet. */
+  inset-inline-start: calc(var(--mini-tosi-size) * -.796875);
+  inset-block-start: calc(50% - var(--mini-tosi-size) * .296875);
+}
+.visit-label.mini-tosi-contact { display: inline-block; }
+.visit-label > .mini-tosi-contact-sprite {
+  --mini-tosi-size: clamp(48px, 13vw, 70px);
+  margin-inline-start: -4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-tosi-contact-sprite { display: none; }
 }
 .mini-tosi-social-label {
   position: absolute;
