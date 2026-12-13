@@ -167,23 +167,31 @@ function createModalities(db, transact) {
   const getSnapshot = db.prepare("SELECT * FROM agenda_booking_modalities WHERE booking_id = ?");
   const putSnapshot = db.prepare(`INSERT INTO agenda_booking_modalities
     (booking_id, modality_id, name_snapshot, suggested_price, agreed_price, duration_minutes, direct_cost, space_cost,
-     commission_bps, extra_minutes, travel_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+     commission_bps, extra_minutes, travel_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(booking_id) DO UPDATE SET modality_id = excluded.modality_id, name_snapshot = excluded.name_snapshot,
+      suggested_price = excluded.suggested_price, agreed_price = excluded.agreed_price, duration_minutes = excluded.duration_minutes,
+      direct_cost = excluded.direct_cost, space_cost = excluded.space_cost, commission_bps = excluded.commission_bps,
+      extra_minutes = excluded.extra_minutes, travel_minutes = excluded.travel_minutes`);
+  function availability(serviceId, modeId) {
+    const rule = listings.all(serviceId).find(item => item.modality_id === modeId && item.active && item.modality_active);
+    return rule ? { ...rule, hours: rule.weekly_hours === null ? null : JSON.parse(rule.weekly_hours) } : null;
+  }
   function resolve(serviceId, modeId, agreedPrice, duration) {
     if (!goodId(modeId) || (agreedPrice !== undefined && (agreedPrice === null || !currency(agreedPrice)))) {
       return { error: "modality_input" };
     }
-    const rule = listings.all(serviceId).find(item => item.modality_id === modeId && item.active && item.modality_active);
+    const rule = availability(serviceId, modeId);
     if (!rule) return { error: "modality_not_found" };
     const suggested = rule.price ?? rule.default_price;
     if (suggested === null) return { error: "modality_price" };
-    return { ...rule, suggested, agreed: agreedPrice ?? suggested, duration: rule.duration_minutes ?? duration,
-      hours: rule.weekly_hours === null ? null : JSON.parse(rule.weekly_hours) };
+    return { ...rule, suggested, agreed: agreedPrice ?? suggested, duration: rule.duration_minutes ?? duration };
   }
   function record(id, mode) {
     putSnapshot.run(id, mode.modality_id, mode.name, mode.suggested, mode.agreed, mode.duration, mode.direct_cost,
       mode.space_cost, mode.commission_bps, mode.extra_minutes, mode.travel_minutes);
   }
-  return { read, write, resolve, record, snapshot: id => getSnapshot.all(id)[0] };
+  return { read, write, resolve, availability, record, snapshot: id => getSnapshot.all(id)[0],
+    remove: id => db.prepare("DELETE FROM agenda_booking_modalities WHERE booking_id = ?").run(id) };
 }
 
 module.exports = { migrateModalities, createModalities };

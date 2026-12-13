@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-031 · Edición de modalidad y registro retrospectivo
+- Reprogramación conserva el ID y el importe acordado al cambiar de lugar. Verifica la franja y el traslado, y deja el snapshot anterior en la auditoría.
+- Las sesiones ya realizadas se registran directamente en Historial, sin retener horarios, generar cobros ni crear eventos de Calendar. No se desplegó.
+- 122 pruebas Node, dos migraciones/restauraciones con bases ficticias y recorridos de Chromium/workerd aprobados.
+
 ## TOSI-031 · Configuración local de modalidades
 - Gestión privada de modalidades y reglas por servicio en SQLite, con Casa y A domicilio precargadas y Gabinete sin precio hasta decisión administrativa. No altera la disponibilidad ni las tarifas de turnos existentes, no genera cobros y no se publicó.
 - 115 pruebas Node, dos migraciones históricas con restauración y recorrido de configuración en Chromium/Wrangler con datos ficticios.
@@ -12,6 +17,10 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 
 ## Preparación del panel operativo
 - Menú agrupado en escritorio y móvil. Pacientes y Rutinas indica que está en desarrollo y abre la biblioteca de consulta; se retiran las acciones de edición solo por navegador del paquete operativo. Producción no modificada.
+
+## TOSI-030 · Reprogramación local
+- Editor privado de turnos activos con disponibilidad validada al guardar, duración de catálogo, ficha y observaciones administrativas. Conserva identificador, vencimiento e importe; protege los vínculos con caja y vouchers.
+- Auditoría transaccional y Calendar simulado sobre el evento existente. 118 pruebas Node, restauración de dos bases ficticias y regresión Chromium/Wrangler a 390 y 1440 px aprobadas. Sin publicación en Cloudflare.
 
 ## Candidato local de cambios aprobados
 - Turnera con búsqueda y categorías visibles, sin Plan de atención; disponibilidad y consulta por Voucher conservadas.
