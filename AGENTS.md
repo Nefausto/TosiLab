@@ -3,7 +3,7 @@
 ## Contexto y propósito
 TosiLab brinda masajes en La Plata. El sitio informa sobre servicios y packs, comparte enlaces de contacto y permite consultar disponibilidad para coordinar turnos por WhatsApp. El panel privado permite administrar disponibilidad y catálogo. No presentes el servicio como atención kinésica profesional: el contenido actual identifica a Fausto como estudiante de tercer año de Kinesiología.
 
-- Consultar [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md) para distinguir la rama de revisión, las ramas experimentales y lo publicado.
+- Consultar [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md) para distinguir el candidato local `candidate/cierre-integral`, el checkpoint histórico de revisión, las ramas experimentales y lo publicado.
 - Cambiar la dirección comercial solo en `business-location.cjs` y generar el HTML estático con `node business-location.cjs --write`. Nunca reutilizar el domicilio particular ni un domicilio de cliente como dirección comercial.
 - Para la vista integral usar la configuración local aislada de [docs/CIERRE-PUBLICACION.md](docs/CIERRE-PUBLICACION.md). No copiar credenciales ni bases de producción; planes, restauraciones reales y publicaciones requieren autorización específica.
 - El repositorio es público. Revisar archivos e historial antes de subir; no versionar bases, adjuntos privados, trazas, datos clínicos ni credenciales. No recuperar el Design Lab.

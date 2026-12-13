@@ -4,7 +4,7 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ## Fase 1 — Consolidación
 
-**Cierre integral:** [alcance, evidencia y bloqueos concretos](docs/CIERRE-PUBLICACION.md). Prioridad: fijar y probar el candidato único, validar Safari físico y cerrar respaldo, cuotas y reversión antes de publicar. No hay nuevos prototipos ni un nuevo rediseño.
+**Cierre integral:** [alcance, evidencia y bloqueos concretos](docs/CIERRE-PUBLICACION.md). Candidato único fijado y probado en local. Pendientes de salida: Safari físico con VoiceOver, plan y cuotas, respaldo productivo verificable y autorización de publicación con reversión preparada. No hay nuevos prototipos ni un nuevo rediseño.
 
 **Checkpoint de revisión (13/12/2026):** [inventario, ramas y evidencia](docs/ESTADO-PROYECTO.md). TOSI-009: preservar los worktrees, revisar Reprogramación/TOSI-031 y Packs por separado y verificar juntos antes de integrar. TOSI-010C/D: comparar la corrección de Enlaces en el iPhone del usuario antes de autorizar su publicación. TOSI-028 y adjuntos: privacidad y permisos antes de salud real. Design Lab descartado.
 

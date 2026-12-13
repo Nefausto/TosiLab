@@ -2,7 +2,21 @@
 
 **Corte: 13/12/2026 (Buenos Aires).** Esta rama es para revisión y pruebas locales; no es un candidato autorizado para producción. El repositorio de GitHub es público: no cargar datos reales, credenciales, adjuntos, informes brutos ni copias de SQLite.
 
-El estado posterior en el candidato integral, incluidas la integración de Reprogramación y TOSI-031, la dirección comercial y la vista LAN aislada, está en [CIERRE-PUBLICACION.md](CIERRE-PUBLICACION.md). Las tablas de abajo describen el checkpoint de Massi, no la última vista local.
+## Candidato actual para Massi
+
+La rama local `candidate/cierre-integral` reemplaza el checkpoint de revisión como referencia para este cierre. `8309fad` fija la regresión y el ensayo de recuperación; `c134095` es su cambio de aplicación más reciente. No se hizo push ni se autorizó producción. Consultar [el cierre y sus bloqueos](CIERRE-PUBLICACION.md).
+
+| Estado | Módulos y alcance |
+| --- | --- |
+| Integrado y verificado localmente | Turneras, Agenda, Historial, Clientes, catálogo y horarios, Finanzas manuales, Vouchers, Estadísticas, Captación privada y biblioteca de 400 ejercicios de consulta. Reprogramación y TOSI-031 incluyen franjas, traslados, conservación del importe histórico y registro retrospectivo sin cobro automático. |
+| Integrado con verificación externa pendiente | Calendar existente, probado con webhook simulado y actualización del ID al reprogramar; el incidente real y la conciliación quedan separados. Vouchers y el nuevo menú móvil requieren comprobación física en Safari. |
+| Deshabilitado o descartado | Packs multisesión, editor de Pacientes y Rutinas, y Anamnesis con adjuntos no forman parte del paquete operativo. La analítica pública sigue desactivada. No incluir Design Lab ni datos clínicos reales. |
+
+Para reproducir este corte, abrir el checkout local `candidate/cierre-integral` y usar `preview-integral.cjs` según [las instrucciones de LAN](CIERRE-PUBLICACION.md#vista-integral-un-solo-puerto). Es la misma URL para sitio y panel, con SQLite ficticia, sin Calendar real ni salidas hacia WhatsApp. Que la rama esté revisable en local no significa que Massi pueda descargarla hoy desde GitHub.
+
+## Checkpoint histórico para comparación
+
+Las tablas y los pasos de abajo describen el checkpoint anterior de `review/massi-consolidacion`, no el alcance ni las instrucciones de publicación del candidato actual.
 
 ## Arquitectura y archivos
 
