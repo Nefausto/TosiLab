@@ -515,6 +515,11 @@ async function verify(cli, browserType) {
     await admin.locator("#agenda-key").fill(key);
     await admin.getByRole("button", { name: "Ingresar", exact: true }).click();
     await admin.locator("[data-week-overview]").waitFor();
+    for (const route of ["admin/intake", "admin/packs"]) {
+      await api(route, { admin: true, status: 404 });
+      await api(route, { admin: true, payload: { action: "qa_probe" }, status: 404 });
+    }
+    await api("pack-hold", { payload: { action: "qa_probe" }, status: 404 });
     assert.ok(!startupPaths.some(path => /^\/api\/agenda\/admin\/(?:clients|attribution|finance|vouchers|followups|planning|statistics|funnel)$/.test(path) ||
       /agenda-(?:clients|attribution|finance|vouchers|followups|planning|statistics)-.*\.(?:m?js)$/.test(path)),
       "Agenda must not preload commercial datasets or modules");

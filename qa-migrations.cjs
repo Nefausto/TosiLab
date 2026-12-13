@@ -82,3 +82,67 @@ for (const revision of ["764608f", "358f1f7"]) {
   } finally { db.close(); }
   console.log(revision, "interrupted migration, two starts and rollback copy: PASS");
 }
+
+// Use the published source, including its own helpers, not current modules with a legacy schema.
+const published = "290ba9a";
+const legacyRoot = path.join(dir, "published-code");
+fs.mkdirSync(legacyRoot);
+for (const file of ["agenda.js", "agenda-statistics.js", "agenda-calendar.js"]) {
+  fs.writeFileSync(path.join(legacyRoot, file), execFileSync("git", ["show", published + ":" + file], { cwd: __dirname }));
+}
+const legacyAgenda = require(path.join(legacyRoot, "agenda.js")).createAgenda;
+const current = path.join(dir, "published-fixture.sqlite");
+const backup = path.join(dir, "pre-upgrade.sqlite");
+const rollback = path.join(dir, "worker-rollback.sqlite");
+const readSnapshots = database => ({
+  active: database.prepare("SELECT id, status, client_name, service_price_snapshot, google_calendar_event_id FROM appointments ORDER BY id").all(),
+  history: database.prepare("SELECT id, status, client_name, service_price_snapshot FROM appointment_history ORDER BY id").all(),
+  price: database.prepare("SELECT price FROM booking_catalog WHERE id = 'cuerpo-completo'").get().price
+});
+let snapshots, publishedMarks;
+let database = new DatabaseSync(current);
+try {
+  legacyAgenda(database, key, options);
+  database.prepare("UPDATE booking_catalog SET price = ? WHERE id = 'cuerpo-completo'").run(40000);
+  const start = Date.parse(day + "T13:00:00Z");
+  database.prepare(`INSERT INTO appointments
+    (id, day, time, status, record_type, start_at_ms, end_at_ms, client_name, service_id,
+      service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, google_calendar_event_id)
+    VALUES (?, ?, ?, 'confirmed', 'booking', ?, ?, ?, 'cuerpo-completo', ?, 'fixed', 60, ?)`)
+    .run("published-active", day, "10:00", start, start + 3600000, "Cliente ficticio activo", 35000, "calendar-fixture");
+  database.prepare(`INSERT INTO appointment_history
+    (id, day, time, status, record_type, start_at_ms, end_at_ms, client_name, service_id,
+      service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, updated_at)
+    VALUES (?, ?, ?, 'completed', 'booking', ?, ?, ?, 'cuerpo-completo', ?, 'fixed', 60, ?)`)
+    .run("published-history", "2030-01-06", "10:00", start - 86400000, start - 82800000, "Cliente ficticio histórico", 32000, now);
+  snapshots = readSnapshots(database);
+  publishedMarks = marks(database);
+  integrity(database);
+  database.prepare("VACUUM INTO ?").run(backup);
+} finally { database.close(); }
+for (let restart = 0; restart < 2; restart++) {
+  database = new DatabaseSync(current);
+  try {
+    createAgenda(database, key, options);
+    assert.deepEqual(readSnapshots(database), snapshots);
+    assert.equal(marks(database).filter(mark => mark === "agenda-modalities-v1").length, 1);
+    assert.equal(database.prepare("SELECT count(*) AS total FROM agenda_booking_modalities").get().total, 0);
+    assert.equal(database.prepare("SELECT count(*) AS total FROM agenda_finance_movements").get().total, 0);
+    assert.deepEqual(database.prepare("PRAGMA foreign_key_check").all(), []);
+    integrity(database);
+  } finally { database.close(); }
+}
+database = new DatabaseSync(backup, { readOnly: true });
+try {
+  assert.deepEqual(marks(database), publishedMarks);
+  assert.deepEqual(readSnapshots(database), snapshots);
+  integrity(database);
+} finally { database.close(); }
+fs.copyFileSync(current, rollback);
+database = new DatabaseSync(rollback);
+try {
+  legacyAgenda(database, key, options);
+  assert.deepEqual(readSnapshots(database), snapshots);
+  integrity(database);
+} finally { database.close(); }
+console.log(published, "published schema, candidate migration, untouched backup and old Worker logic against migrated schema: PASS");
