@@ -178,11 +178,11 @@ async function accessibility(browser, base, tools, out) {
   for (const width of [320, 390, 768, 1024, 1440]) {
     const ctx = await contextAt(browser, base, width);
     try {
+      await ctx.addInitScript({ path: path.join(tools, "axe-core", "axe.min.js") });
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       async function audit(name) {
-        if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: path.join(tools, "axe-core", "axe.min.js") });
         const result = await page.evaluate(tags => axe.run(document, { runOnly: { type: "tag", values: tags } }), scopes);
         review.push({ name, width, rulesPassed: result.passes.length,
           overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),

@@ -37,7 +37,7 @@ local(process.execPath, ["reorganizar.cjs", "--staging"], cwd, env);
 assert.ok(fs.existsSync(path.join(cwd, ".cloudflare-staging", "qa-contact.html")));
 const assets = fs.readFileSync(path.join(cwd, ".cloudflare-staging", ".assetsignore"), "utf8");
 assert.match(assets, /^!\/biblioteca-ejercicios\.html$/m);
-assert.doesNotMatch(assets, /ejercicios-demo|agenda-intake|preview-integral/);
+assert.doesNotMatch(assets, /ejercicios-demo|agenda-intake|preview-integral|verificar-respaldo/);
 console.log("Staging local: namespace propio, sin rutas, credenciales reales ni webhook.");
 if (mode === "serve") {
   for (const file of fs.readdirSync(cwd)) {
