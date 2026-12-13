@@ -25,6 +25,22 @@ function timings(values) {
     p99_ms: roundMs(data[Math.ceil(data.length * .99) - 1]), max_ms: roundMs(data.at(-1)) };
 }
 
+async function verifyCompletedVisit(request, profilePath, firstPage, bookingId) {
+  const cursors = new Set();
+  let page = firstPage;
+  for (;;) {
+    const visit = page.history.find(item => item.id === bookingId);
+    if (visit) {
+      assert.equal(visit.status, "completed", "expected a completed visit in the client's history");
+      return;
+    }
+    assert.ok(page.next, "completed visit missing from all pages of the client's history");
+    assert.ok(!cursors.has(page.next), "client history cursor repeated");
+    cursors.add(page.next);
+    page = await request("client_profile", profilePath + "&after=" + encodeURIComponent(page.next));
+  }
+}
+
 async function runCommercial({ base, key, today, day, service, dir, bytes, stateBytes, trace, editOffline, auditOffline, restart }) {
   const url = new URL(base);
   assert.equal(url.protocol, "http:");
@@ -334,8 +350,9 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
           verifiedWrite(settle);
           dailyCounts.balances++;
           await dailyFollowup(person, index);
-          const detail = await request("client_profile", "admin/clients?id=" + person.id + "&profile=1");
-          assert.ok(detail.history.some(visit => visit.id === holding.id && visit.status === "completed"));
+          const profilePath = "admin/clients?id=" + person.id + "&profile=1";
+          const detail = await request("client_profile", profilePath);
+          await verifyCompletedVisit(request, profilePath, detail, holding.id);
           assert.ok(detail.counts.completed >= (repeat ? 2 : 1));
           assert.ok(detail.finance.paid_minor >= amount);
           const sunday = shift(contenderDay, 7 - new Date(contenderDay + "T00:00:00Z").getUTCDay());
@@ -445,4 +462,4 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
   } finally { console.log("Commercial QA report:", resultPath); }
 }
 
-module.exports = { runCommercial };
+module.exports = { runCommercial, verifyCompletedVisit };

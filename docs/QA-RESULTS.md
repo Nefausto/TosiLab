@@ -1,5 +1,12 @@
 # TOSI-012: Resultados verificables
 
+## TOSI-026 — Incidencia de DAILY (2026-12-10)
+
+- Falló a las 19:12 (Buenos Aires), tras 12 h 15 min, 148 tandas completas, 4.896 solicitudes y 29 reinicios. Cero errores HTTP inesperados. En SQLite de la corrida original, abierta en solo lectura, `integrity_check` dio `ok`; la última visita se conservaba como `completed`, con posición 33 de 33 al ordenar igual que el perfil. El límite por página es 30.
+- Corrección aislada: `qa-commercial.cjs` consulta los cursores hasta encontrar el mismo ID completado o agotar el historial; detecta cursores repetidos. Regresión con API y SQLite ficticia: segunda página aprobada; visita inexistente o cancelada siguen rechazándose. Sin cambios de producto ni migraciones.
+- DAILY-PILOT nuevo: 5 tandas, 187 solicitudes, 7 reinicios, p95 HTTP 168,1 ms; auditoría independiente aprobada. DAILY de 24 h iniciado y confirmado `running` a las 19:53 del 10 de diciembre (Buenos Aires), con 133,9 GiB libres antes de arrancar y tope de 8 MiB para el registro de Wrangler. Base `0f7cc05` sin cambios de producto; hash Git del ejecutor corregido: `eaff4fef4109d1712c7926571f0ce079ecf5a361`.
+- Evidencias nuevas bajo Temp: `tosilab-026-daily-pagination-1796943049227/PILOT/tosilab-qa-rRfCV5/commercial-results.json` y `tosilab-026-daily-pagination-1796943049227/DAILY/tosilab-qa-AyrkIo/commercial-results.json`. Al cierre exitoso ejecutar `node qa-certify-report.cjs <ruta-del-informe> DAILY`; no declarar aprobación hasta ese cotejo. No se repitieron INTENSIVE ni SOAK.
+
 Fecha: 2026-12-07. Rama: `integration/consolidacion`. Corrección funcional y regresiones: `5501bee`. Node 22.13.0, Wrangler 4.171.0 y Playwright 1.58.2. Solo credenciales y orígenes ficticios. No se leyó ni se modificó la agenda productiva.
 
 | ID | Estado | Evidencia y estado final |

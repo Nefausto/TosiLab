@@ -313,6 +313,8 @@ La [hoja de ruta maestra](docs/MASTER-ROADMAP.md) conserva dependencias, criteri
 El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verificado de los requisitos de publicación que siguen abiertos.
 
 ### TOSI-026 — Validación preproducción
+
+- DAILY: fallo del verificador de historial paginado aislado y corregido en `qa/tosi026-daily-pagination`. Consultar los resultados y el estado de la nueva corrida en [QA](docs/QA-RESULTS.md). INTENSIVE y SOAK no se repiten por esta corrección del ejecutor.
 - Estado: en pruebas. Alcance: resistencia comercial y recuperación, rendimiento de Estadísticas, privacidad y staging aislado. No autoriza despliegues ni cambios en Mini Tosi.
 - Cierre: regresión y perfiles prolongados aprobados, controles de integridad y conciliación, recuperación local y procedimientos externos. [Matriz y evidencias](docs/STABILIZATION.md).
 

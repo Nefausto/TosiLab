@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-026: verificación paginada en DAILY
+- La visita del fallo quedó persistida como completada en la segunda página de la ficha. Se corrigió solo el ejecutor y se agregó una prueba con 33 visitas, incluyendo casos de ausencia y estado incorrecto. La corrida fallida y su SQLite se conservaron.
+- Regresión y DAILY-PILOT aprobados; solo DAILY se relanzó en una base independiente. El resultado de 24 h sigue pendiente.
+
 ## TOSI-026: recuperación del medidor de QA
 - El SOAK histórico quedó detenido al desaparecer un WAL entre la enumeración y la lectura de tamaño. El medidor registra cero para ese archivo temporal si desaparece, sin silenciar fallos de acceso, E/S ni archivos de base faltantes. Tres pruebas específicas cubren la contabilización, la carrera y la propagación de errores. Sin cambios en el código de producción ni en la evidencia anterior.
 

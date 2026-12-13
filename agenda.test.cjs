@@ -77,6 +77,34 @@ function statisticsFixture(clock) {
   return { db, call, add, statistics, now };
 }
 
+test("DAILY checks completed visits beyond the first client history page and still rejects missing visits", async () => {
+  const { verifyCompletedVisit } = require("./qa-commercial.cjs");
+  const { call, add, db } = statisticsFixture();
+  const created = await call("admin/clients", { action: "create", first_name: "Cliente QA", last_name: "Paginado", communication_consent: false }, true);
+  assert.equal(created.status, 201);
+  const person = created.client;
+  for (let i = 0; i < 32; i++) {
+    add({ client_id: person.id, id: "abcd0000-0000-4000-8000-" + String(i).padStart(12, "0") });
+  }
+  const bookingId = "abcd0000-0000-4000-8000-000000000032";
+  add({ client_id: person.id, id: bookingId, day: "2026-12-07" });
+  const profilePath = "admin/clients?id=" + person.id + "&profile=1";
+  const request = async (kind, route) => {
+    assert.equal(kind, "client_profile");
+    const response = await call(route, null, true);
+    assert.equal(response.status, 200);
+    return response;
+  };
+  const first = await request("client_profile", profilePath);
+  assert.equal(first.history.length, 30);
+  assert.ok(first.next);
+  assert.ok(!first.history.some(visit => visit.id === bookingId));
+  await verifyCompletedVisit(request, profilePath, first, bookingId);
+  await assert.rejects(verifyCompletedVisit(request, profilePath, first, "not-a-visit"), /missing from all pages/);
+  db.prepare("UPDATE appointment_history SET status='cancelled' WHERE id=?").run(bookingId);
+  await assert.rejects(verifyCompletedVisit(request, profilePath, first, bookingId), /expected a completed visit/);
+});
+
 test("statistics keeps the raw row limit inclusive and rejects oversized ranges without truncating", async () => {
   const { db, statistics } = statisticsFixture();
   db.exec(`WITH RECURSIVE slots(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM slots WHERE n < 20000)
