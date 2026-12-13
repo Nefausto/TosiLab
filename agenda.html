@@ -252,7 +252,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=panel-28">
+  <link rel="stylesheet" href="/agenda-panel.css?v=modalidades-3">
 </head>
 <body>
   <div class="layout">
@@ -372,7 +372,12 @@
             <label>Hora <input name="time" type="time" step="300" required></label>
             <label class="wide">Servicio <select name="service" aria-describedby="manual-service-note" required><option value="">Elegí un servicio</option></select></label>
             <p id="manual-service-note" class="wide muted" data-manual-service-note></p>
-            <label class="wide">Estado <select name="status"><option value="confirmed">Confirmado</option><option value="pending">Pendiente (vence en 30 min)</option></select></label>
+            <label class="wide" data-booking-modality hidden>Modalidad <select name="modality_id" disabled></select></label>
+            <p class="wide muted" data-modality-quote role="status" hidden></p>
+            <label class="wide" data-booking-agreement hidden>Importe acordado (ARS)
+              <input name="agreed_price" type="number" min="0" max="999999999" step="1" inputmode="numeric" disabled>
+            </label>
+            <label class="wide">Estado <select name="status"><option value="confirmed">Confirmado</option><option value="pending">Pendiente (vence en 30 min)</option><option value="completed">Sesión ya realizada</option></select></label>
             <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar turno</button></div>
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
@@ -388,6 +393,35 @@
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
+        <dialog class="panel-dialog panel-dialog-compact" id="reschedule-booking" aria-labelledby="reschedule-booking-title">
+          <div class="dialog-heading"><h2 id="reschedule-booking-title">Reprogramar turno</h2></div>
+          <form class="catalog-editor reschedule-form" data-reschedule-booking>
+            <p class="wide reschedule-summary" data-reschedule-summary></p>
+            <label>Fecha <input name="to_day" type="date" required></label>
+            <label>Hora <input name="to_time" type="time" step="300" required></label>
+            <label class="wide">Servicio
+              <select name="to_service" aria-describedby="reschedule-service-hint"></select>
+              <small id="reschedule-service-hint">Si cambiás el servicio, se conserva el importe acordado.</small>
+            </label>
+            <label class="wide">Modalidad <select name="to_modality"></select></label>
+            <label class="wide">Nombre del cliente <input name="client_name" type="text" maxlength="80" autocomplete="off"></label>
+            <div class="wide reschedule-client">
+              <span data-reschedule-client></span>
+              <button type="button" data-reschedule-picker aria-haspopup="dialog" aria-controls="client-picker">Elegir ficha</button>
+            </div>
+            <p class="wide reschedule-hint" data-reschedule-protected hidden>Hay movimientos registrados. Podés cambiar el horario, pero no el servicio ni la ficha vinculada.</p>
+            <label class="wide">Observaciones administrativas
+              <textarea name="admin_note" rows="3" maxlength="500" aria-describedby="reschedule-note-hint"></textarea>
+              <small id="reschedule-note-hint">Solo para coordinar el turno. No incluyas información de salud.</small>
+            </label>
+            <details class="wide reschedule-history" data-reschedule-history hidden>
+              <summary>Cambios anteriores</summary>
+              <ol data-reschedule-history-list></ol>
+            </details>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar cambios</button></div>
+          </form>
+          <p class="dialog-status" role="status" data-dialog-status></p>
+        </dialog>
         <dialog class="panel-dialog panel-dialog-compact" id="rename-booking" aria-labelledby="rename-booking-title">
           <div class="dialog-heading"><h2 id="rename-booking-title">Editar nombre</h2></div>
           <form class="catalog-editor" data-rename-booking>
@@ -396,6 +430,7 @@
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
+        <label class="agenda-modality-filter">Modalidad <select data-agenda-modality><option value="">Todas</option><option value="unspecified">Sin especificar</option></select></label>
         <div class="days" data-agenda-list></div>
         <details class="week-overview" data-week-overview hidden>
           <summary>Actividad semanal</summary>
@@ -419,9 +454,54 @@
             <label>Categoría <select data-catalog-category><option value="">Todas</option></select></label>
             <label>Estado <select data-catalog-state><option value="">Sin archivar</option><option value="visible">Visibles</option><option value="hidden">Ocultos</option><option value="archived">Archivados</option></select></label>
           </div>
+          <button type="button" data-open-modalities aria-haspopup="dialog" aria-controls="catalog-modalities">Lugares y tarifas</button>
         </div>
         <div class="catalog-grid" data-catalog-list></div>
         </div>
+        <dialog class="panel-dialog" id="catalog-modalities" aria-labelledby="catalog-modalities-title">
+          <div class="dialog-heading"><h2 id="catalog-modalities-title">Lugares y tarifas</h2></div>
+          <div class="modality-switch" role="group" aria-label="Configuración de lugares">
+            <button type="button" data-modality-mode="modalities" aria-pressed="true">Modalidades</button>
+            <button type="button" data-modality-mode="rules" aria-pressed="false">Por servicio</button>
+          </div>
+          <p class="muted">Gabinete comercial de TosiLab: <span data-business-address="full">Calle 16 N.º 1302, esquina 59, La Plata, Buenos Aires</span>. <a data-business-map href="https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9" target="_blank" rel="noopener noreferrer">Cómo llegar</a></p>
+          <form class="catalog-editor" data-modality-form>
+            <label class="wide">Modalidad <select name="id"></select></label>
+            <label>Nombre <input name="name" maxlength="65" required></label>
+            <label>Tarifa base (ARS) <input name="default_price" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="Sin definir"></label>
+            <label>Traslado antes y después (min) <input name="travel_minutes" type="number" min="0" max="240" step="5" inputmode="numeric" required></label>
+            <label class="checks wide"><input name="active" type="checkbox"> Activa</label>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button class="primary" type="submit">Guardar modalidad</button></div>
+          </form>
+          <form class="catalog-editor" data-modality-rules hidden>
+            <p class="wide panel-module-status">Se aplican al elegir esta modalidad en un turno nuevo. Los turnos ya guardados conservan sus datos.</p>
+            <label>Servicio <select name="service_id" required></select></label>
+            <label>Modalidad <select name="modality_id" required></select></label>
+            <label class="checks wide"><input name="active" type="checkbox"> Disponible para este servicio</label>
+            <label>Tarifa específica (ARS) <input name="price" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="Tarifa base"></label>
+            <label>Duración (min) <input name="duration_minutes" type="number" min="5" max="720" step="5" inputmode="numeric" placeholder="Duración del servicio"></label>
+            <label>Gasto directo previsto (ARS) <input name="direct_cost" type="number" min="0" max="999999999" step="1" inputmode="numeric"></label>
+            <label>Costo previsto del espacio (ARS) <input name="space_cost" type="number" min="0" max="999999999" step="1" inputmode="numeric"></label>
+            <label>Comisión prevista (%) <input name="commission" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+            <label>Preparación adicional (min) <input name="extra_minutes" type="number" min="0" max="240" step="5" inputmode="numeric" value="0" required></label>
+            <details class="wide modality-hours">
+              <summary>Disponibilidad por día</summary>
+              <label class="checks"><input name="custom_hours" type="checkbox"> Usar horarios específicos</label>
+              <fieldset data-modality-hours disabled>
+                <legend>Franjas por día</legend>
+                <template>
+                  <div class="modality-hours-row">
+                    <label class="checks"><input type="checkbox" data-open> <span></span></label>
+                    <label>Desde <input data-from type="time" step="300"></label>
+                    <label>Hasta <input data-to type="text" inputmode="numeric" placeholder="15:00" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00"></label>
+                  </div>
+                </template>
+              </fieldset>
+            </details>
+            <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button class="primary" type="submit">Guardar configuración</button></div>
+          </form>
+          <p class="dialog-status" role="status" data-dialog-status></p>
+        </dialog>
         <dialog class="panel-dialog" id="advanced-catalog" aria-labelledby="catalog-dialog-title">
           <div class="dialog-heading"><h2 id="catalog-dialog-title">Crear servicio</h2><p>Se guarda como borrador oculto.</p></div>
           <form class="catalog-editor" data-catalog-create>
@@ -467,6 +547,8 @@
         <h2>Todos los turnos</h2>
         <p class="catalog-warning">Los turnos finalizados se conservan durante 365 días desde su último cambio. Los registros anteriores sin una fecha de modificación fiable no se eliminan automáticamente.</p>
         <form class="history-filters" data-history-filters>
+          <label>Cliente <input name="client" type="search" maxlength="80" autocomplete="off"></label>
+          <label>Modalidad <select name="modality"><option value="">Todas</option><option value="unspecified">Sin especificar</option></select></label>
           <label>Servicio <select name="service"><option value="">Todos</option></select></label>
           <label>Desde <input name="from" type="date"></label>
           <label>Hasta <input name="to" type="date"></label>
@@ -694,6 +776,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=panel-23"></script>
+  <script src="/agenda-admin.js?v=modalidades-3"></script>
 </body>
 </html>

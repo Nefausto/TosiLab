@@ -102,7 +102,7 @@ async function verify(cli, browserType) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
-  for (const file of ["ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs"]) {
+  for (const file of ["business-location.cjs", "ejercicios-demo-assets.cjs", "ejercicios-demo.html", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-modalities.js"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
@@ -549,6 +549,90 @@ async function verify(cli, browserType) {
     assert.ok(await libraryPage.locator(".panel-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth));
     await libraryPage.screenshot({ path: path.join(dir, "panel-operativo.png") });
     await libraryPage.close();
+    const modalityPage = await context.newPage();
+    modalityPage.on("pageerror", error => errors.push(error.message));
+    await modalityPage.goto(base + "/agenda#servicios");
+    await modalityPage.locator("#agenda-key").fill(key);
+    await modalityPage.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await modalityPage.getByRole("button", { name: "Lugares y tarifas" }).click();
+    const modalityDialog = modalityPage.getByRole("dialog", { name: "Lugares y tarifas" });
+    const baseForm = modalityDialog.locator("[data-modality-form]");
+    await baseForm.locator('[name="id"]').selectOption("gabinete");
+    assert.equal(await baseForm.locator('[name="default_price"]').inputValue(), "");
+    await baseForm.locator('[name="default_price"]').fill("40000");
+    await baseForm.getByRole("button", { name: "Guardar modalidad" }).click();
+    await modalityDialog.getByText("Modalidad guardada.", { exact: true }).waitFor();
+    await modalityDialog.getByRole("button", { name: "Por servicio" }).click();
+    const rules = modalityDialog.locator("[data-modality-rules]");
+    await rules.locator('[name="service_id"]').selectOption(service);
+    await rules.locator('[name="modality_id"]').selectOption("gabinete");
+    await rules.locator('[name="active"]').check();
+    await rules.locator('[name="price"]').fill("35000");
+    await rules.locator('[name="duration_minutes"]').fill("45");
+    await rules.locator('[name="space_cost"]').fill("3000");
+    await rules.locator('[name="extra_minutes"]').fill("15");
+    await rules.getByText("Disponibilidad por día", { exact: true }).click();
+    await rules.locator('[name="custom_hours"]').check();
+    const monday = rules.locator(".modality-hours-row").filter({ hasText: "Lunes" });
+    await monday.locator("[data-open]").check();
+    await monday.locator("[data-from]").fill("09:00");
+    await monday.locator("[data-to]").fill("15:00");
+    await rules.getByRole("button", { name: "Guardar configuración" }).click();
+    await modalityDialog.getByText("Configuración guardada.", { exact: true }).waitFor();
+    const modes = await api("admin/modalities?service=" + encodeURIComponent(service), { admin: true });
+    assert.equal(modes.assignments.find(item => item.modality_id === "gabinete").price, 35000);
+    assert.deepEqual(modes.assignments[0].weekly_hours, [{ weekday: 1, open_minute: 540, close_minute: 900 }]);
+    assert.ok(await modalityDialog.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
+    await modalityPage.screenshot({ path: path.join(dir, "modalidades.png") });
+    await modalityDialog.getByRole("button", { name: "Cerrar", exact: true }).last().click();
+    await modalityPage.getByRole("link", { name: "Agenda", exact: true }).click();
+    await modalityPage.getByRole("button", { name: "Nuevo turno", exact: true }).click();
+    const bookingWithMode = modalityPage.locator("#manual-booking");
+    await bookingWithMode.locator("[name=service]").selectOption(service);
+    await bookingWithMode.locator("[name=modality_id]").selectOption("gabinete");
+    assert.equal(await bookingWithMode.locator("[name=agreed_price]").inputValue(), "35000");
+    await bookingWithMode.getByText(/sugeridos · 45 min/).waitFor();
+    await bookingWithMode.locator("[name=agreed_price]").fill("0");
+    assert.equal(await bookingWithMode.locator("[name=agreed_price]").inputValue(), "0");
+    await modalityPage.screenshot({ path: path.join(dir, "modalidad-en-turno.png") });
+    if (process.env.TOSILAB_QA_MODE === "modality-lifecycle") {
+      const nextMonday = shiftDay(day, 7);
+      await api("admin/modalities", { admin: true, payload: { action: "save_rule", service_id: service, modality_id: "casa",
+        active: true, price: null, duration_minutes: 45, direct_cost: null, space_cost: null, commission_bps: null,
+        extra_minutes: 0, weekly_hours: null, revision: 0 } });
+      await bookingWithMode.locator("[name=client_name]").fill("Modalidad ficticia QA");
+      await bookingWithMode.locator("[name=day]").fill(nextMonday);
+      await bookingWithMode.locator("[name=time]").fill("10:00");
+      await bookingWithMode.getByRole("button", { name: "Guardar turno" }).click();
+      await bookingWithMode.waitFor({ state: "hidden" });
+      const row = modalityPage.locator(".slot").filter({ hasText: "Modalidad ficticia QA" });
+      await row.getByRole("button", { name: "Reprogramar" }).click();
+      const editor = modalityPage.locator("#reschedule-booking");
+      await editor.locator("[name=to_modality]").selectOption("casa");
+      await editor.locator("[name=to_time]").fill("11:00");
+      await editor.getByRole("button", { name: "Guardar cambios" }).click();
+      await editor.waitFor({ state: "hidden" });
+      await row.getByText("En mi casa").waitFor();
+      const relocated = (await api("admin?day=" + nextMonday, { admin: true })).rows.find(item => item.client_name === "Modalidad ficticia QA");
+      assert.equal(relocated.modality.agreed_price, 0);
+      assert.equal(relocated.time, "11:00");
+      await modalityPage.getByRole("button", { name: "Nuevo turno", exact: true }).click();
+      await bookingWithMode.locator("[name=client_name]").fill("Sesión anterior ficticia QA");
+      await bookingWithMode.locator("[name=service]").selectOption(service);
+      await bookingWithMode.locator("[name=modality_id]").selectOption("casa");
+      await bookingWithMode.locator("[name=day]").fill(shiftDay(day, -21));
+      await bookingWithMode.locator("[name=time]").fill("10:00");
+      await bookingWithMode.locator("[name=status]").selectOption("completed");
+      await bookingWithMode.getByRole("button", { name: "Registrar sesión" }).click();
+      await bookingWithMode.waitFor({ state: "hidden" });
+      const archived = modalityPage.getByRole("row").filter({ hasText: "Sesión anterior ficticia QA" });
+      await archived.getByText("En mi casa").waitFor();
+      await archived.getByText("Completado").waitFor();
+      await modalityPage.screenshot({ path: path.join(dir, "sesion-realizada.png") });
+      console.log("PASS: modality rescheduling and retrospective session through the real local browser and Worker.");
+      return;
+    }
+    await modalityPage.close();
     async function openTurnera(route) {
       const page = await context.newPage();
       page.on("pageerror", error => errors.push(error.message));
@@ -707,7 +791,40 @@ async function verify(cli, browserType) {
     await admin.locator(`[data-calendar-day="${day}"] .calendar-event[data-state="pending"]`).first().waitFor();
     await bookingDay.getByRole("button", { name: "Confirmar", exact: true }).waitFor();
     assert.equal(await admin.locator('.metric-key[data-summary="pending"] + dd').innerText(), "2");
+    const bookingRow = bookingDay.locator(`[data-appointment="${id}"]`);
+    const newTime = (await api(availability)).available[0];
+    assert.ok(newTime && newTime !== "09:00");
+    const reschedule = admin.locator("#reschedule-booking");
+    async function moveBooking(time) {
+      await bookingRow.getByRole("button", { name: "Reprogramar", exact: true }).click();
+      await reschedule.locator('[name="to_time"]').fill(time);
+      const save = reschedule.getByRole("button", { name: "Guardar cambios" });
+      const box = await reschedule.boundingBox();
+      assert.ok(box && box.width <= admin.viewportSize().width, "reschedule dialog fits the viewport");
+      const note = reschedule.locator('[name="admin_note"]');
+      await note.fill("Observación administrativa ficticia.");
+      if (time === newTime) await admin.screenshot({ path: path.join(dir, "reprogramacion.png") });
+      await save.click();
+      await reschedule.waitFor({ state: "hidden" });
+      await bookingRow.getByText(new RegExp("^" + time)).first().waitFor();
+      const moved = (await api(week, { admin: true })).days[0].rows.find(row => row.id === id);
+      assert.equal(moved.time, time);
+      assert.equal(moved.expires, pending.rows[0].expires);
+    }
+    await moveBooking(newTime);
+    await moveBooking("09:00");
+    await bookingRow.getByRole("button", { name: "Reprogramar", exact: true }).click();
+    await reschedule.getByRole("button", { name: "Guardar cambios" }).waitFor();
+    await reschedule.locator("[data-reschedule-history] summary").click();
+    assert.equal(await reschedule.locator('[name="admin_note"]').inputValue(), "Observación administrativa ficticia.");
+    assert.equal(await reschedule.locator("[data-reschedule-history-list] li").count(), 2);
     const picker = admin.locator("#client-picker");
+    await reschedule.getByRole("button", { name: "Elegir ficha", exact: true }).click();
+    await picker.getByRole("button", { name: /Demo QA/ }).click();
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(await reschedule.locator('[name="client_name"]').inputValue(), "Demo QA");
+    await reschedule.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await reschedule.waitFor({ state: "hidden" });
     await admin.getByRole("button", { name: "Nuevo turno", exact: true }).click();
     const manual = admin.locator("#manual-booking");
     await manual.locator("[name=service] option").filter({ hasText: fixtureCatalog[0].name }).waitFor({ state: "attached" });

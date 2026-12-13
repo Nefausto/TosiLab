@@ -4,6 +4,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ## Fase 1 — Consolidación
 
+**Cierre integral:** [alcance, evidencia y bloqueos concretos](docs/CIERRE-PUBLICACION.md). Prioridad: fijar y probar el candidato único, validar Safari físico y cerrar respaldo, cuotas y reversión antes de publicar. No hay nuevos prototipos ni un nuevo rediseño.
+
 **Checkpoint de revisión (13/12/2026):** [inventario, ramas y evidencia](docs/ESTADO-PROYECTO.md). TOSI-009: preservar los worktrees, revisar Reprogramación/TOSI-031 y Packs por separado y verificar juntos antes de integrar. TOSI-010C/D: comparar la corrección de Enlaces en el iPhone del usuario antes de autorizar su publicación. TOSI-028 y adjuntos: privacidad y permisos antes de salud real. Design Lab descartado.
 
 ### TOSI-009 — Reconciliar árbol local, GitHub y Cloudflare
@@ -332,6 +334,12 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 
 - Verificar la [matriz de consolidación](docs/CONSOLIDATION-STATUS.md) antes de publicar. TOSI-027, TOSI-030, reconciliación de Calendar y TOSI-028 se mantienen como entregas independientes.
 
+### Gestión de turnos: avance posterior al candidato local
+
+- **TOSI-030, implementación local:** edición de fecha, hora, servicio, nombre, ficha y observaciones administrativas. Se conserva el ID, importe acordado y vencimiento; se protegen los vínculos con caja y vouchers. Calendar simulado usa el evento existente. Queda fuera de este módulo la conciliación real de Calendar y los turnos vinculados a packs, que se prueban con sus propios módulos.
+- **TOSI-027, pendiente:** separar contrato y sesiones: un importe por pack, un turno por sesión con horario y un cupo sin turno para cada sesión pendiente de coordinar. Implementar la retención de varias franjas de forma transaccional; no inferir cantidades de packs existentes ni modificar precios históricos. Integrar Agenda, Clientes, Historial, Finanzas y Calendar y probar la conciliación antes de publicar.
+- **Calendar, Biblioteca y TOSI-028, pendientes:** conciliación manual sin eventos duplicados; biblioteca sincronizada entre dispositivos con cambios conservados en SQLite; después Pacientes, Rutinas y Anamnesis. El uso clínico real requiere la revisión específica de privacidad y recuperación. Design Lab descartado.
+
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.
 - Cada mejora funcional debe incluir pruebas pertinentes y registrar su resultado real.
 - Cada modificación aprobada debe quedar registrada en Git; revisar el diff y excluir secretos, bases locales y artefactos generados.
@@ -339,3 +347,9 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 - Actualizar README.md, AUDITORIA.md, ROADMAP.md y CHANGELOG.md cuando el cambio afecte su contenido.
 - No desplegar sin autorización expresa del usuario.
 - Mantener el alcance de la tarea aprobada; solicitar aprobación antes de decisiones técnicas no autorizadas.
+
+### TOSI-031 — Modalidades y lugares de atención
+
+- En desarrollo local: nuevas modalidades privadas en SQLite y configuración por servicio sin duplicar catálogo. Tarifas base: Casa $30.000, A domicilio $45.000 y Gabinete sin valor hasta definirlo ($35.000 o $40.000). Reglas independientes para tarifa, duración, costos directos/espacio, comisión, preparación y horario semanal.
+- Integrado localmente en Nuevo turno, Agenda, Historial y Clientes: selección, acuerdo manual, validación de horarios y traslado, edición y reprogramación con historial, y registro de sesiones ya realizadas. Siguiente: ejercicios, materiales por lugar e interacción con packs multisesión.
+- Después: sumar cobros manuales y gastos reales al libro de Finanzas existente, con deduplicación por turno y operación. Separar previsión, acuerdo, caja y resultado real en Estadísticas. Agregar filtros en Agenda y seguimiento privado en Rutinas cuando se habilite ese módulo. No publicar domicilios ni presentar ejercicios como rehabilitación profesional.

@@ -379,6 +379,29 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .dialog-status { color: var(--muted); padding: 0 24px 16px; }
 .dialog-status[data-kind="error"] { color: var(--field-invalid); }
 .dialog-status:empty { display: none; }
+.reschedule-summary {
+  margin: 0;
+  color: var(--navy);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reschedule-client {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reschedule-client span, .reschedule-hint, .reschedule-history li, .reschedule-form small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.reschedule-client button { min-height: var(--field-height); }
+.reschedule-hint { margin: 0; }
+.reschedule-history { padding-block: 8px; border-top: 1px solid var(--line); }
+.reschedule-history summary { cursor: pointer; font-weight: 700; }
+.reschedule-history ol { margin: 8px 0 0; padding-inline-start: 20px; }
+.reschedule-history li + li { margin-block-start: 6px; }
 
 /* Shared styling for native controls, including fields added by agenda-admin.js. */
 .layout {
@@ -527,3 +550,20 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
   border: 0;
 }
 .panel-topline:has([data-panel-crumb][hidden]) { justify-content: flex-end; }
+
+.modality-switch { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 24px 0; }
+.modality-switch button { min-height: 44px; }
+.modality-switch button[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.panel-dialog .catalog-editor[hidden] { display: none; }
+.modality-hours { border-block-start: 1px solid var(--line); padding-block-start: 10px; }
+.modality-hours summary { cursor: pointer; font-weight: 700; min-height: 44px; align-content: center; }
+.modality-hours fieldset { border: 0; margin: 8px 0 0; padding: 0; min-width: 0; }
+.modality-hours fieldset:disabled { display: none; }
+.modality-hours-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding-block: 8px; }
+.modality-hours-row > :first-child { grid-column: 1 / -1; }
+.modality-hours-row:has([data-open]:not(:checked)) > label:not(.checks) { display: none; }
+@media (max-width: 520px) { .modality-switch { padding-inline: 16px; } }
+.agenda-modality-filter { display: grid; gap: 4px; max-width: 300px; margin-block: 12px; font-size: .85rem; }
+.slot-modality { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: normal; }
+.slot-modality svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+[data-modality-quote] { margin: 0; }

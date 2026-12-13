@@ -1,0 +1,46 @@
+# Cierre integral de TOSI LAB
+
+Estado: candidato local. Basado en `6c73537` y `review/massi-consolidacion`. No desplegado, no subido y sin cambios en otros worktrees.
+
+## Alcance y decisiones
+
+| Módulo | Candidato / bloqueo |
+| --- | --- |
+| Agenda, Historial, Clientes, Servicios y packs, Disponibilidad, Finanzas | Base operativa, incluye precios históricos, cobro manual y caja existente. El catálogo productivo no se sobrescribe ni se reinicializa. |
+| Vouchers, Estadísticas y Captación | Incluidos como flujos administrativos. Analítica pública y envío externo de pruebas desactivados. La emisión manual/exportación en Safari y el rendimiento bajo volumen productivo siguen sujetos a validación. |
+| Biblioteca de ejercicios | Consulta autenticada de 400 entradas. El paquete operativo y la vista integral no habilitan el editor de prototipo ni una ficha clínica. |
+| TOSI-030 y TOSI-031 | Integradas desde `b390a15`: edición, reprogramación, franjas, traslados, tarifa histórica y sesiones pasadas. Las comprobaciones de Agenda/Historial no implican que estén implementados gastos reales ni estadísticas por modalidad. |
+| Packs multisesión | No incorporar todavía `27e8ddf`. Protege la retención atómica, pero carece del circuito completo de cancelación/consumo y cobro único, y no comparte el cálculo de traslados de TOSI-031. Su API no se registra en el Worker de este candidato. Catálogo de packs preservado. |
+| Google Calendar | Transporte existente, simulado en regresión. Reprogramación actualiza el ID existente. No hay conciliación manual habilitada; antes de hacerlo faltan prueba aislada y procedimiento de detección de ambiguos/duplicados. No reenviar turnos reales. |
+| Pacientes, Rutinas, Anamnesis | No se registran rutas de escritura de fichas ni se empaquetan adjuntos reales. La revisión de privacidad, permisos individuales, retención, alcance profesional y recuperación no está cerrada. |
+| Mini Tosi y SEO | Conservados el dominio oficial, canónicas y Open Graph, la turnera nueva y la geometría aprobada en iPhone en `290ba9a`. Retirada la miniatura de la ubicación anterior; mantienen prioridad los precios y snapshots de producción. |
+
+## Dirección comercial
+
+`business-location.cjs` contiene **Calle 16 N.º 1302, esquina 59, La Plata, Buenos Aires**, el [enlace de Google Maps](https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9) y el pin que devuelve la ficha de TosiLab. El HTML inicial incluye dirección, enlaces y JSON-LD. Para futuras ediciones, ejecutar `node business-location.cjs --write` y luego `node --test business-location.test.cjs`. El gabinete aparece identificado como espacio comercial, sin asignar su dirección a Casa, A domicilio ni registros antiguos.
+
+Los mensajes de WhatsApp, confirmaciones, plantillas, vouchers y Calendar no contenían la ubicación anterior. Se mantienen sin una dirección automática: no todos los turnos corresponden al gabinete. No se modifican documentos emitidos, registros históricos ni la ficha existente de Google Maps.
+
+## Vista integral (un solo puerto)
+
+Usar Node.js 22.13+ y Wrangler 4.171.0. Desde este checkout limpio, con Wrangler disponible en el PATH de npm o `TOSILAB_WRANGLER_CLI` apuntando a su binario, definir `TOSILAB_PREVIEW_KEY` como una clave de demostración exclusiva, de 16 o más caracteres alfanuméricos, y ejecutar:
+
+```powershell
+node preview-integral.cjs 192.168.100.3 5442
+```
+
+Sustituir por la IPv4 privada de la PC; sin argumentos solo abre loopback. Computadora e iPhone usan la misma dirección del servidor y el panel está en `/agenda`. No redirigir puertos del router. El panel requiere esa clave ficticia. La vista sustituye WhatsApp, enlaces de contacto y mapa externo por un destino local; no carga Calendar real. Las bases se crean de cero en `.wrangler/integral-fixture-*`; no copiar SQLite productiva. Detener con Ctrl+C en un arranque interactivo.
+
+## Evidencia y puertas pendientes
+
+- Ubicación: cuatro pruebas del HTML; búsqueda del enlace anterior, coordenadas históricas y dirección anterior en fuentes activas; el enlace nuevo devuelve HTTP 302 a la ficha de TosiLab. No se publicaron cambios.
+- Operación: 125 pruebas Node en la primera integración de TOSI-031, más verificación específica de la dirección del gabinete; validación Workerd/Chromium de cambio de modalidad y sesión pasada. Ambas bases históricas de ensayo pasaron migración interrumpida, reinicio y restauración. Las corridas TOSI-026 no se repiten: corresponden a otro SHA.
+- Vista: /, /enlaces, /masajes y /agenda disponibles en LAN; sin clave la API de administración devuelve 401; con clave ficticia valida. Packs, Anamnesis, analítica pública y rutas de credenciales no habilitadas.
+- Antes de certificar: cerrar regresión y visuales del SHA definitivo, prueba real de Safari/VoiceOver, cuotas de la cuenta, aislamiento de secretos, verificación del respaldo productivo y reversión. Ver [PANEL-PRODUCCION.md](PANEL-PRODUCCION.md) y [PREPROD-RUNBOOK.md](PREPROD-RUNBOOK.md).
+
+## Puertas de publicación y reversión
+
+1. Fijar el SHA probado y el inventario de rutas. Validar la disponibilidad de Workers, Durable Objects, solicitudes y SQLite con el propietario desde su cuenta, sin contratar ni ampliar permisos.
+2. Obtener autorización específica para la exportación del SQLite productivo. Guardar la copia privada fuera de Git y del workspace compartido, con checksum, origen y fecha. Verificar integridad y claves foráneas con acceso autorizado, sin imprimir registros. Confirmar que se pueden restaurar de forma privada los conteos de Agenda, caja y vouchers.
+3. Antes de autorizar tráfico: verificar que las migraciones son aditivas, ensayarlas sobre fixtures, tomar un punto de recuperación con control de escrituras y registrar el Worker activo que servirá de reversión. Revertir código no revierte SQLite ni Calendar.
+4. Habilitar solo tras la aprobación explícita del alcance y SHA. Si fallan las comprobaciones de HTTPS, acceso privado, catálogo o disponibilidad, detener la salida y revertir el Worker; no restaurar SQLite o borrar eventos como efecto automático. No crear recursos remotos de staging, migrar ni hacer despliegues ahora.

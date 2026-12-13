@@ -4,6 +4,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Documentación
 
+- [Cierre integral](docs/CIERRE-PUBLICACION.md): dirección comercial, decisiones de alcance, vista conjunta en LAN y puertas de publicación.
+
 - [Estado del proyecto para Massi](docs/ESTADO-PROYECTO.md): módulos, ramas, pruebas, migraciones y arranque local seguro.
 
 - [AGENTS.md](AGENTS.md): reglas permanentes para agentes y colaboradores.
@@ -20,7 +22,11 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **TOSI-031 · Modalidades:** Agenda permite crear, editar y reprogramar por modalidad y registrar una sesión ya realizada. Se preserva el importe acordado, se validan horarios y traslados y no se registran cobros automáticamente. Ver [alcance y pendientes](docs/MODALIDADES-ATENCION.md).
+
 - **Salida del panel operativo:** ver el [inventario por módulo y los controles de publicación](docs/PANEL-PRODUCCION.md). El menú conserva Gestión, Comercial y Análisis también en móvil. Pacientes y Rutinas se marca en desarrollo y solo ofrece la biblioteca de consulta hasta disponer de persistencia compartida y revisión de privacidad.
+
+- **TOSI-030 · Reprogramación:** Agenda permite editar fecha, hora, servicio, nombre, ficha y observaciones administrativas de turnos activos. Cambiar el servicio toma su duración de catálogo, pero conserva el importe acordado; un turno con movimientos no permite sustituir servicio ni ficha desde el editor. Disponibilidad y auditoría se guardan en la misma transacción. Ver [uso y recuperación](AGENDA.md#reprogramar-un-turno). Sin publicación en Cloudflare.
 
 - **TOSI-026 · Candidato local de cambios aprobados:** sobre `4f896d7`, incorpora selección directa en la turnera, importes históricos y potenciales, campañas, finanzas y edición/fechas de vouchers. Corrige el contraste del número del día en Agenda. Agenda incluye la Biblioteca de ejercicios (400 entradas, búsqueda y filtros anatómicos). Las altas, ediciones y bajas de ejercicios se guardan en el navegador, no en SQLite ni entre dispositivos. Pacientes y Rutinas sigue como demo local con datos ficticios. Design Lab y anamnesis/adjuntos excluidos. Catálogo comercial aprobado disponible como carga explícita para una base de prueba; no se copió la base previa ni se publicó.
 - **Verificación del candidato:** 114 pruebas Node, Chromium/Wrangler con WhatsApp interceptado, QR de campaña, integridad y restauración; dos migraciones históricas ficticias; axe-core sin infracciones de contraste en Agenda a 320/390/768/1024/1440 px. Verificados 15 servicios por el cargador local y ausencia de anamnesis en interfaz y API. Los perfiles prolongados anteriores no certifican este candidato.

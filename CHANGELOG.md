@@ -2,12 +2,33 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Cierre integral local
+- Nueva dirección comercial en Inicio, Enlaces, Masajes y la configuración de Agenda. Se conserva el contacto de Mini Tosi aprobado en el iPhone y se retira la miniatura del lugar anterior.
+- Reprogramación y modalidades integradas; vista en una sola URL con Worker local y SQLite ficticia. Los criterios que faltan y los módulos deshabilitados se documentan en [docs/CIERRE-PUBLICACION.md](docs/CIERRE-PUBLICACION.md).
+
 ## 2026-12-13: checkpoint de revisión para Massi
 - Inventario de módulos, ramas independientes y ejecución local en [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md). La regresión de la base operativa aprobó 114/114 y se verificaron los informes existentes de TOSI-026 sin repetir las corridas.
 - El ajuste de Mini Tosi parte de la versión publicada, con diagnóstico exclusivo de desarrollo. Queda separado hasta la revisión en iPhone. No se incluyó el Design Lab ni se desplegó a Cloudflare.
 
+## TOSI-031 · Edición de modalidad y registro retrospectivo
+- Reprogramación conserva el ID y el importe acordado al cambiar de lugar. Verifica la franja y el traslado, y deja el snapshot anterior en la auditoría.
+- Las sesiones ya realizadas se registran directamente en Historial, sin retener horarios, generar cobros ni crear eventos de Calendar. No se desplegó.
+- 122 pruebas Node, dos migraciones/restauraciones con bases ficticias y recorridos de Chromium/workerd aprobados.
+
+## TOSI-031 · Configuración local de modalidades
+- Gestión privada de modalidades y reglas por servicio en SQLite, con Casa y A domicilio precargadas y Gabinete sin precio hasta decisión administrativa. No altera la disponibilidad ni las tarifas de turnos existentes, no genera cobros y no se publicó.
+- 115 pruebas Node, dos migraciones históricas con restauración y recorrido de configuración en Chromium/Wrangler con datos ficticios.
+
+## TOSI-031 · Modalidad en turnos nuevos
+- Agenda guarda modalidad, tarifa sugerida, importe acordado y costos previstos al reservar. Valida franjas y traslado antes y después; Historial y Clientes muestran el lugar histórico. Los turnos sin modalidad conservan «Sin especificar». No se registra ningún cobro por completar una sesión.
+- Pruebas de importes históricos, gratuidad, cambios de tarifa y desactivación, traslados, fechas y privacidad. Continúan pendientes la edición y reprogramación con modalidad, las sesiones retrospectivas, packs, la caja desglosada y Estadísticas. Sin despliegue.
+
 ## Preparación del panel operativo
 - Menú agrupado en escritorio y móvil. Pacientes y Rutinas indica que está en desarrollo y abre la biblioteca de consulta; se retiran las acciones de edición solo por navegador del paquete operativo. Producción no modificada.
+
+## TOSI-030 · Reprogramación local
+- Editor privado de turnos activos con disponibilidad validada al guardar, duración de catálogo, ficha y observaciones administrativas. Conserva identificador, vencimiento e importe; protege los vínculos con caja y vouchers.
+- Auditoría transaccional y Calendar simulado sobre el evento existente. 118 pruebas Node, restauración de dos bases ficticias y regresión Chromium/Wrangler a 390 y 1440 px aprobadas. Sin publicación en Cloudflare.
 
 ## Candidato local de cambios aprobados
 - Turnera con búsqueda y categorías visibles, sin Plan de atención; disponibilidad y consulta por Voucher conservadas.

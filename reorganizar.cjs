@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const mascot = require("./assets/mascot/frames.json");
 const { exerciseDemoAssets } = require("./ejercicios-demo-assets.cjs");
-const { publicPages, renderBusinessLocation } = require("./business-location.cjs");
+const { locationPages, renderBusinessLocation } = require("./business-location.cjs");
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || args[0] !== "--staging")) throw new Error("Expected --staging or no arguments");
@@ -26,6 +26,7 @@ if (!staging) files.push("sitemap.xml", "robots.txt", "_headers");
 const sink = "/qa-contact";
 function stagingHtml(markup) {
   return markup
+    .replace(" data-local-exercises", "")
     .replace(/<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g, "")
     .replace(/^\s*<link [^\n]*https:\/\/fonts\.[^\n]*\r?\n/gm, "\n")
     .replace(/https?:\/\/[^\s"'<>]+/g, value => {
@@ -54,13 +55,13 @@ function stagingText(file, code) {
   return code;
 }
 
-const locationPages = new Map(publicPages.map(file => [
+const locationTexts = new Map(locationPages.map(file => [
   file, renderBusinessLocation(fs.readFileSync(path.join(__dirname, file), "utf8"))
 ]));
 const stagingTexts = new Map();
 if (staging) {
   for (const file of files.filter(file => /\.(?:html|js|css)$/.test(file))) {
-    const content = stagingText(file, locationPages.get(file) ?? fs.readFileSync(path.join(__dirname, file), "utf8"));
+    const content = stagingText(file, locationTexts.get(file) ?? fs.readFileSync(path.join(__dirname, file), "utf8"));
     const checked = content.replaceAll("http://www.w3.org/2000/svg", "");
     if (/https?:\/\/|\b(?:mailto|tel):|\b(?:href|src|action)=["']\/\//i.test(checked)) {
       throw new Error("Review residual destinations in staging asset " + file);
@@ -75,10 +76,10 @@ for (const file of files) {
   const source = path.join(__dirname, file);
   if (stagingTexts.has(file)) {
     fs.writeFileSync(destination, stagingTexts.get(file));
-  } else if (locationPages.has(file)) {
-    fs.writeFileSync(destination, locationPages.get(file));
   } else if (!staging && file === "agenda.html") {
-    fs.writeFileSync(destination, fs.readFileSync(source, "utf8").replace(" data-local-exercises", ""));
+    fs.writeFileSync(destination, locationTexts.get(file).replace(" data-local-exercises", ""));
+  } else if (locationTexts.has(file)) {
+    fs.writeFileSync(destination, locationTexts.get(file));
   } else {
     fs.copyFileSync(source, destination);
   }
@@ -92,7 +93,7 @@ if (staging) {
 }
 
 const exercises = fs.readFileSync(path.join(__dirname, "ejercicios-demo.html"), "utf8");
-const exerciseMarkup = staging ? exercises : exercises.replace('<html lang="es-AR">', '<html lang="es-AR" data-library-only>');
+const exerciseMarkup = exercises.replace('<html lang="es-AR">', '<html lang="es-AR" data-library-only>');
 for (const [name, content] of Object.entries(exerciseDemoAssets(exerciseMarkup))) {
   fs.writeFileSync(path.join(output, name), content);
   files.push(name);

@@ -7,6 +7,7 @@ const { createFinance, migrateFinance } = require("./agenda-finance.js");
 const { createFollowups, migrateFollowups } = require("./agenda-followups.js");
 const { initFunnel, createFunnel, isLoopback } = require("./agenda-funnel.js");
 const { migratePlanning, createPlanning, observedGoals, validId: validGoalId } = require("./agenda-planning.js");
+const { migrateModalities, createModalities } = require("./agenda-modalities.js");
 
 const holdMinutes = 30;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
@@ -136,7 +137,8 @@ function addDays(day, count) {
 
 function intervalFromRow(row) {
   if (row.start_at_ms != null && row.end_at_ms != null && Number.isFinite(Number(row.start_at_ms)) && Number.isFinite(Number(row.end_at_ms))) {
-    return { start: Number(row.start_at_ms), end: Number(row.end_at_ms), prep: Number(row.prep_minutes_snapshot) || 0 };
+    return { start: Number(row.start_at_ms), end: Number(row.end_at_ms), prep: Number(row.prep_minutes_snapshot) || 0,
+      before: Number(row.travel_before_minutes) || 0 };
   }
   const startMinute = timeToMinutes(row.time);
   const start = localTimeToEpoch(row.day, startMinute);
@@ -144,8 +146,8 @@ function intervalFromRow(row) {
 }
 
 function intervalsConflict(candidate, existing) {
-  if (candidate.start >= existing.start) return candidate.start < existing.end + existing.prep * 60000;
-  return candidate.end + candidate.prep * 60000 > existing.start;
+  if (candidate.start >= existing.start) return candidate.start - (candidate.before ?? 0) * 60000 < existing.end + existing.prep * 60000;
+  return candidate.end + candidate.prep * 60000 > existing.start - (existing.before ?? 0) * 60000;
 }
 
 function overlapsAny(candidate, rows) {
@@ -221,6 +223,18 @@ function cleanExpiredState(database, now, limits = defaultRateLimits, retentionM
     database.prepare(`DELETE FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id IN (
       SELECT h.id FROM appointment_history h WHERE h.status IN ('completed', 'cancelled', 'no_show', 'expired')
         AND h.updated_at IS NOT NULL AND h.updated_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
+    )`).run(now - retentionMs);
+    database.prepare(`DELETE FROM agenda_booking_modalities WHERE booking_id IN (
+      SELECT h.id FROM appointment_history h WHERE h.updated_at IS NOT NULL AND h.updated_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
+    )`).run(now - retentionMs);
+    database.prepare(`DELETE FROM appointment_schedule_history WHERE appointment_id IN (
+      SELECT h.id FROM appointment_history h WHERE h.updated_at IS NOT NULL AND h.updated_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
+    )`).run(now - retentionMs);
+    database.prepare(`DELETE FROM appointment_admin_notes WHERE appointment_id IN (
+      SELECT h.id FROM appointment_history h WHERE h.updated_at IS NOT NULL AND h.updated_at <= ?
         AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
     )`).run(now - retentionMs);
     database.prepare(`DELETE FROM appointment_history WHERE status IN ('completed', 'cancelled', 'no_show', 'expired')
@@ -330,7 +344,23 @@ function createAgenda(database, adminKey, options = {}) {
       service_price_snapshot INTEGER, service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER,
       start_at_ms INTEGER, end_at_ms INTEGER, prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS appointment_schedule_history (
+      sequence INTEGER PRIMARY KEY,
+      appointment_id TEXT NOT NULL,
+      previous_day TEXT NOT NULL, previous_time TEXT NOT NULL,
+      next_day TEXT NOT NULL, next_time TEXT NOT NULL,
+      changed_at INTEGER NOT NULL,
+      changes TEXT
+    );
+    CREATE INDEX IF NOT EXISTS schedule_history_by_appointment ON appointment_schedule_history (appointment_id);
+    CREATE TABLE IF NOT EXISTS appointment_admin_notes (
+      appointment_id TEXT PRIMARY KEY NOT NULL,
+      note TEXT NOT NULL
+    );
   `);
+  if (!database.prepare("PRAGMA table_info(appointment_schedule_history)").all().some(column => column.name === "changes")) {
+    database.exec("ALTER TABLE appointment_schedule_history ADD COLUMN changes TEXT");
+  }
   if (!database.prepare("PRAGMA table_info(appointments)").all().some(column => column.name === "origin_key")) {
     database.exec("ALTER TABLE appointments ADD COLUMN origin_key TEXT");
   }
@@ -454,6 +484,8 @@ function createAgenda(database, adminKey, options = {}) {
     // Analytics must not prevent Agenda from starting.
   }
   migratePlanning(database, transact, now());
+  migrateModalities(database, transact, now());
+  const modalities = createModalities(database, transact);
   const planning = createPlanning(database, transact, validDay, (from, to, clock) => {
     const period = parsePeriod(new URLSearchParams({ period: "custom", from, to }), clock.day);
     let funnelData;
@@ -476,9 +508,17 @@ function createAgenda(database, adminKey, options = {}) {
   const setPrice = database.prepare("UPDATE booking_catalog SET price = ?, price_mode = ? WHERE id = ?");
   const requestedService = database.prepare(`SELECT id, name, price, price_mode, duration_minutes, service_type, booking_mode FROM booking_catalog
     WHERE id = ? AND active = 1 AND archived = 0 AND (show_in_booking = 1 OR ? = 1)`);
+  const adminNote = database.prepare("SELECT note FROM appointment_admin_notes WHERE appointment_id = ?");
+  const bookingEdits = database.prepare(`SELECT sequence, previous_day, previous_time, next_day, next_time, changed_at, changes
+    FROM appointment_schedule_history WHERE appointment_id = ? ORDER BY sequence DESC LIMIT 20`);
+  const bookingHasLedger = database.prepare(`SELECT 1 FROM agenda_finance_accounts WHERE booking_id = ?
+    UNION ALL SELECT 1 FROM agenda_finance_movements WHERE booking_id = ?
+    UNION ALL SELECT 1 FROM agenda_voucher_events WHERE booking_id = ? LIMIT 1`);
   const dayRows = database.prepare(`SELECT id, day, time, status, expires, record_type, created_at, updated_at, service_id, service_name_snapshot,
     service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
-    start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, client_id FROM appointments WHERE day = ? ORDER BY time`);
+    start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, client_id,
+    (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointments.id) AS travel_before_minutes
+    FROM appointments WHERE day = ? ORDER BY time`);
   const insert = database.prepare(`INSERT OR IGNORE INTO appointments
     (id, day, time, status, expires, origin_key, record_type, created_at, updated_at, service_id, service_name_snapshot,
      service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
@@ -540,6 +580,13 @@ function createAgenda(database, adminKey, options = {}) {
     return dayRows.all(day).filter(row => row.status === "confirmed" || row.status === "blocked" ||
       (row.status === "pending" && (row.expires == null || Number(row.expires) > at)));
   }
+  function bookingFits(day, minute, duration, prep, before, mode, hours = hoursFor(day)) {
+    if (hours.closed || minute - before < hours.open_minute || minute + duration + prep > hours.close_minute) return false;
+    if (!mode?.hours) return true;
+    const weekday = new Date(day + "T00:00:00Z").getUTCDay();
+    const range = mode.hours.find(item => item.weekday === weekday);
+    return Boolean(range && minute - before >= range.open_minute && minute + duration + prep <= range.close_minute);
+  }
   function publicSlots(day, service, at, settings = agendaSettings()) {
     if (!service || service.booking_mode !== "appointment" || !Number.isInteger(service.duration_minutes)) {
       return { slots: [], reason: service?.booking_mode === "inquiry" ? "inquiry" : "duration_missing" };
@@ -567,6 +614,7 @@ function createAgenda(database, adminKey, options = {}) {
     const hold = url.pathname === "/api/agenda/hold";
     const publicCatalog = url.pathname === "/api/agenda/catalog";
     const adminCatalog = url.pathname === "/api/agenda/admin/catalog";
+    const adminModalities = url.pathname === "/api/agenda/admin/modalities";
     const adminSettings = url.pathname === "/api/agenda/admin/settings";
     const adminHistory = url.pathname === "/api/agenda/admin/history";
     const adminStatistics = url.pathname === "/api/agenda/admin/statistics";
@@ -591,7 +639,7 @@ function createAgenda(database, adminKey, options = {}) {
         return json(response, result.status, result.body);
       } catch { return json(response, 503, { error: "funnel_unavailable" }); }
     }
-    const adminOperation = admin || adminCatalog || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning;
+    const adminOperation = admin || adminCatalog || adminModalities || adminSettings || adminHistory || adminStatistics || adminClients || adminAttribution || adminFinance || adminVouchers || adminFollowups || adminFunnel || adminPlanning;
     if (!adminOperation && !availability && !hold && !publicCatalog) {
       return json(response, 404, { error: "not_found" });
     }
@@ -649,10 +697,20 @@ function createAgenda(database, adminKey, options = {}) {
     } catch {
       return json(response, 400, { error: "input" });
     }
+    if (adminModalities) {
+      const result = get ? modalities.read(url.searchParams) : modalities.write(input, requestNow);
+      return json(response, result.status, result.body);
+    }
     if (adminClients) {
       const result = get ? clients.list(url.searchParams, requestNow) : clients.write(input, requestNow);
       if (get && result.status === 200 && result.body.history && !url.searchParams.has("after")) {
         result.body.finance = finance.clientSummary(result.body.client.id);
+      }
+      if (get && result.status === 200 && result.body.history) {
+        for (const item of result.body.history) {
+          const mode = modalities.snapshot(item.id);
+          if (mode) item.modality = mode;
+        }
       }
       return json(response, result.status, result.body);
     }
@@ -699,15 +757,21 @@ function createAgenda(database, adminKey, options = {}) {
       const to = url.searchParams.get("to") || "";
       const service = url.searchParams.get("service") || "";
       const status = url.searchParams.get("status") || "";
+      const mode = url.searchParams.get("modality") || "";
+      const clientQuery = url.searchParams.get("client")?.trim() || "";
       const allowedStatuses = ["pending", "confirmed", "blocked", "completed", "cancelled", "no_show", "expired"];
       if ((from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to) ||
-          service.length > 128 || (status && !allowedStatuses.includes(status))) return json(response, 400, { error: "filter" });
+          service.length > 128 || mode.length > 100 || clientQuery.length > 80 ||
+          (status && !allowedStatuses.includes(status))) return json(response, 400, { error: "filter" });
       const clauses = [];
       const params = [];
       if (from) { clauses.push("day >= ?"); params.push(from); }
       if (to) { clauses.push("day <= ?"); params.push(to); }
       if (service) { clauses.push("service_id = ?"); params.push(service); }
       if (status) { clauses.push("status = ?"); params.push(status); }
+      if (mode === "unspecified") clauses.push("record_type = 'booking' AND id NOT IN (SELECT booking_id FROM agenda_booking_modalities)");
+      else if (mode) { clauses.push("id IN (SELECT booking_id FROM agenda_booking_modalities WHERE modality_id = ?)"); params.push(mode); }
+      if (clientQuery) { clauses.push("instr(lower(COALESCE(client_name, '')), lower(?)) > 0"); params.push(clientQuery); }
       const where = clauses.length ? "WHERE " + clauses.join(" AND ") : "";
       const historySource = `(
           SELECT id, day, time, status, record_type, created_at, updated_at, service_id,
@@ -740,14 +804,16 @@ function createAgenda(database, adminKey, options = {}) {
           const interval = intervalFromRow(row);
           const duration = row.service_duration_snapshot ?? (row.start_at_ms != null && row.end_at_ms != null
             ? Math.round((Number(row.end_at_ms) - Number(row.start_at_ms)) / 60000) : null);
-          return { ...row, start_time: row.time, duration_minutes: duration,
+          const modality = modalities.snapshot(row.id);
+          return { ...row, ...(modality ? { modality } : {}), start_time: row.time, duration_minutes: duration,
             end_time: duration == null ? null : duration === 1440 ? "24:00" : partsAt(interval.end, agendaSettings().timezone).time };
         });
       const services = database.prepare(`SELECT service_id AS id, service_name_snapshot AS name FROM (
         SELECT service_id, service_name_snapshot FROM appointments
         UNION ALL SELECT service_id, service_name_snapshot FROM appointment_history
       ) WHERE service_id IS NOT NULL GROUP BY service_id, service_name_snapshot ORDER BY name`).all();
-      return json(response, 200, { rows, services, limit: 200, summary });
+      return json(response, 200, { rows, services, modalities: modalities.read(new URLSearchParams()).body.modalities,
+        limit: 200, summary });
     }
     if (adminSettings) {
       if (get) return json(response, 200, { settings: agendaSettings(), weekly_hours: weeklyHours(), exceptions: exceptions() });
@@ -876,12 +942,28 @@ function createAgenda(database, adminKey, options = {}) {
     const maxDay = addDays(today, 30);
     if (!admin && day > maxDay) return json(response, 400, { error: "day" });
 
+    if (admin && get && url.searchParams.has("booking_edits")) {
+      const bookingId = url.searchParams.get("booking_edits");
+      const found = database.prepare(`SELECT 1 FROM appointments WHERE id = ? AND day = ? AND record_type = 'booking'
+        UNION ALL SELECT 1 FROM appointment_history WHERE id = ? AND day = ? AND record_type = 'booking' LIMIT 1`)
+        .all(bookingId, day, bookingId, day)[0];
+      if (!found) return json(response, 404, { error: "client_not_found" });
+      return json(response, 200, {
+        note: adminNote.all(bookingId)[0]?.note ?? "",
+        changes: bookingEdits.all(bookingId).map(row => ({ ...row, changes: row.changes ? JSON.parse(row.changes) : null })),
+        protected: Boolean(bookingHasLedger.all(bookingId, bookingId, bookingId)[0])
+      });
+    }
+
     function dayView(date) {
       const hours = hoursFor(date);
-      const rows = activeRows(date, requestNow).map(({ client_name, client_id, ...row }) => {
-        const range = intervalFromRow(row);
+      const occupancy = activeRows(date, requestNow);
+      const rows = occupancy.map(({ client_name, client_id, travel_before_minutes, ...row }) => {
+        const range = intervalFromRow({ ...row, travel_before_minutes });
+        const modality = admin && modalities.snapshot(row.id);
         const duration = row.service_duration_snapshot == null ? Math.round((range.end - range.start) / 60000) : Number(row.service_duration_snapshot);
         return { ...row, ...(admin && client_name ? { client_name } : {}), ...(admin && client_id ? { client_id } : {}),
+          ...(modality ? { modality } : {}),
           start_time: partsAt(range.start, settings.timezone).time,
           end_time: duration === 1440 ? "24:00" : partsAt(range.end, settings.timezone).time, duration_minutes: duration,
           legacy_duration: row.start_at_ms == null || row.end_at_ms == null };
@@ -902,7 +984,7 @@ function createAgenda(database, adminKey, options = {}) {
             if (endMinute > close) continue;
             const end = localTimeToEpoch(date, endMinute, settings.timezone);
             if (end == null || partsAt(end - 1, settings.timezone).day !== date) continue;
-            if (!overlapsAny({ start, end, prep: 0 }, rows)) quickBlocks[duration].push({ time, end_time: minutesToTime(endMinute) });
+            if (!overlapsAny({ start, end, prep: 0 }, occupancy)) quickBlocks[duration].push({ time, end_time: minutesToTime(endMinute) });
           }
         }
       }
@@ -925,7 +1007,7 @@ function createAgenda(database, adminKey, options = {}) {
           if (["confirmed", "pending", "blocked"].includes(row.status)) day.summary[row.status]++;
         }
       }
-      return json(response, 200, { days });
+      return json(response, 200, { days, modalities: modalities.read(new URLSearchParams()).body.modalities });
     }
     if (get && availability) {
       const serviceId = url.searchParams.get("service");
@@ -937,6 +1019,114 @@ function createAgenda(database, adminKey, options = {}) {
         duration_minutes: service?.duration_minutes ?? null, reason: result.reason });
     }
     if (get) return json(response, 200, dayView(day));
+
+    if (admin && action === "rescheduleBooking") {
+      const { to_day: targetDay, to_time: targetTime, previous_time: previousTime,
+        to_service: serviceId, to_client_id: clientId, client_name: clientName, admin_note: note,
+        expected_updated_at: expectedUpdate, expected_client_id: expectedClient, to_modality: toMode,
+        modality_revision: modeRevision, rule_revision: ruleRevision } = input;
+      const minute = timeToMinutes(targetTime);
+      if (typeof id !== "string" || !validDay(targetDay) || timeToMinutes(previousTime) == null ||
+          minute == null || minute % 5) return json(response, 400, { error: "slot" });
+      if ((serviceId !== undefined && (typeof serviceId !== "string" || !serviceId || serviceId.length > 100)) ||
+          (clientId != null && (typeof clientId !== "string" || !clientId || clientId.length > 100)) ||
+          (toMode != null && (typeof toMode !== "string" || !toMode || toMode.length > 100))) {
+        return json(response, 400, { error: "input" });
+      }
+      const name = clientName === undefined ? undefined : normalizeClientName(clientName);
+      if (name === null) return json(response, 400, { error: "client_name" });
+      if (note !== undefined && (typeof note !== "string" || note.length > 500 ||
+          /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\p{Cf}]/u.test(note))) {
+        return json(response, 400, { error: "admin_note" });
+      }
+      const result = transactionSync(database, () => {
+        const row = database.prepare(`SELECT * FROM appointments WHERE id = ? AND day = ? AND time = ?
+          AND record_type = 'booking' AND (status = 'confirmed' OR (status = 'pending' AND expires > ?))`)
+          .all(id, day, previousTime, requestNow)[0];
+        if (!row) return { error: "booking_not_editable" };
+        if ((expectedUpdate !== undefined && expectedUpdate !== row.updated_at) ||
+            (expectedClient !== undefined && expectedClient !== row.client_id)) return { error: "booking_stale" };
+        const moved = day !== targetDay || previousTime !== targetTime;
+        const serviceChanged = serviceId !== undefined && serviceId !== row.service_id;
+        const clientChanged = clientId !== undefined && clientId !== row.client_id;
+        const nameChanged = name !== undefined && name !== row.client_name;
+        if ((serviceChanged || clientChanged) && bookingHasLedger.all(id, id, id)[0]) return { error: "booking_ledger_link" };
+        if (clientChanged && clientId !== null && !clients.active(clientId)) return { error: "client_conflict" };
+        const service = serviceChanged ? requestedService.all(serviceId, 1)[0] : null;
+        if (serviceChanged && (!service || service.booking_mode !== "appointment" || service.service_type === "gift_card")) {
+          return { error: "service_unavailable" };
+        }
+        const previousMode = modalities.snapshot(id);
+        const targetMode = toMode === undefined ? previousMode?.modality_id ?? null : toMode;
+        const modeChanged = targetMode !== (previousMode?.modality_id ?? null);
+        const replaceMode = modeChanged || (serviceChanged && targetMode !== null);
+        const changeInterval = moved || serviceChanged || modeChanged;
+        const targetService = service?.id ?? row.service_id;
+        const targetRule = targetMode && changeInterval ? modalities.availability(targetService, targetMode) : null;
+        if (targetMode && changeInterval && !targetRule) return { error: "modality_not_found" };
+        if (targetRule && ((modeRevision !== undefined && modeRevision !== targetRule.modality_revision) ||
+            (ruleRevision !== undefined && ruleRevision !== targetRule.revision))) return { error: "modality_conflict" };
+        const baseDuration = serviceChanged ? service.duration_minutes : row.service_duration_snapshot;
+        const newMode = targetMode && replaceMode ? modalities.resolve(targetService, targetMode, undefined, baseDuration) : null;
+        if (newMode?.error) return { error: newMode.error };
+        if (newMode) {
+          if (row.service_price_mode_snapshot !== "free" &&
+              (row.service_price_mode_snapshot !== "fixed" || row.service_price_snapshot == null)) return { error: "modality_agreement_missing" };
+          newMode.agreed = row.service_price_mode_snapshot === "free" ? 0 : row.service_price_snapshot;
+        }
+        const duration = newMode ? newMode.duration : baseDuration;
+        const oldNote = note === undefined ? "" : adminNote.all(id)[0]?.note ?? "";
+        const noteChanged = note !== undefined && note.trim() !== oldNote;
+        if (!changeInterval && !clientChanged && !nameChanged && !noteChanged) {
+          return { ok: true, id, changed: false };
+        }
+        const before = replaceMode ? newMode?.travel_minutes ?? 0 : previousMode?.travel_minutes ?? 0;
+        const prep = replaceMode ? settings.preparation_minutes + before + (newMode?.extra_minutes ?? 0) : row.prep_minutes_snapshot;
+        let start = row.start_at_ms, end = row.end_at_ms;
+        if (changeInterval) {
+          if (!Number.isInteger(duration) || duration <= 0) return { error: "duration_missing" };
+          if (!bookingFits(targetDay, minute, duration, prep, before, targetRule)) return { error: "unavailable" };
+          start = localTimeToEpoch(targetDay, minute, settings.timezone);
+          end = localTimeToEpoch(targetDay, minute + duration, settings.timezone);
+          if (start == null || end == null || start <= requestNow ||
+              partsAt(end - 1, settings.timezone).day !== targetDay ||
+              overlapsAny({ start, end, prep, before }, activeRows(targetDay, requestNow).filter(entry => entry.id !== id))) {
+            return { error: "unavailable" };
+          }
+        }
+        database.prepare(`UPDATE appointments SET day = ?, time = ?, start_at_ms = ?, end_at_ms = ?, updated_at = ?,
+          service_id = ?, service_name_snapshot = ?, service_duration_snapshot = ?, client_id = ?, client_name = ?,
+          prep_minutes_snapshot = ? WHERE id = ?`)
+          .run(targetDay, targetTime, start, end, Math.max(requestNow, (row.updated_at ?? 0) + 1),
+            service ? service.id : row.service_id, service ? service.name : row.service_name_snapshot,
+            duration, clientChanged ? clientId : row.client_id, nameChanged ? name : row.client_name, prep, id);
+        if (newMode) modalities.record(id, newMode);
+        else if (replaceMode) modalities.remove(id);
+        if (noteChanged) {
+          const value = note.trim();
+          if (value) database.prepare(`INSERT INTO appointment_admin_notes (appointment_id, note) VALUES (?, ?)
+            ON CONFLICT(appointment_id) DO UPDATE SET note = excluded.note`).run(id, value);
+          else database.prepare("DELETE FROM appointment_admin_notes WHERE appointment_id = ?").run(id);
+        }
+        const changes = {
+          ...(replaceMode ? { modality: { from: previousMode ?? null, to: newMode?.name ?? null } } : {}),
+          ...(serviceChanged ? { service: { from: row.service_name_snapshot, to: service.name,
+            previous_price: row.service_price_snapshot, previous_price_mode: row.service_price_mode_snapshot,
+            previous_duration: row.service_duration_snapshot } } : {}),
+          ...(clientChanged ? { client: true } : {}),
+          ...(nameChanged ? { name: true } : {}),
+          ...(noteChanged ? { note: true } : {})
+        };
+        database.prepare(`INSERT INTO appointment_schedule_history
+          (appointment_id, previous_day, previous_time, next_day, next_time, changed_at, changes)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`)
+          .run(id, day, previousTime, targetDay, targetTime, requestNow, JSON.stringify(changes));
+        return { ok: true, id, changed: true, calendarChanged: moved || serviceChanged || nameChanged || duration !== row.service_duration_snapshot };
+      });
+      const { calendarChanged, ...body } = result;
+      if (calendarChanged) syncCalendar?.(id, "changed");
+      return json(response, body.ok ? 200 : 409, body);
+    }
 
     if (admin && action === "renameBooking") {
       if (typeof id !== "string") return json(response, 400, { error: "input" });
@@ -1003,12 +1193,16 @@ function createAgenda(database, adminKey, options = {}) {
 
     if (admin && action === "exceptionSave") return json(response, 400, { error: "route" });
     if (!admin && (!hold || typeof input.service !== "string" || typeof time !== "string")) return json(response, 400, { error: "input" });
-    const manualBooking = admin && action === "createBooking";
+    const retrospective = admin && action === "logSession";
+    const manualBooking = admin && (action === "createBooking" || retrospective);
     const booking = hold || manualBooking;
     if (admin && action !== "block" && !manualBooking) return json(response, 400, { error: "input" });
-    if (manualBooking && (typeof input.service !== "string" || !["pending", "confirmed"].includes(input.status))) {
+    if (manualBooking && (typeof input.service !== "string" || (!retrospective && !["pending", "confirmed"].includes(input.status)))) {
       return json(response, 400, { error: "input" });
     }
+    if ((input.modality_id !== undefined || input.agreed_price !== undefined ||
+        input.modality_revision !== undefined || input.rule_revision !== undefined) &&
+        (!manualBooking || input.modality_id === undefined)) return json(response, 400, { error: "modality_input" });
     const clientName = booking ? normalizeClientName(input.client_name) : null;
     if (booking && !clientName) return json(response, 400, { error: "client_name" });
 
@@ -1034,16 +1228,22 @@ function createAgenda(database, adminKey, options = {}) {
       if (booking && !service) return { serviceUnavailable: true };
       if (booking && service.booking_mode === "inquiry") return { inquiryOnly: true };
       if (booking && service.booking_mode !== "appointment") return { serviceUnavailable: true };
-      if (booking && !Number.isInteger(service.duration_minutes)) return { durationMissing: true };
+      const mode = manualBooking && input.modality_id !== undefined
+        ? modalities.resolve(service.id, input.modality_id, input.agreed_price, service.duration_minutes) : null;
+      if (mode?.error) return { modeError: mode.error };
+      if (mode && ((input.modality_revision !== undefined && input.modality_revision !== mode.modality_revision) ||
+          (input.rule_revision !== undefined && input.rule_revision !== mode.revision))) return { modeError: "modality_conflict" };
+      if (booking && !Number.isInteger(mode?.duration ?? service.duration_minutes)) return { durationMissing: true };
       const fullDay = admin && !manualBooking && input.full_day;
       const startMinute = fullDay ? 0 : timeToMinutes(time);
-      const endMinute = booking ? startMinute + service.duration_minutes
+      const endMinute = booking ? startMinute + (mode?.duration ?? service.duration_minutes)
         : fullDay ? 1440 : input.end_time ? timeToMinutes(input.end_time, true) : startMinute + 60;
       const duration = endMinute - startMinute;
       if (startMinute == null || endMinute == null || duration <= 0 || startMinute % 5 || endMinute % 5) return { invalidSlot: true };
       const range = hoursFor(day);
-      if (booking && (range.closed || startMinute < Number(range.open_minute) ||
-          endMinute + settings.preparation_minutes > Number(range.close_minute))) return { unavailable: true };
+      const before = mode?.travel_minutes ?? 0;
+      const prep = booking ? settings.preparation_minutes + (mode?.extra_minutes ?? 0) + before : 0;
+      if (booking && !bookingFits(day, startMinute, duration, prep, before, mode, range)) return { unavailable: true };
       if (hold) {
         const offered = publicSlots(day, service, requestNow, settings).slots.some(slot => slot.time === time);
         if (!offered) return { unavailable: true };
@@ -1051,10 +1251,13 @@ function createAgenda(database, adminKey, options = {}) {
       const start = localTimeToEpoch(day, startMinute, settings.timezone);
       const end = localTimeToEpoch(day, startMinute + duration, settings.timezone);
       if (start == null || end == null || partsAt(end - 1, settings.timezone).day !== day) return { invalidSlot: true };
-      if (manualBooking && start <= requestNow) return { invalidSlot: true };
-      const prep = booking ? settings.preparation_minutes : 0;
-      const candidate = { start, end, prep };
+      if (retrospective ? end > requestNow || end <= requestNow - historyRetentionMs
+        : manualBooking && start <= requestNow) return { invalidSlot: true };
+      const candidate = { start, end, prep, before };
       const rows = activeRows(day, requestNow);
+      if (retrospective) rows.push(...database.prepare(`SELECT day, time, start_at_ms, end_at_ms, prep_minutes_snapshot,
+        (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointment_history.id) AS travel_before_minutes
+        FROM appointment_history WHERE day = ? AND record_type = 'booking' AND status = 'completed'`).all(day));
       if (overlapsAny(candidate, rows)) return { conflict: true };
       if (hold) {
         const recent = attemptRows.all("hold", originKey, requestNow - limits.holdWindowMs);
@@ -1064,16 +1267,29 @@ function createAgenda(database, adminKey, options = {}) {
         recordAttempt.run("hold", originKey, requestNow);
       }
       const rowTime = minutesToTime(startMinute);
+      if (retrospective) {
+        database.prepare(`INSERT INTO appointment_history
+          (id, day, time, status, record_type, created_at, updated_at, service_id, service_name_snapshot, service_price_snapshot,
+           service_price_mode_snapshot, service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, client_id)
+          VALUES (?, ?, ?, 'completed', 'booking', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(bookingId, day, rowTime, requestNow, requestNow, service.id, service.name, mode?.agreed ?? service.price,
+            mode ? (mode.agreed === 0 ? "free" : "fixed") : service.price_mode, duration, start, end, prep, clientName, input.client_id ?? null);
+        if (mode) modalities.record(bookingId, mode);
+        return { id: bookingId, start_time: rowTime, end_time: minutesToTime(startMinute + duration), duration_minutes: duration };
+      }
       const status = manualBooking ? input.status : hold ? "pending" : "blocked";
       const result = insert.run(bookingId, day, rowTime, status,
         status === "pending" ? requestNow + holdMinutes * 60000 : null, hold ? originKey : null,
         booking ? "booking" : "block", requestNow, requestNow,
-        service?.id ?? null, service?.name ?? null, service?.price ?? null, service?.price_mode ?? null,
-        service?.duration_minutes ?? duration, start, end, prep, clientName, manualBooking ? input.client_id ?? null : null);
+        service?.id ?? null, service?.name ?? null, mode?.agreed ?? service?.price ?? null,
+        mode ? (mode.agreed === 0 ? "free" : "fixed") : service?.price_mode ?? null,
+        duration, start, end, prep, clientName, manualBooking ? input.client_id ?? null : null);
+      if (result.changes && mode) modalities.record(bookingId, mode);
       if (result.changes && hold) attribution.recordWebBooking(bookingId, input.campaign_tags, requestNow);
       return result.changes ? { id: bookingId, start_time: rowTime, end_time: minutesToTime(startMinute + duration), duration_minutes: duration } : { conflict: true };
     });
     if (outcome.invalidClient) return json(response, 409, { error: "client_conflict" });
+    if (outcome.modeError) return json(response, outcome.modeError === "modality_input" ? 400 : 409, { error: outcome.modeError });
     if (outcome.serviceUnavailable) return json(response, 409, { error: "service_unavailable" });
     if (outcome.inquiryOnly) return json(response, 409, { error: "inquiry_only" });
     if (outcome.durationMissing) return json(response, 409, { error: "duration_missing" });
@@ -1084,7 +1300,7 @@ function createAgenda(database, adminKey, options = {}) {
       try { localFunnel.hold(bookingId, input.funnel_session, requestNow); }
       catch { /* The booking has already been committed. */ }
     }
-    if (manualBooking && input.status === "confirmed") syncCalendar?.(bookingId, "confirmed");
+    if (manualBooking && !retrospective && input.status === "confirmed") syncCalendar?.(bookingId, "confirmed");
     return json(response, outcome.recovered ? 200 : 201, { ...outcome, holdMinutes });
   };
 }

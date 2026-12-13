@@ -2,6 +2,8 @@
 
 **Corte: 13/12/2026 (Buenos Aires).** Esta rama es para revisión y pruebas locales; no es un candidato autorizado para producción. El repositorio de GitHub es público: no cargar datos reales, credenciales, adjuntos, informes brutos ni copias de SQLite.
 
+El estado posterior en el candidato integral, incluidas la integración de Reprogramación y TOSI-031, la dirección comercial y la vista LAN aislada, está en [CIERRE-PUBLICACION.md](CIERRE-PUBLICACION.md). Las tablas de abajo describen el checkpoint de Massi, no la última vista local.
+
 ## Arquitectura y archivos
 
 | Área | Entradas y responsabilidad |

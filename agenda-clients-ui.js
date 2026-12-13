@@ -100,7 +100,8 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     for (const item of rows) {
       const tr = element("tr");
       tr.append(element("td", summary(item)), element("td", item.client_name || "Sin nombre registrado"),
-        element("td", item.service_name_snapshot || "Sin servicio registrado"),
+        element("td", (item.service_name_snapshot || "Sin servicio registrado") + " · " +
+          (item.modality?.name_snapshot || "Sin especificar")),
         element("td", item.service_duration_snapshot == null ? "Sin dato" : item.service_duration_snapshot + " min"),
         element("td", historyPrice(item)));
       const state = element("td");
