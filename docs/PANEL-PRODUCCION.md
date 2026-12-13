@@ -2,6 +2,8 @@
 
 ## Inventario al 12/12/2026
 
+Este inventario refleja el checkpoint del 12/12. El estado del dominio y la versión de reversión del candidato actual están en [Cierre de publicación](CIERRE-PUBLICACION.md#conservar-el-dominio-al-publicar).
+
 El dominio oficial devuelve HTTP 200 en `/agenda` y en el catálogo público. Cloudflare informa la versión activa `58ea2a11-f05f-4995-95e1-23eef4098bf2` al 100 %. El menú de ese HTML contiene Agenda, Historial, Servicios, Disponibilidad y Estadísticas; `/api/agenda/admin/clients` respondió 404 sin iniciar sesión. No se hicieron escrituras de prueba en producción.
 
 | Módulo | Estado del candidato de salida | Ola |

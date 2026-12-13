@@ -73,6 +73,14 @@ Sustituir por la IPv4 privada de la PC; sin argumentos solo abre loopback. Compu
 3. Antes de autorizar tráfico: verificar que las migraciones son aditivas, ensayarlas sobre fixtures, tomar un punto de recuperación con control de escrituras y registrar el Worker activo que servirá de reversión. Revertir código no revierte SQLite ni Calendar. La [recuperación PITR del Durable Object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api) no se simula con Wrangler local; la restauración local solo valida el procedimiento de copia y arranque con fixtures.
 4. Habilitar solo tras la aprobación explícita del alcance y SHA. Si fallan las comprobaciones de HTTPS, acceso privado, catálogo o disponibilidad, detener la salida y revertir el Worker; no restaurar SQLite o borrar eventos como efecto automático. No crear recursos remotos de staging, migrar ni hacer despliegues ahora.
 
+### Conservar el dominio al publicar
+
+Línea base confirmada en solo lectura: `tosilab.com.ar` pertenece al Worker `tosilab` en producción. El deployment `419d5c16-ac30-41ca-a7b8-310da396ae3f` tiene el 100 % en la versión `62dd3b17-474b-4fd5-a761-74bb8ceb1c4a`; esa es la versión de retorno si sigue activa al abrir la ventana. Inicio, Enlaces, Masajes, Agenda y el catálogo público devuelven HTTP 200 por HTTPS. Las tres páginas públicas conservan sus canónicas; Agenda responde con `X-Robots-Tag: noindex, nofollow`.
+
+- Mantener el dominio gestionado desde Cloudflare: no agregar `route` ni `routes` al archivo local, no ejecutar `wrangler triggers deploy` ni editar DNS. [Wrangler documenta la gestión de rutas desde el panel](https://developers.cloudflare.com/workers/wrangler/configuration/#routes).
+- `workers.dev` y las URLs de vista previa ya están habilitados en producción. No usar una versión preliminar remota como staging: no sería una prueba aislada del Durable Object de producción. No cambiar estos ajustes sin autorización específica.
+- Tras una publicación autorizada, repetir la lectura de esas cinco rutas, comprobar que el destino de `tosilab.com.ar` y el binding SQLite no cambiaron, y registrar el SHA y la nueva versión. Si falla algo, [evaluar la reversión de versión](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) antes de reabrir operaciones administrativas. No confirmar, pagar ni crear registros de prueba en producción.
+
 ### Respaldo privado: procedimiento para el titular
 
 No se ejecutó contra producción. Cuando se autorice, verificar en el panel el namespace productivo del binding `CALENDAR`, la clase `BookingCalendar` y el objeto nombrado `tosilab`. Usar una sesión propia con permiso de exportación, sin copiar credenciales ni ampliar permisos globales. [Cloudflare documenta la exportación como un único SQLite](https://developers.cloudflare.com/api/tooling/durable-objects/export/).
