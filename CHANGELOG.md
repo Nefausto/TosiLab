@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-12 — Contacto de Mini Tosi en Enlaces (TOSI-010C/D)
+- Recuperados la aproximación, el toque junto al icono de WhatsApp y la V de «Visitar TosiLab», y la retirada. Se conserva el degradado durante el toque y el desplazamiento. Los recursos se cargan solo en Enlaces; no hay cambios de reservas, datos ni migraciones.
+- QA: Chromium y WebKit móvil en 320, 360, 390 y 430 px, movimiento reducido en ambos y 64 pruebas Node de Agenda y Calendar aprobadas.
+
 ## 2026-12-09 — Nombre obligatorio en la turnera
 - Cloudflare activó al 100 % la versión `ad1dca58-bb30-47ef-891a-364847f61d81` desde `6a224f3364bd8a236a2bf64ef405f85cdeadb956`. Cambió solo `masajes.html`, que también provee el formulario de Inicio y Enlaces. Nombre obligatorio y solo espacios inválidos; no se agrega a SQLite. Se verificó el HTML público y el catálogo sin crear turnos. Versión anterior: `c6e6b0da-78d9-4697-bb08-660220c6ca4c`.
 

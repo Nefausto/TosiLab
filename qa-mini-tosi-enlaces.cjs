@@ -1,0 +1,173 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+
+const directory = path.join(__dirname, ".cloudflare-public");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".webp": "image/webp", ".png": "image/png" };
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, "http://localhost");
+    const file = path.join(directory, url.pathname === "/enlaces" ? "enlaces.html" : url.pathname);
+    assert(file.startsWith(directory + path.sep));
+    const data = await fs.readFile(file);
+    res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
+    res.end(data);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+
+async function check(browser, origin, width, reducedMotion) {
+  const context = await browser.newContext({ viewport: { width, height: 760 }, isMobile: true,
+    hasTouch: true, reducedMotion });
+  try {
+    await context.route("**/*", route => route.request().url().startsWith(origin + "/")
+      ? route.continue() : route.abort());
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.addInitScript(() => {
+      document.addEventListener("click", event => {
+        const link = event.target.closest("a");
+        if (!link) return;
+        event.preventDefault();
+        window.lastLink = link.getAttribute("href");
+      }, true);
+    });
+    await page.goto(origin + "/enlaces");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    for (const [anchor, link, label, destination, gap] of [
+      ['a[href^="https://wa.me/"] > .icon', 'a[href^="https://wa.me/"]', 'strong', 'https://wa.me/', 0],
+      [".visit-label", ".website", ".visit-label", "/masajes", 4]
+    ]) {
+      const target = page.locator(anchor);
+      await target.evaluate(element => element.scrollIntoView({ block: "center" }));
+      const button = page.locator(link);
+      const mascot = target.locator("canvas.mini-tosi-contact-sprite");
+      const surface = button.locator(link === ".website" ? ".visit" : ".icon");
+      const colors = () => surface.evaluate(element => {
+        const { backgroundImage, backgroundColor, color, transform } = getComputedStyle(element);
+        return [backgroundImage, backgroundColor, color, transform];
+      });
+      const initialColors = await colors();
+      if (reducedMotion === "reduce") {
+        await page.waitForTimeout(350);
+        assert.equal(await mascot.count(), 0);
+      } else {
+        await mascot.waitFor({ state: "visible", timeout: 9000 });
+        // Use the sprite sheet's hand coordinate and check that a real frame was rendered.
+        await page.waitForFunction(selector => {
+          const canvas = document.querySelector(selector);
+          if (!canvas || canvas.getAnimations().length) return false;
+          const alpha = canvas.getContext("2d").getImageData(95, 30, 12, 17).data;
+          return alpha.some((value, index) => index % 4 === 3 && value > 200);
+        }, anchor + " > canvas.mini-tosi-contact-sprite", { timeout: 2500 });
+        const scene = await mascot.evaluate((canvas, textSelector) => {
+          const a = canvas.parentNode.getBoundingClientRect();
+          const c = canvas.getBoundingClientRect();
+          const text = canvas.closest("a").querySelector(textSelector).getBoundingClientRect();
+          const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+          let left = canvas.width, right = 0;
+          for (let offset = 3; offset < data.length; offset += 4) {
+            if (data[offset] < 128) continue;
+            const x = ((offset - 3) / 4) % canvas.width;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+          }
+          return { x: c.left + c.width * 101 / 128 - a.left,
+            y: c.top + c.height * 38 / 112 - (a.top + a.height / 2),
+            left: c.left + left * c.width / canvas.width, right: c.left + right * c.width / canvas.width,
+            text: text.left, pointer: getComputedStyle(canvas).pointerEvents };
+        }, label);
+        assert(Math.abs(scene.x + gap) <= 1 && Math.abs(scene.y) <= 1, JSON.stringify(scene));
+        assert(scene.left >= 0 && scene.right <= scene.text + 1, JSON.stringify(scene));
+        assert.equal(scene.pointer, "none");
+      }
+      const tappable = button.locator(label);
+      await tappable.tap();
+      assert((await page.evaluate(() => window.lastLink)).startsWith(destination));
+      await target.evaluate(element => {
+        element.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
+        window.scrollBy(0, 90);
+        element.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
+      });
+      assert.deepEqual(await colors(), initialColors);
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function keyboard(browser, origin, engine) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, reducedMotion: "reduce" });
+  try {
+    await context.route("**/*", route => route.request().url().startsWith(origin + "/")
+      ? route.continue() : route.abort());
+    const page = await context.newPage();
+    await page.goto(origin + "/enlaces");
+    if (engine === "webkit") {
+      // This WebKit port does not tab through links with its default preference.
+      for (const selector of ['.links > a[href^="https://wa.me/"]', ".website"]) {
+        const link = page.locator(selector);
+        await link.evaluate(element => {
+          window.activated = false;
+          element.addEventListener("click", event => {
+            event.preventDefault();
+            window.activated = true;
+          }, { once: true });
+        });
+        await link.focus();
+        assert(await link.evaluate(element => element.tabIndex === 0 && document.activeElement === element));
+        await page.keyboard.press("Enter");
+        assert(await page.evaluate(() => window.activated));
+      }
+      return;
+    }
+    const focused = [];
+    for (let index = 0; index < 25; index++) {
+      await page.keyboard.press("Tab");
+      const link = await page.evaluate(() => {
+        const element = document.activeElement;
+        if (!element.matches(".website, .links > a[href^='https://wa.me/']")) return null;
+        return [element.classList.contains("website") ? "visit" : "whatsapp",
+          element.matches(":focus-visible"), getComputedStyle(element).outlineStyle];
+      });
+      if (link) {
+        assert.equal(link[1], true);
+        assert.notEqual(link[2], "none");
+        focused.push(link[0]);
+      }
+      if (focused.includes("visit") && focused.includes("whatsapp")) return;
+    }
+    assert.fail("Both CTAs must be reachable by Tab");
+  } finally {
+    await context.close();
+  }
+}
+
+(async () => {
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const origin = "http://127.0.0.1:" + server.address().port;
+  try {
+    for (const [engine, options] of [[chromium, { channel: "msedge" }], [webkit, {}]]) {
+      const browser = await engine.launch(options);
+      try {
+        for (const [width, motion] of [[320, "no-preference"], [360, "no-preference"],
+          [390, "no-preference"], [430, "no-preference"], [390, "reduce"]]) {
+          await check(browser, origin, width, motion);
+          console.log(engine.name(), width, motion, "OK");
+        }
+        await keyboard(browser, origin, engine.name());
+        console.log(engine.name(), "keyboard OK");
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    server.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -9,6 +9,7 @@ const output = path.join(__dirname, staging ? ".cloudflare-staging" : ".cloudfla
 const productionOrigin = "https://tosilab.com.ar";
 const files = [
   "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js",
+  "enlaces-mascot.js", "enlaces-mascot.css",
   "agenda.html", "agenda-admin.js", "agenda-panel.css", "agenda-statistics-ui.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
   "assets/hero-masaje-terapeutico.png", "assets/hero-masaje-terapeutico.webp",
   "assets/tosilab-favicon.png", "assets/tosilab-favicon.webp",
@@ -45,7 +46,7 @@ function stagingText(file, code) {
     return code.replace(handoff, '$1window.location.href = "/qa-contact?via=whatsapp";')
       .replace(/^const whatsappNumber = .*;\r?\n/m, "");
   }
-  if (file === "mascot.js" || file === "mascot.css") {
+  if (/^(?:enlaces-)?mascot\.(?:js|css)$/.test(file)) {
     return code
       .replaceAll("https://wa.me/", "/qa-contact?via=whatsapp")
       .replaceAll("aD9Xj8rGpx4TvyZc9", "/qa-contact#map");

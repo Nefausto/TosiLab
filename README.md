@@ -4,6 +4,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Documentación
 
+Para verificar el ajuste de Mini Tosi exclusivo de Enlaces (TOSI-010C/D), ejecutá `node reorganizar.cjs` y `node qa-mini-tosi-enlaces.cjs` con Playwright, Edge y WebKit disponibles. La prueba bloquea los destinos externos y no genera reservas ni mensajes.
+
 - [AGENTS.md](AGENTS.md): reglas permanentes para agentes y colaboradores.
 - [AUDITORIA.md](AUDITORIA.md): estado técnico, hallazgos y límites de verificación.
 - [ROADMAP.md](ROADMAP.md): fases, criterios, pruebas y reversión de las mejoras pendientes.

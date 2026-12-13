@@ -38,6 +38,8 @@ const files = new Map([
   ["/script.js", ["script.js", "text/javascript; charset=utf-8"]],
   ["/mascot.js", ["mascot.js", "text/javascript; charset=utf-8"]],
   ["/mascot.css", ["mascot.css", "text/css; charset=utf-8"]],
+  ["/enlaces-mascot.js", ["enlaces-mascot.js", "text/javascript; charset=utf-8"]],
+  ["/enlaces-mascot.css", ["enlaces-mascot.css", "text/css; charset=utf-8"]],
   ["/assets/plaza-moreno-preview.webp", ["assets/plaza-moreno-preview.webp", "image/webp"]],
   ["/assets/review-stars.webp", ["assets/review-stars.webp", "image/webp"]],
   ["/assets/mascot/frames.json", ["assets/mascot/frames.json", "application/json"]],
