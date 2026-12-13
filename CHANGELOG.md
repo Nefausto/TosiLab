@@ -6,6 +6,10 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - Gestión privada de modalidades y reglas por servicio en SQLite, con Casa y A domicilio precargadas y Gabinete sin precio hasta decisión administrativa. No altera la disponibilidad ni las tarifas de turnos existentes, no genera cobros y no se publicó.
 - 115 pruebas Node, dos migraciones históricas con restauración y recorrido de configuración en Chromium/Wrangler con datos ficticios.
 
+## TOSI-031 · Modalidad en turnos nuevos
+- Agenda guarda modalidad, tarifa sugerida, importe acordado y costos previstos al reservar. Valida franjas y traslado antes y después; Historial y Clientes muestran el lugar histórico. Los turnos sin modalidad conservan «Sin especificar». No se registra ningún cobro por completar una sesión.
+- Pruebas de importes históricos, gratuidad, cambios de tarifa y desactivación, traslados, fechas y privacidad. Continúan pendientes la edición y reprogramación con modalidad, las sesiones retrospectivas, packs, la caja desglosada y Estadísticas. Sin despliegue.
+
 ## Preparación del panel operativo
 - Menú agrupado en escritorio y móvil. Pacientes y Rutinas indica que está en desarrollo y abre la biblioteca de consulta; se retiran las acciones de edición solo por navegador del paquete operativo. Producción no modificada.
 

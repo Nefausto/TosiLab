@@ -18,7 +18,7 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
-- **TOSI-031 · Modalidades:** configuración privada por servicio en SQLite desde Servicios y packs → Lugares y tarifas. Este primer bloque no aplica tarifas ni horarios a turnos, no mueve caja ni procesa pagos y no publica ubicaciones. Ver [alcance y pasos siguientes](docs/MODALIDADES-ATENCION.md).
+- **TOSI-031 · Modalidades:** configuración privada por servicio y registro de modalidad en Nuevo turno. SQLite conserva la tarifa sugerida y el importe acordado; Agenda valida horarios y traslados e Historial y Clientes leen el lugar histórico. No mueve caja ni publica ubicaciones. Edición, reprogramación y el resto de las integraciones siguen pendientes. Ver [alcance](docs/MODALIDADES-ATENCION.md).
 
 - **Salida del panel operativo:** ver el [inventario por módulo y los controles de publicación](docs/PANEL-PRODUCCION.md). El menú conserva Gestión, Comercial y Análisis también en móvil. Pacientes y Rutinas se marca en desarrollo y solo ofrece la biblioteca de consulta hasta disponer de persistencia compartida y revisión de privacidad.
 

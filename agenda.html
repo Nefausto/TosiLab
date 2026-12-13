@@ -252,7 +252,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=modalidades-1">
+  <link rel="stylesheet" href="/agenda-panel.css?v=modalidades-2">
 </head>
 <body>
   <div class="layout">
@@ -372,6 +372,11 @@
             <label>Hora <input name="time" type="time" step="300" required></label>
             <label class="wide">Servicio <select name="service" aria-describedby="manual-service-note" required><option value="">Elegí un servicio</option></select></label>
             <p id="manual-service-note" class="wide muted" data-manual-service-note></p>
+            <label class="wide" data-booking-modality hidden>Modalidad <select name="modality_id" disabled></select></label>
+            <p class="wide muted" data-modality-quote role="status" hidden></p>
+            <label class="wide" data-booking-agreement hidden>Importe acordado (ARS)
+              <input name="agreed_price" type="number" min="0" max="999999999" step="1" inputmode="numeric" disabled>
+            </label>
             <label class="wide">Estado <select name="status"><option value="confirmed">Confirmado</option><option value="pending">Pendiente (vence en 30 min)</option></select></label>
             <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar turno</button></div>
           </form>
@@ -396,6 +401,7 @@
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
+        <label class="agenda-modality-filter">Modalidad <select data-agenda-modality><option value="">Todas</option><option value="unspecified">Sin especificar</option></select></label>
         <div class="days" data-agenda-list></div>
         <details class="week-overview" data-week-overview hidden>
           <summary>Actividad semanal</summary>
@@ -433,11 +439,12 @@
             <label class="wide">Modalidad <select name="id"></select></label>
             <label>Nombre <input name="name" maxlength="65" required></label>
             <label>Tarifa base (ARS) <input name="default_price" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="Sin definir"></label>
+            <label>Traslado antes y después (min) <input name="travel_minutes" type="number" min="0" max="240" step="5" inputmode="numeric" required></label>
             <label class="checks wide"><input name="active" type="checkbox"> Activa</label>
             <div class="wide dialog-actions"><button type="button" data-close-dialog>Cerrar</button><button class="primary" type="submit">Guardar modalidad</button></div>
           </form>
           <form class="catalog-editor" data-modality-rules hidden>
-            <p class="wide panel-module-status">Estas reglas quedan guardadas; todavía no cambian la disponibilidad ni los importes de Agenda.</p>
+            <p class="wide panel-module-status">Se aplican al elegir esta modalidad en un turno nuevo. Los turnos ya guardados conservan sus datos.</p>
             <label>Servicio <select name="service_id" required></select></label>
             <label>Modalidad <select name="modality_id" required></select></label>
             <label class="checks wide"><input name="active" type="checkbox"> Disponible para este servicio</label>
@@ -510,6 +517,8 @@
         <h2>Todos los turnos</h2>
         <p class="catalog-warning">Los turnos finalizados se conservan durante 365 días desde su último cambio. Los registros anteriores sin una fecha de modificación fiable no se eliminan automáticamente.</p>
         <form class="history-filters" data-history-filters>
+          <label>Cliente <input name="client" type="search" maxlength="80" autocomplete="off"></label>
+          <label>Modalidad <select name="modality"><option value="">Todas</option><option value="unspecified">Sin especificar</option></select></label>
           <label>Servicio <select name="service"><option value="">Todos</option></select></label>
           <label>Desde <input name="from" type="date"></label>
           <label>Hasta <input name="to" type="date"></label>
@@ -737,6 +746,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=modalidades-1"></script>
+  <script src="/agenda-admin.js?v=modalidades-2"></script>
 </body>
 </html>

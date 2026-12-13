@@ -540,3 +540,7 @@ html:has(.panel-feedback[data-kind]) { scroll-padding-block-end: 104px; }
 .modality-hours-row > :first-child { grid-column: 1 / -1; }
 .modality-hours-row:has([data-open]:not(:checked)) > label:not(.checks) { display: none; }
 @media (max-width: 520px) { .modality-switch { padding-inline: 16px; } }
+.agenda-modality-filter { display: grid; gap: 4px; max-width: 300px; margin-block: 12px; font-size: .85rem; }
+.slot-modality { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: normal; }
+.slot-modality svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+[data-modality-quote] { margin: 0; }

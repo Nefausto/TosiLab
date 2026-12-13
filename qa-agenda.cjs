@@ -584,6 +584,17 @@ async function verify(cli, browserType) {
     assert.deepEqual(modes.assignments[0].weekly_hours, [{ weekday: 1, open_minute: 540, close_minute: 900 }]);
     assert.ok(await modalityDialog.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
     await modalityPage.screenshot({ path: path.join(dir, "modalidades.png") });
+    await modalityDialog.getByRole("button", { name: "Cerrar", exact: true }).last().click();
+    await modalityPage.getByRole("link", { name: "Agenda", exact: true }).click();
+    await modalityPage.getByRole("button", { name: "Nuevo turno", exact: true }).click();
+    const bookingWithMode = modalityPage.locator("#manual-booking");
+    await bookingWithMode.locator("[name=service]").selectOption(service);
+    await bookingWithMode.locator("[name=modality_id]").selectOption("gabinete");
+    assert.equal(await bookingWithMode.locator("[name=agreed_price]").inputValue(), "35000");
+    await bookingWithMode.getByText(/sugeridos · 45 min/).waitFor();
+    await bookingWithMode.locator("[name=agreed_price]").fill("0");
+    assert.equal(await bookingWithMode.locator("[name=agreed_price]").inputValue(), "0");
+    await modalityPage.screenshot({ path: path.join(dir, "modalidad-en-turno.png") });
     await modalityPage.close();
     async function openTurnera(route) {
       const page = await context.newPage();

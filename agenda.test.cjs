@@ -60,6 +60,63 @@ function controlledDay(now) {
   return date.toISOString().slice(0, 10);
 }
 
+test("booked modalities reserve travel on both sides and keep agreed prices through changes and completion", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => Date.parse("2026-12-07T12:00:00Z") });
+  const day = "2026-12-09", service = "cuerpo-completo", configuration = "admin/modalities";
+  const { client: customer } = await call("admin/clients", {
+    action: "create", first_name: "Persona", last_name: "Ficticia", communication_consent: false
+  }, true);
+  const { modalities } = await call(configuration, null, true);
+  const initial = modalities.find(row => row.id === "domicilio");
+  const move = { ...initial, active: true, travel_minutes: 20, action: "save_modality" };
+  assert.equal((await call(configuration, move, true)).status, 200);
+  const rule = { action: "save_rule", service_id: service, modality_id: "domicilio", active: true,
+    price: 37000, duration_minutes: 45, direct_cost: 1000, space_cost: 2000, commission_bps: 1000,
+    extra_minutes: 15, weekly_hours: [{ weekday: 3, open_minute: 540, close_minute: 780 }], revision: 0 };
+  assert.equal((await call(configuration, rule, true)).status, 200);
+  assert.equal((await call(configuration, { ...rule, modality_id: "gabinete", price: null }, true)).status, 200);
+  const base = { action: "createBooking", day, service, client_id: customer.id, status: "confirmed",
+    client_name: "Persona Ficticia" };
+  const original = await call("admin", { ...base, time: "09:00" }, true);
+  assert.equal(original.status, 201);
+  const plan = { ...base, modality_id: "domicilio", agreed_price: 31500 };
+  assert.equal((await call("admin", { ...plan, time: "10:30", modality_id: "gabinete" }, true)).error, "modality_price");
+  assert.equal((await call("admin", { ...plan, time: "10:15" }, true)).status, 409, "travel would overlap the prior booking");
+  assert.equal((await call("admin", { ...plan, time: "12:00" }, true)).status, 409, "departure extends beyond configured hours");
+  assert.equal((await call("hold", { day, service, time: "10:00", modality_id: "domicilio" })).status, 400);
+  assert.equal((await call("admin", { ...plan, time: "10:30", modality_revision: 1, rule_revision: 1 }, true)).error, "modality_conflict");
+  const booked = await call("admin", { ...plan, time: "10:30" }, true);
+  assert.equal(booked.status, 201);
+  assert.equal(booked.duration_minutes, 45);
+  const publicSlots = (await call("availability?day=" + day)).available;
+  assert.ok(!publicSlots.includes("11:45"));
+  assert.ok(publicSlots.includes("12:00"));
+  const snapshot = db.prepare("SELECT * FROM agenda_booking_modalities WHERE booking_id = ?").get(booked.id);
+  assert.equal(snapshot.suggested_price, 37000);
+  assert.equal(snapshot.agreed_price, 31500);
+  assert.equal(snapshot.name_snapshot, initial.name);
+  assert.equal(snapshot.travel_minutes, 20);
+  const newPrice = await call(configuration, { ...rule, price: 59000, revision: 1 }, true);
+  assert.equal(newPrice.status, 200);
+  const free = await call("admin", { ...plan, time: "09:30", agreed_price: 0, day: "2026-12-16" }, true);
+  assert.equal(free.status, 201);
+  assert.equal(db.prepare("SELECT service_price_snapshot FROM appointments WHERE id = ?").get(free.id).service_price_snapshot, 0);
+  assert.equal((await call(configuration, { ...move, name: "Visita", active: false, revision: 2 }, true)).status, 200);
+  assert.equal((await call("admin", { ...plan, time: "09:30", day: "2026-12-23" }, true)).error, "modality_not_found");
+  assert.equal((await call("admin", { action: "complete", day, id: booked.id }, true)).status, 200);
+  const history = await call("admin/history?modality=domicilio&client=persona&status=completed", null, true);
+  assert.equal(history.rows.length, 1);
+  assert.equal(history.rows[0].service_price_snapshot, 31500);
+  assert.equal(history.rows[0].modality.suggested_price, 37000);
+  assert.equal(history.rows[0].modality.name_snapshot, initial.name);
+  assert.equal((await call("admin/history?modality=unspecified", null, true)).rows[0].id, original.id);
+  const profile = await call("admin/clients?id=" + customer.id + "&profile=1", null, true);
+  assert.equal(profile.history.find(row => row.id === booked.id).modality.agreed_price, 31500);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agenda_finance_movements").get().n, 0);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
 test("modalities admin preserves prices and assignments per service, rejects stale writes, and does not expose them publicly", async () => {
   const db = new DatabaseSync(":memory:");
   const call = client(db);

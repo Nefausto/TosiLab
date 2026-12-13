@@ -23,6 +23,7 @@ function migrateModalities(db, transact, now) {
       name TEXT NOT NULL,
       name_key TEXT NOT NULL UNIQUE,
       default_price INTEGER CHECK (default_price BETWEEN 0 AND 999999999),
+      travel_minutes INTEGER NOT NULL DEFAULT 0 CHECK (travel_minutes BETWEEN 0 AND 240 AND travel_minutes % 5 = 0),
       active INTEGER NOT NULL CHECK (active IN (0,1)),
       revision INTEGER NOT NULL CHECK (revision > 0),
       updated_at INTEGER NOT NULL
@@ -42,8 +43,25 @@ function migrateModalities(db, transact, now) {
       updated_at INTEGER NOT NULL,
       PRIMARY KEY(service_id, modality_id)
     );
+    CREATE TABLE IF NOT EXISTS agenda_booking_modalities (
+      booking_id TEXT PRIMARY KEY NOT NULL,
+      modality_id TEXT NOT NULL REFERENCES agenda_modalities(id),
+      name_snapshot TEXT NOT NULL,
+      suggested_price INTEGER NOT NULL,
+      agreed_price INTEGER NOT NULL,
+      duration_minutes INTEGER NOT NULL,
+      direct_cost INTEGER,
+      space_cost INTEGER,
+      commission_bps INTEGER,
+      extra_minutes INTEGER NOT NULL,
+      travel_minutes INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS agenda_booking_modalities_by_mode ON agenda_booking_modalities(modality_id, booking_id);
   `);
   transact(() => {
+    if (!db.prepare("PRAGMA table_info(agenda_modalities)").all().some(column => column.name === "travel_minutes")) {
+      db.exec("ALTER TABLE agenda_modalities ADD COLUMN travel_minutes INTEGER NOT NULL DEFAULT 0 CHECK (travel_minutes BETWEEN 0 AND 240 AND travel_minutes % 5 = 0)");
+    }
     const version = "agenda-modalities-v1";
     if (db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(version).length) return;
     const insert = db.prepare(`INSERT OR IGNORE INTO agenda_modalities
@@ -70,9 +88,9 @@ function normalizeHours(value) {
 }
 
 function createModalities(db, transact) {
-  const row = db.prepare("SELECT id, name, default_price, active, revision FROM agenda_modalities WHERE id = ?");
+  const row = db.prepare("SELECT id, name, default_price, active, revision, travel_minutes FROM agenda_modalities WHERE id = ?");
   const service = db.prepare("SELECT id, name, service_type, duration_minutes FROM booking_catalog WHERE id = ?");
-  const listings = db.prepare(`SELECT s.*, m.name, m.active AS modality_active, m.default_price
+  const listings = db.prepare(`SELECT s.*, m.name, m.active AS modality_active, m.default_price, m.travel_minutes, m.revision AS modality_revision
     FROM agenda_service_modalities s JOIN agenda_modalities m ON m.id = s.modality_id WHERE s.service_id = ? ORDER BY m.name`);
 
   function read(params) {
@@ -81,7 +99,7 @@ function createModalities(db, transact) {
     const selected = id === null ? null : goodId(id) ? service.all(id)[0] : null;
     if (id !== null && !selected) return missing;
     return ok(200, {
-      modalities: db.prepare("SELECT id, name, default_price, active, revision FROM agenda_modalities ORDER BY rowid").all(),
+      modalities: db.prepare("SELECT id, name, default_price, active, revision, travel_minutes FROM agenda_modalities ORDER BY rowid").all(),
       ...(selected ? { service: selected, assignments: listings.all(id).map(item => ({
         ...item, weekly_hours: item.weekly_hours === null ? null : JSON.parse(item.weekly_hours)
       })) } : {})
@@ -89,10 +107,11 @@ function createModalities(db, transact) {
   }
 
   function saveModality(input, now) {
-    if (!only(input, ["action", "id", "name", "default_price", "active", "revision"]) ||
+    if (!only(input, ["action", "id", "name", "default_price", "active", "revision", "travel_minutes"]) ||
         (input.id !== undefined && !goodId(input.id)) || !Number.isSafeInteger(input.revision) || input.revision < 0 ||
         typeof input.name !== "string" || /[\p{Cc}\p{Cf}]/u.test(input.name) ||
-        !currency(input.default_price) || typeof input.active !== "boolean") return invalid;
+        !currency(input.default_price) || typeof input.active !== "boolean" ||
+        (input.travel_minutes !== undefined && !minutes(input.travel_minutes, 0, 240))) return invalid;
     const name = input.name.normalize("NFC").trim().replace(/\s+/gu, " ");
     if (!name || name.length > 65) return invalid;
     const key = name.toLocaleLowerCase("es-AR");
@@ -104,10 +123,11 @@ function createModalities(db, transact) {
       if (duplicate && duplicate.id !== input.id) return conflict;
       if (!current && db.prepare("SELECT COUNT(*) AS total FROM agenda_modalities").all()[0].total >= 50) return conflict;
       const id = current?.id ?? randomUUID();
-      db.prepare(`INSERT INTO agenda_modalities (id, name, name_key, default_price, active, revision, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, name_key = excluded.name_key,
+      db.prepare(`INSERT INTO agenda_modalities (id, name, name_key, default_price, active, travel_minutes, revision, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, name_key = excluded.name_key,
         default_price = excluded.default_price, active = excluded.active, revision = agenda_modalities.revision + 1,
-        updated_at = excluded.updated_at`).run(id, name, key, input.default_price, Number(input.active), now);
+        travel_minutes = excluded.travel_minutes, updated_at = excluded.updated_at`)
+        .run(id, name, key, input.default_price, Number(input.active), input.travel_minutes ?? current?.travel_minutes ?? 0, now);
       return ok(current ? 200 : 201, { modality: row.all(id)[0] });
     });
   }
@@ -144,7 +164,26 @@ function createModalities(db, transact) {
     if (input?.action === "save_rule") return saveRule(input, now);
     return invalid;
   }
-  return { read, write };
+  const getSnapshot = db.prepare("SELECT * FROM agenda_booking_modalities WHERE booking_id = ?");
+  const putSnapshot = db.prepare(`INSERT INTO agenda_booking_modalities
+    (booking_id, modality_id, name_snapshot, suggested_price, agreed_price, duration_minutes, direct_cost, space_cost,
+     commission_bps, extra_minutes, travel_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  function resolve(serviceId, modeId, agreedPrice, duration) {
+    if (!goodId(modeId) || (agreedPrice !== undefined && (agreedPrice === null || !currency(agreedPrice)))) {
+      return { error: "modality_input" };
+    }
+    const rule = listings.all(serviceId).find(item => item.modality_id === modeId && item.active && item.modality_active);
+    if (!rule) return { error: "modality_not_found" };
+    const suggested = rule.price ?? rule.default_price;
+    if (suggested === null) return { error: "modality_price" };
+    return { ...rule, suggested, agreed: agreedPrice ?? suggested, duration: rule.duration_minutes ?? duration,
+      hours: rule.weekly_hours === null ? null : JSON.parse(rule.weekly_hours) };
+  }
+  function record(id, mode) {
+    putSnapshot.run(id, mode.modality_id, mode.name, mode.suggested, mode.agreed, mode.duration, mode.direct_cost,
+      mode.space_cost, mode.commission_bps, mode.extra_minutes, mode.travel_minutes);
+  }
+  return { read, write, resolve, record, snapshot: id => getSnapshot.all(id)[0] };
 }
 
 module.exports = { migrateModalities, createModalities };
