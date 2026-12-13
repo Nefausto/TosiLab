@@ -492,7 +492,7 @@ function createAgenda(database, adminKey, options = {}) {
   const attribution = createAttribution(database, transact);
   const finance = createFinance(database, transact);
   const clients = createClients(database, transact, partsAt, validDay);
-  migratePacks(database);
+  migratePacks(database, transact, now());
   const syncCalendar = createCalendarSync(database, options.calendar);
   const calendarName = syncCalendar && database.prepare("SELECT client_name FROM appointments WHERE id = ? AND day = ? AND status = 'confirmed'");
   catalogColumns = new Set(database.prepare("PRAGMA table_info(booking_catalog)").all().map(column => column.name));
@@ -599,8 +599,9 @@ function createAgenda(database, adminKey, options = {}) {
   const packs = createPacks(database, {
     transact, limits, holdMinutes, validDay, timeToMinutes, normalizeClientName,
     activeClient: clients.active, attempts: attemptRows, singles: activeHoldCount, nextSingle: earliestActiveHold, recordAttempt,
-    resolveSlots(selection, item, at) {
+    resolveSlots(selection, item, at, manual = false) {
       const settings = agendaSettings();
+      if (manual) settings.public_interval_minutes = settings.granularity_minutes;
       const perDay = new Map();
       const result = [];
       for (const { day, time } of selection) {
@@ -618,10 +619,10 @@ function createAgenda(database, adminKey, options = {}) {
       }
       return result;
     },
-    reserve(id, interval, service, clientName, expires, at) {
+    reserve(id, interval, service, clientName, expires, at, clientId = null) {
       const { day, time, start, end, prep } = interval;
-      const saved = insert.run(id, day, time, "pending", expires, null, "booking", at, at,
-        service.id, service.name, null, null, service.duration_minutes, start, end, prep, clientName, null);
+      const saved = insert.run(id, day, time, expires === null ? "confirmed" : "pending", expires, null, "booking", at, at,
+        service.id, service.name, null, null, service.duration_minutes, start, end, prep, clientName, clientId);
       if (!saved.changes) throw new Error("Pack could not store all held sessions");
     }
   });
@@ -724,9 +725,12 @@ function createAgenda(database, adminKey, options = {}) {
       return result.retryAt ? rateLimited(response, result.retryAt, requestNow) : json(response, result.status, result.body);
     }
     if (adminPacks) {
-      const result = get ? packs.read(url.searchParams.get("id"))
+      const result = get ? (url.searchParams.has("id")
+        ? (url.searchParams.size === 1 ? packs.read(url.searchParams.get("id")) : { status: 400, body: { error: "filter" } })
+        : packs.list(url.searchParams))
         : input?.action === "configure" ? packs.configure(input)
         : input?.action === "confirm" ? packs.confirm(input.id, input.client_id, requestNow)
+        : input?.action === "schedule" ? packs.schedule(input, requestNow)
         : { status: 400, body: { error: "input" } };
       for (const appointment of result.confirmed || []) syncCalendar?.(appointment, "confirmed");
       return json(response, result.status, result.body);
@@ -1129,6 +1133,7 @@ function createAgenda(database, adminKey, options = {}) {
           (appointment_id, previous_day, previous_time, next_day, next_time, changed_at, changes)
           VALUES (?, ?, ?, ?, ?, ?, ?)`)
           .run(id, day, previousTime, targetDay, targetTime, requestNow, JSON.stringify(changes));
+        if (packSession && moved) packs.updateVisit(id, targetDay, targetTime, row.status, requestNow);
         return { ok: true, id, changed: true, calendarChanged: moved || serviceChanged || nameChanged };
       });
       const { calendarChanged, ...body } = result;
@@ -1154,7 +1159,8 @@ function createAgenda(database, adminKey, options = {}) {
     if (admin && ["confirm", "complete", "cancel", "no_show", "release", "unblock"].includes(action)) {
       if (typeof id !== "string") return json(response, 400, { error: "input" });
       const transition = transactionSync(database, () => {
-        if (packs.booking(id)?.state === "held") return "pack_session";
+        const packSession = packs.booking(id);
+        if (packSession?.state === "held") return "pack_session";
         const row = database.prepare("SELECT status, record_type FROM appointments WHERE day = ? AND id = ?").all(day, id)[0];
         if (!row) return false;
         let from = [];
@@ -1190,6 +1196,10 @@ function createAgenda(database, adminKey, options = {}) {
         if (archived.length !== 1) return false;
         const deleted = database.prepare(`DELETE FROM appointments WHERE day = ? AND id = ? AND status = ?
           AND record_type = ? RETURNING id`).all(day, id, row.status, row.record_type);
+        if (packSession) {
+          if (deleted.length !== 1) throw new Error("Pack visit could not be archived");
+          packs.updateVisit(id, source.day, source.time, to, requestNow);
+        }
         return deleted.length === 1;
       });
       if (transition === "pack_session") return json(response, 409, { error: "pack_session" });

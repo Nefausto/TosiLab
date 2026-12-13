@@ -8,7 +8,7 @@ const hash = (...values) => createHash("sha256").update(JSON.stringify(values)).
 const opaque = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const validCount = value => Number.isInteger(value) && value >= 2 && value <= maxSessions;
 
-function migratePacks(db) {
+function migratePacks(db, transact, now) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS agenda_pack_settings (
       service_id TEXT PRIMARY KEY NOT NULL REFERENCES booking_catalog(id),
@@ -39,10 +39,42 @@ function migratePacks(db) {
       appointment_id TEXT UNIQUE,
       PRIMARY KEY (pack_id, number)
     );
+    CREATE INDEX IF NOT EXISTS agenda_pack_orders_recent ON agenda_pack_orders(created_at DESC, id DESC);
+    CREATE TABLE IF NOT EXISTS agenda_pack_visits (
+      appointment_id TEXT PRIMARY KEY NOT NULL,
+      pack_id TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      day TEXT NOT NULL, time TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending','confirmed','completed','cancelled','no_show','expired')),
+      updated_at INTEGER NOT NULL,
+      FOREIGN KEY (pack_id, number) REFERENCES agenda_pack_sessions(pack_id, number) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS agenda_pack_visits_by_slot ON agenda_pack_visits(pack_id, number);
   `);
+  const version = "pack-session-lifecycle-v1";
+  transact(() => {
+    if (db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(version).length) return;
+    db.exec(`
+      INSERT OR IGNORE INTO agenda_pack_visits (appointment_id, pack_id, number, day, time, status, updated_at)
+      SELECT s.appointment_id, s.pack_id, s.number, COALESCE(a.day, h.day), COALESCE(a.time, h.time),
+        COALESCE(a.status, h.status), COALESCE(a.updated_at, h.updated_at, p.created_at)
+      FROM agenda_pack_sessions s JOIN agenda_pack_orders p ON p.id = s.pack_id
+      LEFT JOIN appointments a ON a.id = s.appointment_id
+      LEFT JOIN appointment_history h ON h.id = s.appointment_id
+      WHERE COALESCE(a.status, h.status) IN ('pending','confirmed','completed','cancelled','no_show','expired');
+      UPDATE agenda_pack_sessions SET appointment_id = NULL WHERE EXISTS (
+        SELECT 1 FROM agenda_pack_visits v WHERE v.appointment_id = agenda_pack_sessions.appointment_id
+          AND v.status IN ('cancelled','no_show')
+      );
+    `);
+    db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(version, now);
+  });
 }
 
 function cleanPacks(db, now, retentionMs) {
+  db.prepare(`UPDATE agenda_pack_visits SET status = 'expired', updated_at = (
+      SELECT expires FROM agenda_pack_orders WHERE id = agenda_pack_visits.pack_id
+    ) WHERE status = 'pending' AND pack_id IN (SELECT id FROM agenda_pack_orders WHERE state = 'held' AND expires <= ?)`).run(now);
   db.prepare(`UPDATE agenda_pack_orders SET state = 'expired', origin_key = NULL, selection_hash = NULL, client_name = NULL
     WHERE state = 'held' AND expires <= ?`).run(now);
   db.prepare("DELETE FROM agenda_pack_orders WHERE state = 'expired' AND expires <= ?").run(now - retentionMs);
@@ -58,12 +90,16 @@ function createPacks(db, { transact, resolveSlots, reserve, activeClient, attemp
   const getOrder = db.prepare("SELECT * FROM agenda_pack_orders WHERE id = ?");
   const active = db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(held_count), 0) AS slots, MIN(expires) AS expiry
     FROM agenda_pack_orders WHERE origin_key = ? AND state = 'held' AND expires > ?`);
-  const orderSessions = db.prepare(`SELECT s.number, s.appointment_id, COALESCE(a.status, h.status) AS status,
-    COALESCE(a.day, h.day) AS day, COALESCE(a.time, h.time) AS time, a.expires
+  const orderSessions = db.prepare(`SELECT s.number, s.appointment_id, COALESCE(a.status, v.status) AS status,
+    COALESCE(a.day, v.day) AS day, COALESCE(a.time, v.time) AS time, a.expires
     FROM agenda_pack_sessions s LEFT JOIN appointments a ON a.id = s.appointment_id
-    LEFT JOIN appointment_history h ON h.id = s.appointment_id WHERE s.pack_id = ? ORDER BY s.number`);
-  const packForBooking = db.prepare(`SELECT p.id, p.state FROM agenda_pack_sessions s JOIN agenda_pack_orders p ON p.id = s.pack_id
-    WHERE s.appointment_id = ?`);
+    LEFT JOIN agenda_pack_visits v ON v.appointment_id = s.appointment_id WHERE s.pack_id = ? ORDER BY s.number`);
+  const packForBooking = db.prepare(`SELECT p.id, p.state, v.number, v.status FROM agenda_pack_visits v
+    JOIN agenda_pack_orders p ON p.id = v.pack_id WHERE v.appointment_id = ?`);
+  const storeVisit = db.prepare(`INSERT INTO agenda_pack_visits (appointment_id, pack_id, number, day, time, status, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  const replaceVisit = db.prepare(`UPDATE agenda_pack_visits SET day = ?, time = ?, status = ?, updated_at = ?
+    WHERE appointment_id = ? RETURNING appointment_id`);
   const activeByOrigin = (origin, now) => active.all(origin, now)[0];
   const eligible = service => service && Number.isInteger(service.duration_minutes) && service.duration_minutes > 0 &&
     (service.price_mode === "free" || (service.price_mode === "fixed" && Number.isSafeInteger(service.price) && service.price >= 0));
@@ -139,6 +175,7 @@ function createPacks(db, { transact, resolveSlots, reserve, activeClient, attemp
         const appointment = interval ? randomUUID() : null;
         if (interval) reserve(appointment, interval, service, clientName, expires, now);
         addSlot.run(id, index + 1, appointment);
+        if (interval) storeVisit.run(appointment, id, index + 1, interval.day, interval.time, "pending", now);
       }
       return success(201, publicResult(getOrder.all(id)[0], orderSessions.all(id)));
     });
@@ -160,6 +197,7 @@ function createPacks(db, { transact, resolveSlots, reserve, activeClient, attemp
         updated_at = ? WHERE id = ? AND status = 'pending' AND expires = ? RETURNING id`);
       for (const row of held) {
         if (confirmSlot.all(client, now, row.appointment_id, order.expires).length !== 1) throw new Error("Pack confirmation lost a slot");
+        updateVisit(row.appointment_id, row.day, row.time, "confirmed", now);
       }
       db.prepare(`UPDATE agenda_pack_orders SET state = 'confirmed', client_id = ?, confirmed_at = ?,
         origin_key = NULL, selection_hash = NULL WHERE id = ?`).run(client, now, id);
@@ -167,16 +205,89 @@ function createPacks(db, { transact, resolveSlots, reserve, activeClient, attemp
     });
   }
 
+  function updateVisit(id, day, time, status, now) {
+    if (replaceVisit.all(day, time, status, now, id).length !== 1) throw new Error("Pack visit no longer exists");
+    if (status === "cancelled" || status === "no_show") {
+      if (db.prepare(`UPDATE agenda_pack_sessions SET appointment_id = NULL
+        WHERE appointment_id = ? RETURNING number`).all(id).length !== 1) throw new Error("Pack cupo no longer exists");
+    }
+  }
+
+  function schedule(input, now) {
+    const { id, number, day, time } = input;
+    if (!Object.keys(input).every(key => ["action", "id", "number", "day", "time"].includes(key)) ||
+        !opaque(id) || !Number.isInteger(number) || number < 1 || number > maxSessions ||
+        !validDay(day) || timeToMinutes(time) === null) return failure(400, "input");
+    return transact(() => {
+      const order = getOrder.all(id)[0];
+      if (!order) return failure(404, "not_found");
+      if (order.state !== "confirmed") return failure(409, "pack_stale");
+      const slot = orderSessions.all(id).find(row => row.number === number);
+      if (!slot) return failure(404, "not_found");
+      if (slot.appointment_id) {
+        if (slot.status === "confirmed" && slot.day === day && slot.time === time) {
+          return success(200, { id, number, appointment_id: slot.appointment_id });
+        }
+        return failure(409, "pack_cupo_booked");
+      }
+      if (!activeClient(order.client_id)) return failure(409, "client_conflict");
+      const [interval] = resolveSlots([{ day, time }], order, now, true) ?? [];
+      if (!interval) return failure(409, "unavailable");
+      const appointment = randomUUID();
+      reserve(appointment, interval, { id: order.service_id, name: order.service_name, duration_minutes: order.duration_minutes },
+        order.client_name, null, now, order.client_id);
+      if (db.prepare(`UPDATE agenda_pack_sessions SET appointment_id = ? WHERE pack_id = ? AND number = ?
+        AND appointment_id IS NULL RETURNING number`).all(appointment, id, number).length !== 1) {
+        throw new Error("Pack could not attach the visit");
+      }
+      storeVisit.run(appointment, id, number, day, time, "confirmed", now);
+      return { ...success(201, { id, number, appointment_id: appointment }), confirmed: [appointment] };
+    });
+  }
+
+  function totals(rows) {
+    return {
+      held: rows.filter(row => row.status === "pending").length,
+      reserved: rows.filter(row => row.status === "confirmed").length,
+      completed: rows.filter(row => row.status === "completed").length,
+      unplanned: rows.filter(row => !row.appointment_id).length
+    };
+  }
+
+  function list(params) {
+    const state = params.get("state");
+    const after = params.get("after");
+    const clientId = params.get("client_id");
+    if ([...params.keys()].some(key => !["state", "after", "client_id"].includes(key) || params.getAll(key).length !== 1) ||
+        (state !== null && !["held", "confirmed", "expired"].includes(state)) || (after !== null && !opaque(after)) ||
+        (clientId !== null && !/^[0-9a-f-]{36}$/i.test(clientId))) return failure(400, "filter");
+    const cursor = after ? getOrder.all(after)[0] : null;
+    if (after && (!cursor || (state && cursor.state !== state) || (clientId && cursor.client_id !== clientId))) return failure(400, "filter");
+    const filters = [], values = [];
+    if (state) { filters.push("state = ?"); values.push(state); }
+    if (clientId) { filters.push("client_id = ?"); values.push(clientId); }
+    if (cursor) { filters.push("(created_at, id) < (?, ?)"); values.push(cursor.created_at, cursor.id); }
+    const rows = db.prepare(`SELECT id, state, client_name, client_id, service_name, session_count, total_minor, expires
+      FROM agenda_pack_orders ${filters.length ? "WHERE " + filters.join(" AND ") : ""}
+      ORDER BY created_at DESC, id DESC LIMIT 31`).all(...values);
+    const page = rows.slice(0, 30);
+    return success(200, { packs: page.map(row => ({ ...row, totals: totals(orderSessions.all(row.id)) })),
+      next: rows.length > 30 ? page.at(-1).id : null });
+  }
+
   function read(id) {
     if (!opaque(id)) return failure(400, "input");
     const order = getOrder.all(id)[0];
     if (!order) return failure(404, "not_found");
     const { origin_key, selection_hash, ...publicFields } = order;
-    return success(200, { ...publicFields, sessions: orderSessions.all(id) });
+    const sessions = orderSessions.all(id);
+    const recent_visits = db.prepare(`SELECT appointment_id, number, day, time, status, updated_at FROM agenda_pack_visits
+      WHERE pack_id = ? AND status IN ('completed','cancelled','no_show') ORDER BY updated_at DESC, appointment_id DESC LIMIT 30`).all(id);
+    return success(200, { ...publicFields, sessions, totals: totals(sessions), recent_visits });
   }
 
   return {
-    configure, hold, confirm, read, activeByOrigin,
+    configure, hold, confirm, read, list, schedule, updateVisit, activeByOrigin,
     configured: id => configuration.all(id)[0]?.sessions ?? null,
     booking: id => packForBooking.all(id)[0] ?? null,
     offeredCount: id => {
