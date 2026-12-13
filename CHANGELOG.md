@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## 2026-12-13: checkpoint de revisión para Massi
+- Inventario de módulos, ramas independientes y ejecución local en [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md). La regresión de la base operativa aprobó 114/114 y se verificaron los informes existentes de TOSI-026 sin repetir las corridas.
+- El ajuste de Mini Tosi parte de la versión publicada, con diagnóstico exclusivo de desarrollo. Queda separado hasta la revisión en iPhone. No se incluyó el Design Lab ni se desplegó a Cloudflare.
+
 ## Preparación del panel operativo
 - Menú agrupado en escritorio y móvil. Pacientes y Rutinas indica que está en desarrollo y abre la biblioteca de consulta; se retiran las acciones de edición solo por navegador del paquete operativo. Producción no modificada.
 

@@ -3,6 +3,10 @@
 ## Contexto y propósito
 TosiLab brinda masajes en La Plata. El sitio informa sobre servicios y packs, comparte enlaces de contacto y permite consultar disponibilidad para coordinar turnos por WhatsApp. El panel privado permite administrar disponibilidad y catálogo. No presentes el servicio como atención kinésica profesional: el contenido actual identifica a Fausto como estudiante de tercer año de Kinesiología.
 
+- Consultar [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md) para distinguir la rama de revisión, las ramas experimentales y lo publicado.
+- El repositorio es público. Revisar archivos e historial antes de subir; no versionar bases, adjuntos privados, trazas, datos clínicos ni credenciales. No recuperar el Design Lab.
+- No publicar Mini Tosi en Enlaces hasta la validación explícita en Safari de iPhone. El diagnóstico y su servidor solo se ejecutan en local y no se empaquetan para publicación.
+
 ## Arquitectura actual
 - Sitio de HTML, CSS y JavaScript nativos; no se identificó framework ni manifiesto de dependencias npm.
 - Cloudflare Worker en cloudflare-worker.mjs, Durable Object SQLite para agenda y recursos estáticos definidos en wrangler.jsonc.

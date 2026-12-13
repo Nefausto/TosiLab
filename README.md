@@ -4,6 +4,8 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Documentación
 
+- [Estado del proyecto para Massi](docs/ESTADO-PROYECTO.md): módulos, ramas, pruebas, migraciones y arranque local seguro.
+
 - [AGENTS.md](AGENTS.md): reglas permanentes para agentes y colaboradores.
 - [AUDITORIA.md](AUDITORIA.md): estado técnico, hallazgos y límites de verificación.
 - [ROADMAP.md](ROADMAP.md): fases, criterios, pruebas y reversión de las mejoras pendientes.

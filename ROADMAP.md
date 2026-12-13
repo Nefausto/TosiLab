@@ -4,6 +4,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ## Fase 1 — Consolidación
 
+**Checkpoint de revisión (13/12/2026):** [inventario, ramas y evidencia](docs/ESTADO-PROYECTO.md). TOSI-009: preservar los worktrees, revisar Reprogramación/TOSI-031 y Packs por separado y verificar juntos antes de integrar. TOSI-010C/D: comparar la corrección de Enlaces en el iPhone del usuario antes de autorizar su publicación. TOSI-028 y adjuntos: privacidad y permisos antes de salud real. Design Lab descartado.
+
 ### TOSI-009 — Reconciliar árbol local, GitHub y Cloudflare
 - Prioridad: Alta.
 - Dependencias: ninguna.
