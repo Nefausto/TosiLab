@@ -6,7 +6,7 @@ const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || args[0] !== "--staging")) throw new Error("Expected --staging or no arguments");
 const staging = args.length === 1;
 const output = path.join(__dirname, staging ? ".cloudflare-staging" : ".cloudflare-public");
-const productionOrigin = "https://tosilab.cheddar-droplet.workers.dev";
+const productionOrigin = "https://tosilab.com.ar";
 const files = [
   "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js",
   "agenda.html", "agenda-admin.js", "agenda-panel.css", "agenda-statistics-ui.js", "agenda-statistics-export.mjs", "agenda-planning-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "assets/logo-tosilab.png", "assets/logo-tosilab.webp",
@@ -16,8 +16,10 @@ const files = [
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp", "mascot.js", "mascot.css", "assets/mascot/frames.json",
   "assets/plaza-moreno-preview.webp", "assets/review-stars.webp",
+  "assets/og-inicio.jpg", "assets/og-masajes.jpg", "assets/og-enlaces.jpg", "assets/apple-touch-icon.png",
   ...Object.keys(mascot.frames).map(name => "assets/mascot/" + name + ".webp")
 ];
+if (!staging) files.push("sitemap.xml", "robots.txt", "_headers");
 
 const sink = "/qa-contact";
 function stagingHtml(markup) {
@@ -69,19 +71,16 @@ for (const file of files) {
   const source = path.join(__dirname, file);
   if (stagingTexts.has(file)) {
     fs.writeFileSync(destination, stagingTexts.get(file));
-  } else if (["index.html", "enlaces.html", "masajes.html"].includes(file)) {
-    const markup = fs.readFileSync(source, "utf8");
-    const canonical = markup.match(/<link rel="canonical" href="([^"]+)"/);
-    fs.writeFileSync(destination, markup.replaceAll(new URL(canonical[1]).origin, productionOrigin));
   } else {
     fs.copyFileSync(source, destination);
   }
 }
 
 if (staging) {
+  fs.writeFileSync(path.join(output, "robots.txt"), "User-agent: *\nDisallow: /\n");
   fs.writeFileSync(path.join(output, "qa-contact.html"), '<!doctype html><html lang="es"><meta charset="utf-8"><title>Contacto de prueba</title><h1>Contacto de prueba</h1><p>No se enviaron mensajes ni se guardaron datos de contacto.</p><a href="/enlaces">Volver a Enlaces</a></html>\n');
   fs.writeFileSync(path.join(output, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'\n");
-  files.push("qa-contact.html", "_headers");
+  files.push("qa-contact.html", "_headers", "robots.txt");
 }
 
 // Keep stale files from earlier builds out of the public upload.
