@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Corrección local de TOSI-029
+- Las turneras guardan el nombre desde la retención; la confirmación y Calendar simulado lo conservan. Agenda, Historial y el perfil vinculado de Clientes lo muestran sin crear fichas ni completar datos antiguos. Validación: 101 pruebas Node y recorrido de ambas turneras en Chrome/Wrangler con WhatsApp interceptado. Sin migración ni publicación.
+- El harness de workerd ejecutó CREATE diferido, DELETE compensatorio y comprobación de SQLite. La comprobación adicional de API deshabilitada esperaba 503 y recibió 500, también reproducido en la rama base sin TOSI-029. No se declara aprobado el harness completo.
+- Diseños separados para conciliación de Calendar, packs y reprogramación (TOSI-030). Vista LAN de Mini Tosi limitada a páginas públicas, sin SQLite ni panel. No se modificaron animaciones ni el candidato de TOSI-026.
+
 ## Estabilización del candidato de gestión
 - Se amplió a 44 px el enlace de consulta de la turnera. 97 pruebas Node, SMOKE comercial, Calendar simulado, migraciones interrumpidas y nueva matriz de accesibilidad verificados. [Resultados y pendientes](docs/STABILIZATION.md). Sin publicación.
 

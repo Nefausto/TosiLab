@@ -982,8 +982,8 @@ function createAgenda(database, adminKey, options = {}) {
     if (manualBooking && (typeof input.service !== "string" || !["pending", "confirmed"].includes(input.status))) {
       return json(response, 400, { error: "input" });
     }
-    const clientName = manualBooking ? normalizeClientName(input.client_name) : null;
-    if (manualBooking && !clientName) return json(response, 400, { error: "client_name" });
+    const clientName = booking ? normalizeClientName(input.client_name) : null;
+    if (booking && !clientName) return json(response, 400, { error: "client_name" });
 
     const attemptId = hold ? input.attempt_id : undefined;
     if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[a-f0-9]{32}$/.test(attemptId))) {

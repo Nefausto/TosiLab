@@ -146,9 +146,9 @@ test("Calendar matrix: pending and blocks skipped, confirmation once, rename per
   let event = 0;
   const f = fixture(p => response(p.action === "delete" ? { ok: true, deleted: true }
     : { ok: true, eventId: "event-" + ++event + "@google.com" }));
-  const pending = await f.call("hold", { day, time: "09:00", service }, false);
+  const pending = await f.call("hold", { day, time: "09:00", service, client_name: "Cliente público ficticio" }, false);
   assert.equal(pending.status, 201);
-  const forgotten = await f.call("hold", { day, time: "10:00", service }, false);
+  const forgotten = await f.call("hold", { day, time: "10:00", service, client_name: "Otro cliente ficticio" }, false);
   const manualPending = await f.booking("11:00", "pending");
   assert.equal(manualPending.status, 201);
   assert.equal((await f.change(manualPending.id, "cancel")).status, 200);
@@ -160,7 +160,7 @@ test("Calendar matrix: pending and blocks skipped, confirmation once, rename per
   assert.deepEqual(confirmations.map(r => r.status).sort(), [200, 409]);
   await f.settle();
   assert.equal(f.sent.length, 1);
-  assert.equal(f.sent[0].title, "Masaje de cuerpo completo (60 min)");
+  assert.equal(f.sent[0].title, "Cliente público ficticio · Masaje de cuerpo completo (60 min)");
   assert.equal(f.record(pending.id).google_calendar_event_id, "event-1@google.com");
   for (const route of ["admin?day=" + day, "admin/history", "admin/statistics?period=all"]) {
     assert.doesNotMatch(JSON.stringify(await f.call(route)), /event-1@google\.com|google_calendar_event_id/);

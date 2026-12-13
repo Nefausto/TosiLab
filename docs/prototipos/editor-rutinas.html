@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Editor de rutinas | TOSI LAB</title>
+  <style>
+    :root {
+      --navy: #081724; --navy-2: #10283b; --teal: #107a74; --mint: #35c7ba;
+      --paper: #f5f8f6; --bone: #fcfaf5; --white: #fff; --line: #dce5e1;
+      --muted: #526675; --gold-paper: #fdf0d5; --gold-text: #69410e;
+      color: var(--navy); background: var(--paper);
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body, h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    h1, h2 { font: 400 25px/1.18 Georgia, serif; }
+    h1 { font-size: 34px; }
+    h3 { font-size: 16px; }
+    button, input, select { font: inherit; }
+    button, input, select, .jump {
+      min-height: 44px; border: 1px solid var(--line); border-radius: 7px;
+    }
+    button, .jump {
+      background: var(--white); color: var(--teal); padding: 0 12px; font-weight: 700;
+      cursor: pointer;
+    }
+    button:disabled { color: var(--muted); cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible, .jump:focus-visible {
+      outline: 2px solid var(--teal); outline-offset: 2px;
+    }
+    @media (hover: hover) { button:enabled:hover, .jump:hover { border-color: var(--teal); } }
+    input, select { width: 100%; min-width: 0; background: var(--white); color: var(--navy); padding: 7px 9px; }
+    .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100svh; }
+    .rail { background: var(--navy); color: var(--bone); padding: 28px 18px; }
+    .brand { font: 700 27px/1.2 Georgia, serif; }
+    .badge { display: inline-block; font-size: 12px; font-weight: 750; padding: 4px 8px; border-radius: 6px; }
+    .rail .badge { color: var(--mint); padding-inline: 0; }
+    .rail-current { margin-top: 24px; background: var(--navy-2); color: var(--mint); padding: 12px; font-weight: 700; border-radius: 8px; }
+    main { padding: 28px 32px; min-width: 0; }
+    .content { max-width: 1010px; }
+    .route, .muted, .status { color: var(--muted); font-size: 13px; }
+    .route .badge { color: var(--teal); }
+    .heading, .actions, .block-head, .exercise-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .heading { margin: 16px 0; }
+    .actions { margin-bottom: 20px; }
+    .heading .muted { margin-top: 4px; }
+    .badge-warm { background: var(--gold-paper); color: var(--gold-text); }
+    .primary { background: var(--teal); color: var(--white); border-color: var(--teal); }
+    .status { min-height: 1.4em; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); align-items: start; gap: 22px; }
+    .routine { display: grid; gap: 12px; min-width: 0; }
+    .notice, .block, .library { border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+    .notice { background: var(--bone); }
+    .notice h3 { margin: 8px 0 4px; }
+    .block, .library { background: var(--white); }
+    .block-head { margin-bottom: 10px; }
+    .block-head .badge { background: var(--paper); color: var(--teal); }
+    .items, .library-items { display: grid; gap: 10px; }
+    .exercise, .library-item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+    .exercise-head { justify-content: space-between; }
+    .icon-button { display: inline-grid; place-items: center; width: 44px; padding: 0; }
+    svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+    label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .metrics input { font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 700; }
+    input:user-invalid { border-color: #a54e40; }
+    .library { position: sticky; top: 14px; }
+    .library h2 { margin-bottom: 12px; }
+    .library input[type="search"] { background: var(--paper); font-size: 16px; }
+    .library-filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .library-filters button { background: var(--paper); border-color: transparent; }
+    .library-filters button[aria-pressed="true"] { color: var(--white); background: var(--navy-2); }
+    .library-item button { margin-top: 6px; }
+    .library-items { margin-top: 10px; }
+    .library-item button svg { vertical-align: middle; }
+    .add-exercise { margin-top: 10px; }
+    .jump { display: none; }
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 190px minmax(0, 1fr); }
+      main { padding-inline: 22px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 780px) {
+      .layout { display: block; }
+      .rail { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 12px 16px; }
+      .brand { font-size: 23px; }
+      .rail-current { display: none; }
+      main { padding: 16px; }
+      .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .library { position: static; }
+      .jump { display: inline-flex; align-items: center; text-decoration: none; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: border-color .16s ease-out; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="rail">
+      <p class="brand">TOSI LAB</p>
+      <p class="badge">Prototipo &middot; Datos ficticios</p>
+      <p class="rail-current">Pacientes y Rutinas</p>
+    </aside>
+    <main>
+      <form id="routine-form" class="content">
+        <p class="route">Pacientes y Rutinas / Mar&iacute;a Ejemplo / Rutinas <span class="badge">Privado</span></p>
+        <header class="heading">
+          <div>
+            <h1>Rutina D&iacute;a A</h1>
+            <p class="muted">Versi&oacute;n 02 &middot; Ejemplo ficticio</p>
+          </div>
+          <span class="badge badge-warm">Borrador</span>
+          <button type="submit" class="primary">Guardar borrador</button>
+        </header>
+        <div class="actions">
+          <button type="button" id="restore" disabled>Restaurar borrador</button>
+          <a class="jump" href="#library">Biblioteca</a>
+          <p class="status" id="draft-status" role="status">Demo sin almacenamiento</p>
+        </div>
+        <div class="workspace">
+          <div class="routine">
+            <section class="notice" aria-labelledby="notice-title">
+              <span class="badge badge-warm">Ejemplo de precauci&oacute;n</span>
+              <h3 id="notice-title">Consideraciones individuales</h3>
+              <p>Supervisi&oacute;n durante actividades de equilibrio.</p>
+              <p class="muted">Registro ficticio.</p>
+            </section>
+            <div class="routine" id="blocks"></div>
+          </div>
+          <aside class="library" id="library" aria-labelledby="library-title">
+            <h2 id="library-title">Biblioteca de ejercicios</h2>
+            <label>Buscar por nombre o regi&oacute;n
+              <input id="exercise-query" type="search" autocomplete="off">
+            </label>
+            <div class="library-filters" role="group" aria-label="Categor&iacute;as">
+              <button type="button" data-filter="" aria-pressed="true">Todos</button>
+              <button type="button" data-filter="mobility" aria-pressed="false">Movilidad</button>
+              <button type="button" data-filter="strength" aria-pressed="false">Fuerza</button>
+            </div>
+            <label>Agregar a
+              <select id="destination"><option value="warmup">Movilidad</option><option value="main">Trabajo principal</option></select>
+            </label>
+            <div class="library-items" id="library-items"></div>
+          </aside>
+        </div>
+      </form>
+    </main>
+  </div>
+  <template id="block-template">
+    <section class="block">
+      <div class="block-head"><span class="badge"></span><h2></h2><span class="muted"></span></div>
+      <div class="items"></div>
+      <button type="button" class="add-exercise">+ Agregar ejercicio</button>
+    </section>
+  </template>
+  <template id="exercise-template">
+    <article class="exercise">
+      <div class="exercise-head">
+        <h3></h3>
+        <button type="button" class="icon-button" title="Quitar ejercicio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <div class="metrics" role="group">
+        <label>Series<input type="number" name="series" min="1" step="1" inputmode="numeric" required></label>
+        <label>Repeticiones<input type="number" name="reps" min="1" step="1" inputmode="numeric" required></label>
+        <label>Peso (kg)<input type="number" name="weight" min="0" step="any" inputmode="decimal" placeholder="Sin carga"></label>
+        <label>Descanso (s)<input type="number" name="rest" min="0" step="1" inputmode="numeric" required></label>
+      </div>
+    </article>
+  </template>
+  <template id="library-template">
+    <article class="library-item">
+      <h3></h3><p class="muted"></p>
+      <button type="button">Agregar
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </article>
+  </template>
+  <script>
+    "use strict";
+    const exercises = [
+      { id: "rotation", name: "Rotaci\u00f3n tor\u00e1cica", detail: "Columna \u00b7 sin material", category: "mobility" },
+      { id: "row", name: "Remo con banda", detail: "Tren superior \u00b7 banda", category: "strength" },
+      { id: "heels", name: "Elevaci\u00f3n de talones", detail: "Tobillo \u00b7 silla", category: "strength" },
+      { id: "balance", name: "Equilibrio con apoyo", detail: "Tren inferior \u00b7 apoyo", category: "mobility" },
+      { id: "sit", name: "Sentarse y levantarse", detail: "Tren inferior \u00b7 silla", category: "strength" },
+      { id: "ankle", name: "Movilidad de tobillo", detail: "Tobillo \u00b7 sin material", category: "mobility" }
+    ];
+    const catalog = new Map(exercises.map(exercise => [exercise.id, exercise]));
+    const groups = [["warmup", "Movilidad"], ["main", "Trabajo principal"]];
+    const form = document.querySelector("#routine-form");
+    const blocks = document.querySelector("#blocks");
+    const library = document.querySelector("#library-items");
+    const search = document.querySelector("#exercise-query");
+    const destination = document.querySelector("#destination");
+    const restore = document.querySelector("#restore");
+    const status = document.querySelector("#draft-status");
+    const templates = new Map(["block", "exercise", "library"].map(name => [name, document.querySelector("#" + name + "-template")]));
+    const clone = name => templates.get(name).content.firstElementChild.cloneNode(true);
+    const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es").trim();
+    let nextId = 0;
+    const item = (id, series = "", reps = "", rest = "") => ({ key: ++nextId, id, series, reps, weight: "", rest });
+    let draft = { warmup: [item("rotation", "2", "8", "30"), item("ankle", "2", "10", "30")], main: [item("sit", "3", "10", "60")] };
+    let saved = structuredClone(draft);
+    let category = "";
+
+    function dirty() {
+      restore.disabled = false;
+      status.textContent = "Cambios sin guardar";
+    }
+    function renderBlocks(focusKey) {
+      blocks.replaceChildren();
+      for (const [index, [id, title]] of groups.entries()) {
+        const block = clone("block");
+        const entries = draft[id];
+        block.querySelector(".badge").textContent = String(index + 1).padStart(2, "0");
+        block.querySelector("h2").textContent = title;
+        block.querySelector(".muted").textContent = entries.length + (entries.length === 1 ? " ejercicio" : " ejercicios");
+        const list = block.querySelector(".items");
+        const add = block.querySelector(".add-exercise");
+        add.addEventListener("click", () => { destination.value = id; search.focus(); });
+        for (const [entryIndex, entry] of entries.entries()) {
+          const tile = clone("exercise");
+          const { name } = catalog.get(entry.id);
+          tile.dataset.key = entry.key;
+          tile.querySelector("h3").textContent = name;
+          tile.querySelector(".metrics").setAttribute("aria-label", name + ", " + title + ", ejercicio " + (entryIndex + 1));
+          const remove = tile.querySelector("button");
+          remove.setAttribute("aria-label", "Quitar " + name);
+          remove.addEventListener("click", () => {
+            entries.splice(entryIndex, 1);
+            renderBlocks(entries[Math.min(entryIndex, entries.length - 1)]?.key);
+            if (!entries.length) blocks.querySelectorAll(".add-exercise")[index].focus();
+            dirty();
+          });
+          for (const input of tile.querySelectorAll("input")) {
+            input.value = entry[input.name];
+            input.addEventListener("input", () => { entry[input.name] = input.value; dirty(); });
+          }
+          list.append(tile);
+        }
+        blocks.append(block);
+      }
+      if (focusKey) blocks.querySelector('[data-key="' + focusKey + '"] input')?.focus();
+    }
+    function renderLibrary() {
+      const term = normalize(search.value);
+      const matches = exercises.filter(exercise => (!category || exercise.category === category) &&
+        normalize(exercise.name + " " + exercise.detail).includes(term));
+      library.replaceChildren();
+      for (const exercise of matches) {
+        const card = clone("library");
+        card.querySelector("h3").textContent = exercise.name;
+        card.querySelector("p").textContent = exercise.detail;
+        const add = card.querySelector("button");
+        add.setAttribute("aria-label", "Agregar " + exercise.name);
+        add.addEventListener("click", () => {
+          const entry = item(exercise.id);
+          draft[destination.value].push(entry);
+          renderBlocks(entry.key);
+          dirty();
+        });
+        library.append(card);
+      }
+      if (!matches.length) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "No hay ejercicios que coincidan.";
+        library.append(empty);
+      }
+    }
+    search.addEventListener("input", renderLibrary);
+    for (const filter of document.querySelectorAll("[data-filter]")) {
+      filter.addEventListener("click", () => {
+        category = filter.dataset.filter;
+        for (const sibling of document.querySelectorAll("[data-filter]")) {
+          sibling.setAttribute("aria-pressed", String(sibling === filter));
+        }
+        renderLibrary();
+      });
+    }
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (event.submitter !== form.querySelector('[type="submit"]')) return;
+      saved = structuredClone(draft);
+      restore.disabled = true;
+      status.textContent = "Borrador guardado solo en esta pesta\u00f1a";
+    });
+    restore.addEventListener("click", () => {
+      draft = structuredClone(saved);
+      renderBlocks();
+      form.querySelector('[type="submit"]').focus();
+      restore.disabled = true;
+      status.textContent = "Borrador restaurado";
+    });
+    renderBlocks();
+    renderLibrary();
+  </script>
+</body>
+</html>

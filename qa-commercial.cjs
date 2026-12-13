@@ -256,7 +256,7 @@ async function runCommercial({ base, key, today, day, service, dir, bytes, state
         if (returning.length < 8) returning.push(person.id);
       }
       if (repeat) dailyCounts.returning_clients++;
-      const payload = { day: contenderDay, time: time(hour, "00"), service };
+      const payload = { day: contenderDay, time: time(hour, "00"), service, client_name: "Cliente QA" };
       const [holds, revisions] = await Promise.all([
         Promise.all(Array.from({ length: 6 }, (_, i) => request("hold", "hold", { admin: false,
           origin: "198." + (18 + Math.floor(index / 250)) + "." + (index % 250) + "." + (i + 1),

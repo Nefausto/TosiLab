@@ -326,6 +326,30 @@ El [informe de cierre local](docs/MASTER-REVIEW.md) distingue el candidato verif
 | TOSI-024 | Conversión web | Alta | Integrado localmente; activación pública excluida y sujeta a revisión de privacidad |
 | TOSI-025 | Objetivos y punto de equilibrio | Media | Implementado localmente y validado en Estadísticas; pendiente validación externa |
 
+### TOSI-027 — Búsqueda de turnos y seguimiento de packs
+
+- Estado: pendiente. Prioridad alta para Historial y «Nuevo turno»; media para el contador de packs. Ejecutar en una etapa separada después de TOSI-026 y de fijar la base consolidada; no modificar el candidato bajo prueba.
+- **Historial:** agregar «Buscar por nombre» con coincidencia parcial sin distinguir mayúsculas, tildes ni espacios repetidos. Combinar con fecha, estado y servicio, y buscar en activos e históricos antes del límite de 200. Consultar solo desde el panel autenticado, enviar nombres de búsqueda en el cuerpo, no en URL ni logs, y no inferir nombres ausentes ni cambiar el nombre histórico. El filtro de servicios lista todo el catálogo y servicios históricos que ya no estén en él.
+- **Nuevo turno:** listar todo el catálogo activo en grupos «Servicios» y «Packs», incluido el que no se publica en la turnera si es reservable administrativamente. La duración es por sesión, no por pack. Permitir reservar solo opciones con duración válida; mostrar «Sin duración» o «Solo consulta» si no se pueden seleccionar. No inferir duraciones/precios, alterar lo que se ofrece al público ni reactivar archivados. Mantener los controles de horario, superposición y seguridad.
+- **Registrar pack:** desde la ficha del cliente, elegir el pack y registrar una instancia por compra. Si el pack tiene un número de sesiones configurado (por ejemplo 2 o 4), usarlo al registrar esa compra y conservarlo como instantánea; si falta, pedir confirmación explícita de la cantidad. Dos packs iguales del mismo cliente siguen separados. Un pack mensual puede tener un período indicado, pero no se renueva, vence ni reinicia automáticamente sin una política aprobada.
+- **Asistencia:** mostrar en la ficha del cliente una casilla por sesión y el contador «2/4 asistidas»; en Historial, mostrar el pack y su progreso junto a los turnos vinculados, con acceso al detalle. Poder marcar asistencia manualmente cuando no hay turno registrado y corregir una marca con trazabilidad. Un turno vinculado y completado ocupa una sola casilla: no se cuenta dos veces si ya se marcó manualmente. Las ausencias, cancelaciones y retenciones no consumen sesiones. No imputar turnos anteriores automáticamente. Conservar registros aunque se depure el historial operativo; no convertir Vouchers en contador ni efectuar cobros reales.
+- **Verificación y reversión:** casos de búsqueda combinada, privacidad, catálogo sin turnos y servicios no reservables; packs de 2 y 4, compra repetida, marcado manual, asistencia vinculada sin doble conteo, correcciones auditables, concurrencia, límite de sesiones y reapertura tras reinicio. Búsqueda y selector no requieren migración; packs requieren un diseño aditivo y ensayo de copia/restauración antes de activarse. No tocar Finanzas ni Vouchers como efecto secundario.
+
+### TOSI-028 — Pacientes y Rutinas: perfil individual
+
+- Estado: [demo local del editor](docs/prototipos/editor-rutinas.html) con datos ficticios; el módulo operativo sigue pendiente de aprobación. No implementar almacenamiento sensible ni migraciones. La demo no forma parte de la versión candidata.
+- [Propuesta técnica, visual y de privacidad](docs/PACIENTES-RUTINAS-DISENO.md). Primero prototipo con datos ficticios; uso profesional sujeto a alcance habilitado, fundamento legal, separación de accesos, conservación y recuperación.
+- Biblioteca anatómica: [diseño, fuentes, seed y pruebas](docs/EJERCICIOS-BIBLIOTECA-DISENO.md) y [repertorio editorial de 165 candidatos](docs/EJERCICIOS-CATALOGO-PROPUESTO.md). Pendiente de aprobación y revisión por ficha. Sin importación, migraciones ni cambios en Agenda.
+
+### TOSI-029 — Conservar el nombre de la reserva pública
+
+- Estado: corregido y verificado en un árbol local separado, no publicado. El POST ya valida y conserva el nombre en la retención; no requiere migración ni asociación automática de fichas.
+- [Diagnóstico y diseño](docs/PACKS-Y-NOMBRE-DISENO.md): incluye corrección independiente y ampliación de TOSI-027 con reservas múltiples y control de consumo por contratación. No alterar TOSI-026.
+
+### TOSI-030 — Reprogramación de turnos
+
+- [Diseño técnico](docs/AGENDA-PROXIMAS-ETAPAS.md), pendiente de aprobación. No implementada.
+
 ## Reglas para futuras tareas
 
 - Asignar un identificador TOSI-### a cada tarea antes de trabajarla.

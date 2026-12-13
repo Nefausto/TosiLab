@@ -2,6 +2,8 @@
 
 Procedimiento preparado, **no ejecutado**. La certificación de la aplicación en local, el permiso para crear staging y la autorización para publicar son decisiones distintas.
 
+**Puerta de consolidación:** usar este procedimiento solo después del cierre de TOSI-026 y de fijar un nuevo SHA revisado según el [plan aprobado](CONSOLIDACION-CANDIDATO.md). Exigir pruebas sobre ese SHA, sin importar las aprobaciones previas. Usar datos y secretos ficticios, ningún acceso al calendario de producción, ningún mensaje externo y ninguna pasarela de pago. Antes de autorizar staging, confirmar por separado cuenta, nombre, operador, acceso, namespace nuevo y mecanismo temporal permitido para restauración; no crear recursos remotos durante la preparación.
+
 ## Crear staging, activar el acceso y verificar el aislamiento
 
 1. El propietario aprueba por escrito la cuenta Cloudflare y el nombre exacto `tosilab-staging`, el SHA limpio, los usuarios autorizados y la ventana de prueba. Si ese nombre ya existe, detenerse hasta comprobar quién lo usa. No usar `tosilab` ni el dominio `tosilab.com.ar`. No agregar rutas o DNS.

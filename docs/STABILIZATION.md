@@ -1,5 +1,7 @@
 # Estabilización de la gestión TOSI LAB
 
+**Corte de solo lectura para consolidación:** INTENSIVE (snapshot `a759ddb`) seguía en ejecución a los 100 min 12,6 s de 120 min: 14.087 HTTP, 4.009 errores esperados, 0 inesperados y 25 reinicios. SQLite OK, sin solapamientos ni violaciones de claves foráneas, 2.507 operaciones financieras verificadas, 4.800 históricos intactos, 50 contadores y 235,3 MiB de estado pico. Latencias HTTP p50/p95/p99: 29,3/570,6/661,6 ms. Estado del supervisor `46461ec`: `waiting-intensive`; sin evidencia de finalización de SOAK o DAILY. No se tocaron procesos, snapshots, SQLite ni evidencias. El [plan separado](CONSOLIDACION-CANDIDATO.md) espera resultados terminales y no traslada aprobaciones a otro SHA.
+
 Seguimiento actual: **TOSI-026 — Validación preproducción**. Baseline en `da06e38`: 97/97; seguimiento de la etapa a continuación. No confundir las pruebas locales con aprobación para publicar.
 
 **Continuación:** INTENSIVE no fue interrumpido. Último corte documentado: 20 min 10,8 s, 101 tandas, 2.855 solicitudes, 809 rechazos esperados y cero inesperados; 507 operaciones financieras comprobadas, 4.800 registros de volumen intactos, SQLite íntegra, cero solapamientos o referencias inválidas. p50/p95/p99 de Estadísticas en la ventana: 477,8/623,7/631,2 ms. Estado 53,2 MiB y RSS pico del ejecutor 103,6 MiB. Son datos parciales; no se certifica INTENSIVE con este corte.

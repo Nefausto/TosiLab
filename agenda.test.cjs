@@ -36,6 +36,7 @@ function client(db = new DatabaseSync(":memory:"), options = {}) {
     ...options
   });
   return async (path, body, auth, source = "203.0.113.10") => {
+    if (path === "hold" && body) body = { client_name: "Persona ficticia", ...body };
     if (path.startsWith("availability?") && !path.includes("service=")) path += "&service=cuerpo-completo";
     const url = new URL("/api/agenda/" + path, "http://localhost");
     let status;
@@ -58,6 +59,50 @@ function controlledDay(now) {
   while (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
 }
+
+test("public holds require and preserve the name without exposing it or creating duplicate client records", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const service = "cuerpo-completo";
+  const draft = { day, time: "09:00", service, attempt_id: "a".repeat(32) };
+  for (const invalid of [undefined, null, "  ", "a".repeat(81), "Nom\u202ebre", 42]) {
+    const result = await call("hold", { ...draft, client_name: invalid });
+    assert.equal(result.status, 400);
+    assert.equal(result.error, "client_name");
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM appointments").get().total, 0);
+  const { client: person } = await call("admin/clients", {
+    action: "create", first_name: "Rocío", last_name: "de Prueba", communication_consent: false
+  }, true);
+  const hold = { ...draft, client_name: "  Rocío   de Prueba  ", client_id: person.id };
+  const { id, status } = await call("hold", hold);
+  assert.equal(status, 201);
+  assert.equal((await call("hold", hold)).id, id);
+  const pending = db.prepare("SELECT client_name, client_id FROM appointments WHERE id = ?");
+  assert.equal(pending.get(id).client_name, "Rocío de Prueba");
+  assert.equal(pending.get(id).client_id, null);
+  assert.doesNotMatch(JSON.stringify(await call("availability?day=" + day)), /Rocío|client_name|client_id/);
+  assert.match(JSON.stringify(await call("admin?day=" + day, null, true)), /Rocío de Prueba/);
+  assert.equal((await call("admin", { action: "confirm", id, day, client_id: person.id }, true)).status, 200);
+  assert.equal(pending.get(id).client_name, "Rocío de Prueba");
+  assert.equal(pending.get(id).client_id, person.id);
+  const profile = await call("admin/clients?id=" + person.id + "&profile=1", null, true);
+  assert.equal(profile.history.find(row => row.id === id).client_name, "Rocío de Prueba");
+  assert.equal((await call("admin", { action: "complete", id, day }, true)).status, 200);
+  const history = await call("admin/history", null, true);
+  assert.equal(history.rows.find(row => row.id === id).client_name, "Rocío de Prueba");
+  assert.equal(db.prepare("SELECT COUNT(*) AS total FROM agenda_clients").get().total, 1);
+});
+
+test("confirming a legacy hold does not invent a historical name", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db);
+  const { id } = await call("hold", { day, time: "09:00", service: "cuerpo-completo" });
+  db.prepare("UPDATE appointments SET client_name = NULL WHERE id = ?").run(id);
+  assert.equal((await call("admin", { action: "confirm", day, id }, true)).status, 200);
+  assert.equal((await call("admin", { action: "complete", day, id }, true)).status, 200);
+  assert.equal(db.prepare("SELECT client_name FROM appointment_history WHERE id = ?").get(id).client_name, null);
+});
 
 function statisticsFixture(clock) {
   const now = Date.parse("2026-12-09T15:00:00Z");
