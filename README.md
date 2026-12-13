@@ -17,6 +17,14 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Bitácora
 
+- **Turnera (local):** el nombre es obligatorio y no acepta solo espacios. Se incluye en el texto de WhatsApp y no se agrega al almacenamiento de la reserva. Sin despliegue.
+
+- **Catálogo (local):** «Categoría» ofrece Masajes, Packs u Otra categoría al crear o editar. La última opción permite nombrar una categoría y conserva las ya registradas. Sin cambios de base ni publicación.
+
+- **Mini Tosi en Masajes:** el sprite tiene su propio espacio junto a «Consultar turno» y se quitó el personaje suelto debajo de los horarios. Se conserva la guía dentro de la turnera. Publicado de forma aislada desde `d34b6bd` (rama de publicación), versión Cloudflare `58ea2a11-f05f-4995-95e1-23eef4098bf2`; no se publicó esta rama de integración.
+
+- **Mini Tosi (local):** sprite de «Experiencias de quienes vinieron» ampliado de 68 a 92 px de escritorio y 82 px en tarjetas angostas. Limpieza de puntos en el pelo y del fondo atrapado junto al pulgar. Chrome verificado a 320, 390 y 1440 px. Sin despliegue.
+
 - **Publicación Cloudflare, 2026-12-09:** Worker `tosilab`, versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f` al 100 %, compilada desde `3458a7f824757b359142c135ca41879a1ccc5818` en `integration/consolidacion` con `node reorganizar.cjs` y Wrangler 4.171.0. Incluye Agenda, Estadísticas, el pulido de la interfaz, Mini Tosi y Google Calendar. Punto de reversión de código: `6508ca26-65ab-43cc-bf2d-a5a6fa2ba5ba`.
 - **Verificación de publicación:** Inicio, Enlaces, Masajes, Agenda y los recursos principales coincidieron por SHA-256 con el paquete en `workers.dev`; el catálogo público respondió 200. Respaldo privado previo verificado con `integrity_check`. En producción se confirmó `calendar-event-v5` una vez, la columna en ambas tablas y `quick_check` correcto. Se conservaron los cuatro secretos existentes, sin imprimir sus valores. No se crearon turnos ni se invocó el webhook en la verificación. El dominio personalizado figura asignado pero devolvió NXDOMAIN; no se cambiaron rutas ni DNS.
 

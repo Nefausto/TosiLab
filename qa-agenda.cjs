@@ -546,6 +546,13 @@ async function verify(cli, browserType) {
     const contender = await openTurnera("/enlaces");
     await customer.form.locator("[name=time]").selectOption("09:00");
     await contender.form.locator("[name=time]").selectOption("09:00");
+    for (const { form } of [customer, contender]) {
+      const name = form.locator("[name=name]");
+      assert.equal(await name.evaluate(field => field.validity.valueMissing), true);
+      await name.fill("   ");
+      assert.equal(await name.evaluate(field => field.validity.patternMismatch), true);
+    }
+    await contender.form.locator("[name=name]").fill("Persona ficticia en Enlaces");
     await contender.form.locator("[name=date]").dispatchEvent("change");
     assert.equal(await contender.form.locator("[name=time]").inputValue(), "09:00",
       "a repeated change for the same date must preserve its selected time");
@@ -1078,9 +1085,11 @@ async function verify(cli, browserType) {
     const beforeInquiry = await api(week, { admin: true });
     await inquiry.form.locator("[name=service]").selectOption(fixtureIds[1]);
     assert.ok(await inquiry.form.locator("[name=time]").isDisabled());
+    assert.equal(await inquiry.form.evaluate(form => form.checkValidity()), false);
+    await inquiry.form.locator("[name=name]").fill("Consulta ficticia QA");
     await inquiry.form.locator('button[type="submit"]').click();
     assertWhatsApp(await handoff(1), [
-      "\u00a1Hola!",
+      "Hola, soy Consulta ficticia QA.",
       "Quisiera coordinar un turno. \u00bfMe pueden orientar sobre qu\u00e9 masaje elegir?"
     ]);
     await inquiry.page.close();

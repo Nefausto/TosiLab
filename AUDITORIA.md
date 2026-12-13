@@ -1,5 +1,7 @@
 # Auditoría técnica y de experiencia — TosiLab
 
+**Corte integral 2026-12-09:** [Diagnóstico y cronología](docs/MASTER-AUDIT.md), [seguimiento de solicitudes](docs/REQUESTS-TRACKER.md), [riesgos y privacidad](docs/TECHNICAL-DEBT.md), [hoja de ruta propuesta](docs/FUTURE-ROADMAP.md) y [puertas de publicación](docs/PRODUCTION-CHECKLIST.md). Este documento conserva los hallazgos históricos en su contexto original.
+
 **TOSI-012, validación intensiva:** la evidencia nueva de resistencia, recuperación y compatibilidad se centraliza en [QA-RESULTS.md](docs/QA-RESULTS.md). Los pendientes y la decisión de publicación figuran en [KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). Las verificaciones antiguas de este documento conservan su alcance y su revisión original.
 
 **Alcance:** revisión estática del repositorio local y ejecución de pruebas existentes. No se modificó producción ni se accedió a datos de clientes. Hay archivos locales modificados/sin seguimiento; este informe describe el código inspeccionado y no afirma que todo esté desplegado.

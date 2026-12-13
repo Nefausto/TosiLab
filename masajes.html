@@ -69,7 +69,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css?v=17">
-<link rel="stylesheet" href="/mascot.css?v=13">
+<link rel="stylesheet" href="/mascot.css?v=15">
 </head>
   <body>
     <header class="site-header" data-header>
@@ -268,8 +268,8 @@
             </label>
           </div>
           <label>
-            Nombre (opcional)
-            <input type="text" name="name" autocomplete="given-name" maxlength="80" placeholder="Tu nombre">
+            Nombre (obligatorio)
+            <input type="text" name="name" autocomplete="given-name" maxlength="80" placeholder="Tu nombre" required pattern=".*\S.*">
           </label>
           <label>
             Observaciones (opcional)
@@ -429,6 +429,6 @@
     </div>
 
     <script src="/script.js"></script>
-<script src="/mascot.js?v=15" defer></script>
+<script src="/mascot.js?v=18" defer></script>
   </body>
 </html>

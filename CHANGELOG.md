@@ -5,6 +5,10 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 ## Estabilización del candidato de gestión
 - Se amplió a 44 px el enlace de consulta de la turnera. 97 pruebas Node, SMOKE comercial, Calendar simulado, migraciones interrumpidas y nueva matriz de accesibilidad verificados. [Resultados y pendientes](docs/STABILIZATION.md). Sin publicación.
 
+## Mini Tosi en Masajes (TOSI-010)
+- Se reservó una columna en la fila del enlace para que el sprite no invada el texto ni el precio. Verificado con Chrome a 320, 390 y 1440 px sobre SQLite en memoria: sprite dibujado, acceso por teclado a la turnera con servicio preseleccionado y movimiento reducido. Sin despliegue.
+- La escena de las tarjetas se ubica al lado del enlace de consulta. Chrome verificó la alineación, el acceso a la turnera y el respeto de movimiento reducido. Cambio local.
+
 ## Evolución integral: línea base local
 - Registrados TOSI-019 a TOSI-025 y sus dependencias en la [hoja de ruta maestra](docs/MASTER-ROADMAP.md). Línea base: 64/64 pruebas Node y regresiones de Chrome/Wrangler y Calendar simulado aprobadas. Sin despliegue ni cambios funcionales en este checkpoint.
 - TOSI-019, primer bloque local: fichas privadas con alta, edición, búsqueda, archivo y aviso de duplicados; migración aditiva `clients-v6`. 67/67 pruebas Node y verificación Chrome/Wrangler y Calendar simulado. Pendientes interfaz, asociación a turnos, perfil y fusión.
@@ -34,6 +38,9 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - El enlace a Masajes dentro de la turnera desplegable tiene un área táctil de 44 px en Inicio y Enlaces; conserva el destino y el texto.
 - TOSI-019: la ficha privada muestra pagos y saldos y abre el detalle de cada turno vinculado. Los canjes no se cuentan como cobros y las reservas sin cuenta no se consideran deudas. Sin otra migración; 96/96 pruebas Node y verificación local Wrangler/Chrome.
 - Fase E: [informe de entrega local](docs/MASTER-REVIEW.md), regresión final en Firefox y WebKit y restauración aislada de dos bases históricas ficticias aprobadas. No se publicó ni se modificó producción.
+
+## 2026-12-09 — Tamaño y bordes de Mini Tosi en reseñas (TOSI-010)
+- La tarjeta reserva más espacio para el sprite, que conserva su ciclo de tres segundos sin cubrir el texto. Se limpiaron los píxeles claros del contorno del pelo y el hueco junto al pulgar. Cambio local.
 
 ## 2026-12-09 — Publicación integral de TosiLab
 - Publicación al 100 % en Cloudflare desde `3458a7f824757b359142c135ca41879a1ccc5818` (versión `2ce46c68-5c0a-4ac0-9de6-b8f6c6bcc19f`). Incluye los cambios acumulados de Agenda, Estadísticas, Mini Tosi, pulido visual y Calendar.

@@ -737,6 +737,20 @@ function catalogField(form, labelText, name, type = "text", options = {}) {
   return { label, control };
 }
 
+const catalogCategories = [["Masajes", "Masajes"], ["Packs", "Packs"], ["other", "Otra categoría"]];
+
+function bindCatalogCategory(select, custom) {
+  const sync = () => {
+    const other = select.value === "other";
+    custom.closest("label").hidden = !other;
+    custom.disabled = !other;
+    custom.required = other;
+  };
+  select.addEventListener("change", sync);
+  sync();
+  return { sync, value: () => select.value === "other" ? custom.value.trim() : select.value };
+}
+
 function displayPrice(service) {
   if (service.price_mode === "free") return "Gratis";
   if (service.price_mode === "quote" || service.price == null) return "Precio a consultar";
@@ -1029,7 +1043,8 @@ function makeCatalogEditor(service, close) {
   form.className = "catalog-editor";
   const fields = {};
   fields.name = catalogField(form, "Nombre", "name", "text", { attributes: { maxlength: "80", required: "" } });
-  fields.category = catalogField(form, "Categoría", "category", "text", { attributes: { maxlength: "40", required: "" } });
+  fields.category = catalogField(form, "Categoría", "category", "select", { choices: catalogCategories, attributes: { required: "" } });
+  const customCategory = catalogField(form, "Nombre de la categoría", "custom_category", "text", { attributes: { maxlength: "40", pattern: ".*\\S.*" } });
   fields.service_type = catalogField(form, "Tipo", "service_type", "select", { choices: [["massage", "Masaje individual"], ["pack", "Pack"], ["gift_card", "Gift Card"], ["consultation", "Consulta u orientación"], ["other", "Otro"]] });
   fields.price_mode = catalogField(form, "Modalidad de precio", "price_mode", "select", { choices: [["quote", "A consultar"], ["fixed", "Precio fijo"], ["from", "Desde"], ["free", "Gratis"]] });
   fields.price = catalogField(form, "Importe (ARS)", "price", "number", { attributes: { min: "0", max: "999999999", step: "1", inputmode: "numeric" } });
@@ -1055,6 +1070,7 @@ function makeCatalogEditor(service, close) {
     checks.append(label);
   }
   form.append(...Object.values(fields).map(field => field.label), checks);
+  fields.category.label.after(customCategory.label);
   const buttons = element("div");
   buttons.className = "wide catalog-actions";
   const save = element("button", "Guardar cambios");
@@ -1069,6 +1085,10 @@ function makeCatalogEditor(service, close) {
     const value = service[name];
     field.control.value = value == null ? "" : String(value);
   }
+  const presetCategory = catalogCategories.slice(0, 2).some(([value]) => value === service.category);
+  fields.category.control.value = presetCategory ? service.category : "other";
+  customCategory.control.value = presetCategory ? "" : service.category ?? "";
+  const category = bindCatalogCategory(fields.category.control, customCategory.control);
   const syncPrice = () => {
     const priced = ["fixed", "from"].includes(fields.price_mode.control.value);
     fields.price.control.disabled = !priced;
@@ -1080,6 +1100,7 @@ function makeCatalogEditor(service, close) {
   form.addEventListener("submit", event => {
     event.preventDefault();
     const value = Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.control.value]));
+    value.category = category.value();
     value.id = service.id;
     value.price = ["fixed", "from"].includes(value.price_mode) ? Number(value.price) : null;
     value.duration_minutes = value.duration_minutes === "" ? null : Number(value.duration_minutes);
@@ -1666,8 +1687,10 @@ blockDialog.addEventListener("close", () => {
   blockForm.reset();
   blockForm.elements.full_day.dispatchEvent(new Event("change"));
 });
+const createCategory = bindCatalogCategory(catalogCreateForm.elements.category, catalogCreateForm.elements.custom_category);
 catalogDialog.addEventListener("close", () => {
   catalogCreateForm.reset();
+  createCategory.sync();
   catalogCreateForm.elements.price_mode.dispatchEvent(new Event("change"));
 });
 
@@ -1702,7 +1725,7 @@ catalogCreateForm.addEventListener("submit", event => {
     const result = await request("/catalog", {
       action: "create",
       name: String(formData.get("name")).trim(),
-      category: String(formData.get("category")).trim(),
+      category: createCategory.value(),
       service_type: formData.get("service_type"),
       price_mode: priceMode,
       price: ["fixed", "from"].includes(priceMode) ? Number(priceValue) : null,
