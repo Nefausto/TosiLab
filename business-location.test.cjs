@@ -8,7 +8,10 @@ for (const file of locationPages) {
   test(file + " renders the current public location without relying on JavaScript", () => {
     const source = fs.readFileSync(path.join(__dirname, file), "utf8").replaceAll("\r\n", "\n");
     assert.equal(source, renderBusinessLocation(source), "Regenerate public location markup");
-    assert(source.includes(fullAddress));
+    if (["index.html", "enlaces.html"].includes(file)) {
+      assert.match(source, /class="location location-address"/);
+      assert(source.includes("<span data-business-address>" + location.streetAddress + "</span>"));
+    } else assert(source.includes(fullAddress));
     assert(source.includes('data-business-map href="' + location.mapUrl + '"'));
     assert.doesNotMatch(source, /calle 12|47 y 48|aD9Xj8rGpx4TvyZc9|34\.9179509|location-preview/i);
     if (file === "masajes.html") {

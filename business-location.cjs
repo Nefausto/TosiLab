@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const location = Object.freeze({
-  streetAddress: "Calle 16 N.º 1302, esquina 59",
+  streetAddress: "Calle 16 y 59 N° 1302",
   addressLocality: "La Plata",
   addressRegion: "Buenos Aires",
   addressCountry: "AR",

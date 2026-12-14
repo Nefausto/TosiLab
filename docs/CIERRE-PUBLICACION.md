@@ -21,7 +21,7 @@ Revisión remota: `dev@0a655db`, `refactor/modules-structure@9d67f0e` y `chore/c
 
 ## Dirección comercial
 
-`business-location.cjs` contiene **Calle 16 N.º 1302, esquina 59, La Plata, Buenos Aires**, el [enlace de Google Maps](https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9) y el pin que devuelve la ficha de TosiLab. El HTML inicial incluye dirección, enlaces y JSON-LD. Para futuras ediciones, ejecutar `node business-location.cjs --write` y luego `node --test business-location.test.cjs`. El gabinete aparece identificado como espacio comercial, sin asignar su dirección a Casa, A domicilio ni registros antiguos.
+`business-location.cjs` contiene **Calle 16 y 59 N° 1302, La Plata, Buenos Aires**, el [enlace de Google Maps](https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9) y el pin que devuelve la ficha de TosiLab. El HTML inicial incluye dirección, enlaces y JSON-LD. Para futuras ediciones, ejecutar `node business-location.cjs --write` y luego `node --test business-location.test.cjs`. El gabinete aparece identificado como espacio comercial, sin asignar su dirección a Casa, A domicilio ni registros antiguos.
 
 Los mensajes de WhatsApp, confirmaciones, plantillas, vouchers y Calendar no contenían la ubicación anterior. Se mantienen sin una dirección automática: no todos los turnos corresponden al gabinete. No se modifican documentos emitidos, registros históricos ni la ficha existente de Google Maps.
 
