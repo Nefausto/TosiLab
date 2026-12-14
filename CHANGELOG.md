@@ -1,5 +1,9 @@
 # Changelog — TosiLab
 
+## Ubicación comercial
+- Dirección pública: Calle 16 y 59 N° 1302, La Plata. Inicio, Enlaces y Masajes apuntan al mismo pin de Google Maps.
+- Ícono de ubicación alineado en móvil; se retira la miniatura del domicilio anterior. No cambia Agenda, SQLite ni la coreografía de Mini Tosi.
+
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
 ## 2026-12-12 — Contacto de Mini Tosi en Enlaces (TOSI-010C/D)

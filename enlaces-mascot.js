@@ -28,7 +28,7 @@
       ".links > a[href^='https://wa.me/']": "push",
       ".website": "visit",
       ".links a[href*='writereview']": "peek",
-      ".links a[href*='aD9Xj8rGpx4TvyZc9']": "curious",
+      ".links a[data-business-map]": "curious",
       "[data-mascot-review]": "review",
       "[data-mascot-social] > a": "social",
       "[data-service-cards] article": "massage"
