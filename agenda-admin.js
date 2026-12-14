@@ -1493,18 +1493,27 @@ function clientUI() {
   return clientsModule;
 }
 
+function newOperationId() {
+  // randomUUID is unavailable on HTTP LAN previews; getRandomValues still provides secure randomness.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 function financeUI() {
   if (financeView) return Promise.resolve(financeView);
-  financeModule ??= import("/agenda-finance-ui.js?v=5").then(module =>
-    financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus })
+  financeModule ??= import("/agenda-finance-ui.js?v=6").then(module =>
+    financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus, newOperationId })
   ).catch(error => { financeModule = null; throw error; });
   return financeModule;
 }
 
 function voucherUI() {
   if (voucherView) return Promise.resolve(voucherView);
-  voucherModule ??= import("/agenda-vouchers-ui.js?v=7").then(module =>
-    voucherView = module.mountVouchers({ request, run, element, openDialog, showStatus,
+  voucherModule ??= import("/agenda-vouchers-ui.js?v=8").then(module =>
+    voucherView = module.mountVouchers({ request, run, element, openDialog, showStatus, newOperationId,
       onIssued: () => document.querySelector("#horarios").hidden ? undefined : loadWeek(),
       pickClient: options => withClientUI(ui => ui.pick(options)) })
   ).catch(error => { voucherModule = null; throw error; });

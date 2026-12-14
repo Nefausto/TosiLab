@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-032 · Cierre de producción
+- Corregido el fallo de emisión antes del POST en la vista LAN sin `crypto.randomUUID`. Vouchers y Finanzas conservan UUID criptográficos y sus contratos de reintento; no hay migración nueva.
+- Aclarado el alcance de masajes de bienestar y el uso administrativo de los datos de reserva en el sitio público. No se agregó ningún servicio ni se habilitó almacenamiento de salud.
+
 ## Entrega integral para Massi
 - El menú separa Pacientes y Rutinas, Anamnesis, biblioteca, planillas y modalidades. Se recuperan editor y ficha para revisión local explícita, con sesiones y planillas imprimibles y exportables. Cloudflare no sirve los formularios ni monta la API de salud.
 - Los límites entre módulos operativos y parciales, contratos y arranque con datos ficticios quedan en [la guía de entrega](docs/ENTREGA-MASSI.md).

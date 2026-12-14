@@ -4,6 +4,10 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ## Fase 1 — Consolidación
 
+### TOSI-032 — Emisión de vouchers en la vista LAN
+- Reproducido sin `crypto.randomUUID`: el formulario fallaba antes de emitir la solicitud. La interfaz ahora genera un UUID v4 con aleatoriedad criptográfica y conserva el ID al reintentar.
+- Se conserva el contrato SQLite y no se habilita almacenamiento clínico. Ver [pruebas y puertas de publicación](docs/CIERRE-TOSI-032.md).
+
 **Cierre integral:** [alcance, evidencia y bloqueos concretos](docs/CIERRE-PUBLICACION.md). Candidato único fijado y probado en local. Pendientes de salida: Safari físico con VoiceOver, plan y cuotas, respaldo productivo verificable y autorización de publicación con reversión preparada. No hay nuevos prototipos ni un nuevo rediseño.
 
 **Checkpoint de revisión (13/12/2026):** [inventario, ramas y evidencia](docs/ESTADO-PROYECTO.md). TOSI-009: preservar los worktrees, revisar Reprogramación/TOSI-031 y Packs por separado y verificar juntos antes de integrar. TOSI-010C/D: comparar la corrección de Enlaces en el iPhone del usuario antes de autorizar su publicación. TOSI-028 y adjuntos: privacidad y permisos antes de salud real. Design Lab descartado.

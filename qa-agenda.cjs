@@ -453,6 +453,9 @@ async function verify(cli, browserType) {
     const context = await browser.newContext({ viewport: desktop ? { width: 1440, height: 900 } : { width: 390, height: 844 },
       hasTouch: !desktop, timezoneId: process.env.TOSILAB_QA_TIMEZONE || "America/Argentina/Buenos_Aires",
       extraHTTPHeaders: { "CF-Connecting-IP": ip }, reducedMotion: "reduce", serviceWorkers: "block" });
+    if (process.env.TOSILAB_QA_MODE === "voucher-lan") {
+      await context.addInitScript(() => { Object.defineProperty(crypto, "randomUUID", { value: undefined }); });
+    }
     if (process.env.TOSILAB_QA_TRACE === "1") {
       const eventLog = path.join(dir, "browser-events.ndjson");
       const record = (type, detail) => fs.appendFileSync(eventLog, JSON.stringify({ at: Date.now(), type, ...detail }) + "\n");
@@ -524,6 +527,51 @@ async function verify(cli, browserType) {
       /agenda-(?:clients|attribution|finance|vouchers|followups|planning|statistics)-.*\.(?:m?js)$/.test(path)),
       "Agenda must not preload commercial datasets or modules");
     assert.ok(!startupPaths.some(path => path.startsWith("/ejercicios-")), "Agenda must lazy-load the library");
+    if (process.env.TOSILAB_QA_MODE === "voucher-lan") {
+      const events = [];
+      await admin.route("**/api/agenda/admin/vouchers", async route => {
+        const req = route.request();
+        if (req.method() !== "POST" || req.postDataJSON().action !== "issue") return route.continue();
+        const response = await route.fetch();
+        events.push({ id: req.postDataJSON().id, status: response.status(), body: await response.json() });
+        return events.length === 1 ? route.abort("failed") : route.fulfill({ response });
+      });
+      const open = admin.getByRole("button", { name: "Emitir voucher", exact: true });
+      await admin.getByRole("link", { name: "Vouchers", exact: true }).click();
+      await open.tap();
+      const dialog = admin.locator("#voucher-editor");
+      const issue = dialog.getByRole("button", { name: "Emitir voucher", exact: true });
+      await dialog.getByLabel("Comprador", { exact: true }).fill("Comprador ficticio QA LAN");
+      await dialog.getByLabel("Beneficiario", { exact: true }).fill("Beneficiaria ficticia QA LAN");
+      const amount = dialog.getByLabel("Importe del voucher (ARS)");
+      await issue.tap();
+      assert.equal(await amount.evaluate(el => el === document.activeElement), true);
+      assert.equal(events.length, 0);
+      await amount.fill("40000,00");
+      await issue.tap();
+      for (let i = 0; i < 30 && !errors.length && !events.length; i++) await wait(100);
+      assert.deepEqual(errors, [], "submission must not throw without randomUUID");
+      assert.equal(events[0]?.status, 201);
+      await dialog.getByText(/No hay conexi[oó]n|No se pudo conectar|sin conexi[oó]n|respuesta/i).waitFor({ timeout: 5000 });
+      await issue.press("Enter");
+      await dialog.getByRole("heading", { name: events[0].body.voucher.code, exact: true }).waitFor();
+      assert.equal(events.length, 2);
+      assert.equal(events[1].id, events[0].id);
+      assert.equal(events[1].body.voucher.code, events[0].body.voucher.code);
+      const voucher = events[0].body.voucher;
+      assert.equal(voucher.expires_on, null);
+      await dialog.getByRole("button", { name: "Corregir fechas" }).click();
+      await dialog.getByLabel("Vencimiento (opcional)").fill("2029-12-31");
+      await dialog.getByRole("button", { name: "Guardar fechas" }).click();
+      await dialog.getByRole("heading", { name: voucher.code, exact: true }).waitFor();
+      assert.equal((await api("admin/vouchers?id=" + voucher.id, { admin: true })).voucher.expires_on, "2029-12-31");
+      const snapshot = calendarState(state);
+      assert.equal(snapshot.agenda_vouchers.filter(row => row.beneficiary_name === "Beneficiaria ficticia QA LAN").length, 1);
+      assert.equal(snapshot.agenda_voucher_events.filter(row => row.voucher_id === voucher.id && row.kind === "issue").length, 1);
+      assert.deepEqual(errors, []);
+      console.log("PASS: touch issuance without randomUUID, validation, lost response, exactly-once replay and expiry.");
+      return;
+    }
     if (process.env.TOSILAB_QA_MODE === "mobile-header") {
       const logout = admin.getByRole("button", { name: "Cerrar sesión", exact: true });
       await logout.focus();

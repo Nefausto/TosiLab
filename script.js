@@ -195,20 +195,20 @@ function renderPublicCatalog(services) {
 
 const blogArticles = {
   cuello: {
-    text: "El cuello suele contracturarse por una mezcla de postura sostenida, estrés, poca movilidad y tensión acumulada en hombros. En una sesión se evalúa dónde está la sobrecarga para trabajar la zona sin aplicar presión genérica.",
-    bullets: ["Postura de computadora o celular", "Hombros elevados por estrés", "Rigidez al girar la cabeza", "Dolor que baja hacia trapecios"]
+    text: "Si sentís el cuello y los hombros cargados después de una jornada larga, podés elegir un masaje de bienestar y acordar la presión antes de empezar.",
+    bullets: ["Presión a tu gusto", "Pausas cuando las necesites", "Zonas a trabajar o evitar"]
   },
   cervical: {
-    text: "El dolor cervical mejora cuando se combina descarga muscular, respiración, movilidad suave y cambios simples en la rutina. El masaje puede ayudar a bajar la tensión y recuperar movimiento.",
-    bullets: ["Trabajo progresivo de cuello y hombros", "Presión adaptada a tu tolerancia", "Recomendaciones para la rutina", "Ideal para oficina y estrés"]
+    text: "En una sesión de bienestar podés pedir un masaje de cuello y hombros o elegir que se evite esa zona. Si tenés dolor, consultá a un profesional habilitado antes de reservar.",
+    bullets: ["Zonas acordadas antes de empezar", "Presión a tu gusto"]
   },
   lumbar: {
-    text: "La zona lumbar se carga mucho cuando pasás horas sentado, entrenás con fatiga o compensás con mala postura. La clave es identificar si predomina rigidez, tensión muscular o sobrecarga.",
-    bullets: ["Molestia al estar sentado", "Rigidez al levantarte", "Sobrecarga por gimnasio", "Trabajo localizado y cuidadoso"]
+    text: "Después de muchas horas sentado, podés elegir un momento de descanso y pedir que el masaje se concentre en la espalda.",
+    bullets: ["Masaje localizado", "Ritmo y presión acordados"]
   },
   deportivo: {
-    text: "El masaje deportivo ayuda a descargar musculatura exigida, mejorar sensación de recuperación y preparar el cuerpo para sostener entrenamientos sin acumular tanta tensión.",
-    bullets: ["Piernas pesadas", "Espalda u hombros cargados", "Recuperación post entrenamiento", "Prevención de sobrecargas"]
+    text: "El masaje deportivo de TosiLab está pensado para quienes buscan un momento de bienestar después de entrenar. No incluye rehabilitación ni tratamiento de lesiones.",
+    bullets: ["Piernas, espalda u hombros", "Zonas y presión según tus preferencias"]
   },
   estres: {
     text: "El estrés suele aparecer en el cuerpo como mandíbula apretada, cuello tenso, hombros elevados y espalda rígida. El masaje relajante o descontracturante puede bajar esa carga física.",
@@ -630,7 +630,7 @@ function openBlogArticle(card) {
   blogExpandedContent.innerHTML = `
     <div>
       <p>${article.text}</p>
-      <p>Si esta molestia se repite, conviene hacer una evaluación breve para adaptar la sesión a tu caso y evitar trabajar a ciegas.</p>
+      <p>Si la molestia persiste, consultá con un profesional habilitado antes de reservar.</p>
     </div>
     <ul>
       ${article.bullets.map((bullet) => `<li>${bullet}</li>`).join("")}

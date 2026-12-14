@@ -10,7 +10,7 @@ const reasons = { administrative_correction: "Corrección administrativa", honor
 const date = iso => iso?.split("-").reverse().join("/");
 const dateChangeTime = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 
-export function mountVouchers({ request, run, element, openDialog, showStatus, pickClient, onIssued }) {
+export function mountVouchers({ request, run, element, openDialog, showStatus, pickClient, onIssued, newOperationId }) {
   const page = document.querySelector("#vouchers");
   const search = page.querySelector("[data-voucher-search]");
   const list = page.querySelector("[data-voucher-list]");
@@ -106,17 +106,23 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
     controls.append(backButton, submit);
     form.append(...fields, controls);
     let id, signature;
+    form.addEventListener("invalid", event => {
+      if (event.target !== [...form.elements].find(field => field.willValidate && !field.validity.valid)) return;
+      const label = event.target.labels?.[0]?.firstChild?.textContent.trim();
+      showStatus(label ? `Revisá «${label}»: ${event.target.validationMessage}` : event.target.validationMessage, "error");
+    }, true);
     form.addEventListener("submit", event => {
       event.preventDefault();
+      if (submit.hasAttribute("data-pending")) return;
       const payload = build(Object.fromEntries(new FormData(form)), form);
       if (!payload) return;
       const snapshot = JSON.stringify(payload);
-      if (!id) { id = crypto.randomUUID(); signature = snapshot; }
-      else if (signature !== snapshot) {
+      if (id && signature !== snapshot) {
         showStatus("Hay un intento sin confirmar. Revisá el voucher antes de cambiar los datos o repetir la operación.", "error");
         return;
       }
       run(async () => {
+        if (!id) { id = newOperationId(); signature = snapshot; }
         let result;
         try { result = await request(path, { id, ...payload }); }
         catch (error) {

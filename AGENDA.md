@@ -1,5 +1,7 @@
 # Agenda de TosiLab
 
+**Vouchers (TOSI-032):** al emitir, completá Comprador, Beneficiario e importe. El vencimiento es opcional. Si se pierde la conexión y el formulario sigue abierto, reintentá con los mismos datos; se conserva la referencia del intento. Si ya lo cerraste, buscá el voucher antes de volver a emitir.
+
 **Google Calendar (TOSI-018):** integración opcional y unidireccional, sin efecto sobre la disponibilidad. Ver [configuración, migración y conciliación](docs/GOOGLE-CALENDAR.md).
 
 **Pulido de interfaz (TOSI-017):** ver [alcance, comprobaciones y resultados](docs/UI-PULIDO.md). Las reglas para guardar, bloquear, cancelar y archivar siguen vigentes.

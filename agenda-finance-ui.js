@@ -29,7 +29,7 @@ const canCharge = new Set(["pending", "confirmed", "completed"]);
 const formatDay = day => day.split("-").reverse().join("/");
 const decimal = minor => (BigInt(minor) / 100n).toString() + "," + (BigInt(minor) % 100n).toString().padStart(2, "0");
 
-export function mountFinance({ request, run, element, openDialog, confirmAction, showStatus }) {
+export function mountFinance({ request, run, element, openDialog, confirmAction, showStatus, newOperationId }) {
   const view = document.querySelector("#finanzas");
   const filters = view.querySelector("[data-finance-period]");
   const metrics = view.querySelector("[data-finance-metrics]");
@@ -112,14 +112,12 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
       const data = payload(Object.fromEntries(new FormData(form)), form);
       if (!data) return;
       const next = JSON.stringify(data);
-      if (!retryId) {
-        retryId = crypto.randomUUID();
-        signature = next;
-      } else if (signature !== next) {
+      if (retryId && signature !== next) {
         showStatus("Hubo un intento previo. Revisá el estado antes de cambiar los datos de esta operación.", "error");
         return;
       }
       run(async () => {
+        if (!retryId) { retryId = newOperationId(); signature = next; }
         let result;
         try {
           result = await request(path, { id: retryId, ...data });
