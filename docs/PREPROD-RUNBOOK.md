@@ -2,6 +2,8 @@
 
 Procedimiento preparado, **no ejecutado**. La certificación de la aplicación en local, el permiso para crear staging y la autorización para publicar son decisiones distintas.
 
+**Decisión vigente: no crear staging remoto.** Para el candidato actualizado de Agenda, seguir el [procedimiento local, respaldo privado y publicación controlada para Massi](PUBLICACION-AGENDA-MASSI.md). Las instrucciones de staging de este documento quedan como referencia, no como autorización.
+
 ## Crear staging, activar el acceso y verificar el aislamiento
 
 1. El propietario aprueba por escrito la cuenta Cloudflare y el nombre exacto `tosilab-staging`, el SHA limpio, los usuarios autorizados y la ventana de prueba. Si ese nombre ya existe, detenerse hasta comprobar quién lo usa. No usar `tosilab` ni el dominio `tosilab.com.ar`. No agregar rutas o DNS.

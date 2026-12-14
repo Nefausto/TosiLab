@@ -25,7 +25,7 @@
       success: "El horario quedó guardado temporalmente. La confirmación se coordina por WhatsApp."
     },
     links: {
-      ".links > a[href^='https://wa.me/']": "push",
+      ".links > a:is([data-mini-tosi-whatsapp], [href^='https://wa.me/'])": "push",
       ".website": "visit",
       ".links a[href*='writereview']": "peek",
       ".links a[data-business-map]": "curious",
@@ -40,7 +40,7 @@
   if (!mount) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia(settings.desktop);
-  const touch = matchMedia("(hover: none)");
+  const touch = matchMedia(document.querySelector("[data-mini-tosi-whatsapp]") ? "(hover: none), (pointer: coarse)" : "(hover: none)");
   const dock = document.createElement("div");
   dock.className = "mini-tosi-dock";
   dock.hidden = true;
@@ -93,9 +93,11 @@
           continue;
         }
         touchVisible.add(card);
-        if (card.querySelector(".review-stars")) {
+        const preview = card.querySelector(".location-preview, .review-stars");
+        if (preview) {
+          clear(card);
           card.setAttribute("data-mascot-in-view", "");
-          dismissals.set(card, setTimeout(() => clear(card), 3300));
+          dismissals.set(card, setTimeout(() => clear(card), preview.matches(".review-stars") ? 3300 : 2800));
         }
       }
       nextTouchCard();
@@ -330,8 +332,10 @@
     const center = innerHeight / 2;
     for (const target of [...touchVisible].filter(card => !touchPlayed.has(card)).sort((a, b) =>
       Math.abs(a.getBoundingClientRect().top - center) - Math.abs(b.getBoundingClientRect().top - center))) {
-      touchPlayed.add(target);
-      if (react(target, actionFor(target))) return;
+      if (react(target, actionFor(target))) {
+        touchPlayed.add(target);
+        return;
+      }
     }
   }
 

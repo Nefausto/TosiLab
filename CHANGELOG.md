@@ -3,6 +3,7 @@
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
 ## TOSI-032 · Cierre de producción
+- Candidato local sobre `e8f986e`: conserva la postal animada sin rótulo, Mini Tosi táctil y la cabecera de caché de Enlaces, y la reserva sin selector de plan. [Respaldo y publicación para Massi](docs/PUBLICACION-AGENDA-MASSI.md). Sin cambios nuevos de esquema ni despliegue.
 - Corregido el fallo de emisión antes del POST en la vista LAN sin `crypto.randomUUID`. Vouchers y Finanzas conservan UUID criptográficos y sus contratos de reintento; no hay migración nueva.
 - Aclarado el alcance de masajes de bienestar y el uso administrativo de los datos de reserva en el sitio público. No se agregó ningún servicio ni se habilitó almacenamiento de salud.
 

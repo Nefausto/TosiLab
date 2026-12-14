@@ -98,6 +98,16 @@ async function check(browser, origin, width, reducedMotion) {
       });
       assert.deepEqual(await colors(), initialColors);
     }
+    const map = page.locator("[data-business-map]");
+    const postal = map.locator(".location-preview");
+    await map.evaluate(node => node.scrollIntoView({ block: "center" }));
+    await postal.waitFor({ state: "visible" });
+    assert.equal(await postal.textContent(), "");
+    assert.equal(await postal.evaluate(node => node.getAnimations().length > 0), reducedMotion === "no-preference");
+    assert(await map.evaluate(node => node.querySelector("small").getBoundingClientRect().right <=
+      node.querySelector(".location-preview").getBoundingClientRect().left));
+    await map.locator("strong").tap();
+    assert.equal(await page.evaluate(() => window.lastLink), "https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9");
     if (reducedMotion === "no-preference" && width === 390) {
       await page.setViewportSize({ width: 760, height: 390 });
       await page.locator(".visit-label").evaluate(node => node.scrollIntoView({ block: "center" }));
