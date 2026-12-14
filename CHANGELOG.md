@@ -3,6 +3,8 @@
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
 ## TOSI-032 · Cierre de producción
+- Incorporado `67ad73b`: WhatsApp y «Visitar TosiLab» se hunden en el fotograma de contacto de Mini Tosi, sin abrir los enlaces ni cambiar el degradado. Se respeta movimiento reducido.
+- Incorporado `8577854`: Masajes muestra cuatro accesos a redes de 48 px en escritorio y 44 px debajo del mapa en móvil. No modifica rutas ni superpone controles.
 - Incorporado `ceb52a8` al candidato de revisión: Inicio y Enlaces comparten los gestos táctiles desde la izquierda y la postal de La Plata sin rótulo, visible incluso sin animación. No cambia el destino de Maps ni el código de Agenda.
 - Candidato local sobre `e8f986e`: conserva la postal animada sin rótulo, Mini Tosi táctil y la cabecera de caché de Enlaces, y la reserva sin selector de plan. [Respaldo y publicación para Massi](docs/PUBLICACION-AGENDA-MASSI.md). Sin cambios nuevos de esquema ni despliegue.
 - Corregido el fallo de emisión antes del POST en la vista LAN sin `crypto.randomUUID`. Vouchers y Finanzas conservan UUID criptográficos y sus contratos de reintento; no hay migración nueva.

@@ -155,7 +155,7 @@
       motion?.cancel();
       motion = null;
     }
-    async function play(name, { flip = false, done } = {}) {
+    async function play(name, { flip = false, done, onFrame } = {}) {
       if (!ctx || !enabled || document.hidden) return;
       stop();
       const token = request;
@@ -185,6 +185,7 @@
         ctx.drawImage(img, index % columns * width, Math.floor(index / columns) * height,
           width, height, 0, offsetY, width, height);
         if (reduced.matches) return;
+        onFrame?.(index);
         clock(() => index < delays.length - 1 ? next(index + 1) : done?.(), delays[index]);
       }
       next(0);
@@ -193,6 +194,7 @@
   }
 
   function park(parent = home) {
+    roaming?.press?.cancel();
     roaming?.target.removeAttribute("data-mini-tosi-actor");
     roaming?.anchor?.classList.remove("mini-tosi-contact");
     roaming = null;
@@ -405,7 +407,8 @@
 
   function playContact(target, name) {
     const anchor = target.querySelector(name === "visit" ? ".visit-label" : ".icon");
-    if (!anchor || !contactVisible(anchor)) return false;
+    const surface = name === "visit" ? target.querySelector(".visit") : target;
+    if (!anchor || !surface || !contactVisible(anchor)) return false;
     stop();
     park(anchor);
     const scene = { target, name, anchor };
@@ -425,7 +428,18 @@
       if (roaming !== scene) return;
       if (!resources.every(Boolean) || !contactVisible(anchor) || reduced.matches) { rest(); return; }
       canvas.hidden = false;
-      walk(away, "none", () => play("push", { done: () => walk("none", away, rest, true) }));
+      walk(away, "none", () => play("push", {
+        onFrame(index) {
+          // The fingertip reaches the anchor on frame 7 of the push sprite.
+          if (index !== 7 || roaming !== scene || !contactVisible(anchor)) return;
+          scene.press = surface.animate([
+            { transform: "scale(1)" },
+            { transform: "scale(.98)", offset: .35 },
+            { transform: "scale(1)" }
+          ], { duration: 180, easing: "ease-out" });
+        },
+        done: () => walk("none", away, rest, true)
+      }));
     });
     return true;
   }

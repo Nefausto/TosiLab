@@ -11,7 +11,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     const file = path.join(directory, url.pathname === "/" ? "index.html"
-      : url.pathname === "/enlaces" ? "enlaces.html" : url.pathname);
+      : ["/enlaces", "/masajes"].includes(url.pathname) ? url.pathname.slice(1) + ".html" : url.pathname);
     assert(file.startsWith(directory + path.sep));
     const data = await fs.readFile(file);
     res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
@@ -31,6 +31,15 @@ async function check(browser, origin, route, width, reducedMotion) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(() => {
+      window.miniTosiPresses = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        const animation = animate.call(this, frames, options);
+        if (Array.isArray(frames) && frames.some(frame => frame.transform === "scale(.98)")) {
+          window.miniTosiPresses.push(this.matches(".visit") ? "visit" : this.matches("[data-mini-tosi-whatsapp]") ? "whatsapp" : "unexpected");
+        }
+        return animation;
+      };
       document.addEventListener("click", event => {
         const link = event.target.closest("a");
         if (!link) return;
@@ -48,7 +57,9 @@ async function check(browser, origin, route, width, reducedMotion) {
       ['a[href^="https://wa.me/"] > .icon', 'a[href^="https://wa.me/"]', 'strong', 'https://wa.me/', 0],
       [".visit-label", ".website", ".visit-label", "/masajes", 0]
     ]) {
+      const pressName = link === ".website" ? "visit" : "whatsapp";
       const target = page.locator(anchor);
+      await page.evaluate(() => { window.lastLink = undefined; });
       await target.evaluate(element => element.scrollIntoView({ block: "center" }));
       const button = page.locator(link);
       const mascot = target.locator("canvas.mini-tosi-contact-sprite");
@@ -61,6 +72,7 @@ async function check(browser, origin, route, width, reducedMotion) {
       if (reducedMotion === "reduce") {
         await page.waitForTimeout(350);
         assert.equal(await mascot.count(), 0);
+        assert.deepEqual(await page.evaluate(() => window.miniTosiPresses), []);
       } else {
         await mascot.waitFor({ state: "visible", timeout: 9000 });
         // A yellow spark can be opaque too. Sample skin on the extended hand.
@@ -93,7 +105,10 @@ async function check(browser, origin, route, width, reducedMotion) {
         assert(scene.left < scene.anchorLeft, "Mini Tosi must approach from the left of the button anchor");
         assert(scene.left >= 0 && scene.right <= scene.text + 1, JSON.stringify(scene));
         assert.equal(scene.pointer, "none");
+        await page.waitForFunction(name => window.miniTosiPresses.includes(name), pressName);
+        assert.equal(await page.evaluate(name => window.miniTosiPresses.filter(press => press === name).length, pressName), 1);
       }
+      assert.equal(await page.evaluate(() => window.lastLink), undefined, "the mascot must not click the button");
       const tappable = button.locator(label);
       await tappable.tap();
       assert((await page.evaluate(() => window.lastLink)).startsWith(destination));
@@ -175,6 +190,37 @@ async function keyboard(browser, origin, engine) {
   }
 }
 
+async function checkMassageLinks(browser, origin) {
+  for (const [width, height, mobile] of [[320, 568, true], [390, 844, true], [844, 390, true], [1440, 900, false]]) {
+    const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile });
+    try {
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === origin && route.request().method() === "GET" && !url.pathname.startsWith("/api/")
+          ? route.continue() : route.abort();
+      });
+      await page.goto(origin + "/masajes");
+      const nav = page.getByRole("navigation", { name: "Accesos rápidos a redes" });
+      assert.equal(await nav.evaluate(node => getComputedStyle(node).position), mobile ? "static" : "fixed");
+      const links = nav.getByRole("link");
+      assert.equal(await links.count(), 4);
+      assert.equal(await nav.getByRole("link", { name: "Abrir Facebook" }).getAttribute("href"), "https://www.facebook.com/Tosilab.ok/");
+      assert.equal(await nav.getByRole("link", { name: "Abrir TikTok" }).getAttribute("href"), "https://www.tiktok.com/@tosi.lab");
+      for (const bounds of await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))) {
+        assert.equal(bounds.width, mobile ? 44 : 48);
+        assert.equal(bounds.height, bounds.width);
+        assert(bounds.left >= 0 && bounds.right <= width);
+      }
+      if (mobile) {
+        assert(await nav.evaluate(node => [".location-map", ".location-actions", "[data-booking-form]"].every(selector =>
+          node.getBoundingClientRect().top > document.querySelector(selector).getBoundingClientRect().bottom)));
+      }
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 (async () => {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = "http://127.0.0.1:" + server.address().port;
@@ -191,6 +237,8 @@ async function keyboard(browser, origin, engine) {
         }
         await keyboard(browser, origin, engine.name());
         console.log(engine.name(), "keyboard OK");
+        await checkMassageLinks(browser, origin);
+        console.log(engine.name(), "Masajes social links OK");
       } finally {
         await browser.close();
       }

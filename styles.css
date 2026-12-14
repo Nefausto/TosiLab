@@ -1232,16 +1232,16 @@ details p {
   right: 18px;
   bottom: 18px;
   display: flex;
-  gap: 12px;
+  gap: 8px;
 }
 
 .floating-social {
   position: relative;
   display: grid;
-  width: 58px;
-  height: 58px;
+  width: 48px;
+  height: 48px;
   place-items: center;
-  border-radius: 18px;
+  border-radius: 12px;
   color: var(--white);
   transition: opacity .18s ease-out;
 }
@@ -1264,10 +1264,26 @@ details p {
   box-shadow: 0 18px 34px rgba(150, 47, 191, .26);
 }
 
+.floating-facebook { background: var(--navy-2); }
+.floating-tiktok { background: var(--navy); }
+
 .floating-social svg {
-  width: 31px;
-  height: 31px;
+  width: 24px;
+  height: 24px;
   fill: currentColor;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .floating-socials {
+    position: static;
+    justify-content: flex-end;
+    margin-block-start: 16px;
+  }
+
+  .floating-social {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .reveal {
