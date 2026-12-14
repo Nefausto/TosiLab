@@ -2,6 +2,10 @@
   X-Robots-Tag: noindex, nofollow
 /agenda.html
   X-Robots-Tag: noindex, nofollow
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
 /enlaces
   Cache-Control: no-store
 /enlaces/

@@ -10,7 +10,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
-    const file = path.join(directory, url.pathname === "/enlaces" ? "enlaces.html" : url.pathname);
+    const file = path.join(directory, url.pathname === "/" ? "index.html"
+      : url.pathname === "/enlaces" ? "enlaces.html" : url.pathname);
     assert(file.startsWith(directory + path.sep));
     const data = await fs.readFile(file);
     res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
@@ -20,7 +21,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-async function check(browser, origin, width, reducedMotion) {
+async function check(browser, origin, route, width, reducedMotion) {
   const context = await browser.newContext({ viewport: { width, height: 760 }, isMobile: true,
     hasTouch: true, reducedMotion });
   try {
@@ -37,8 +38,12 @@ async function check(browser, origin, width, reducedMotion) {
         window.lastLink = link.getAttribute("href");
       }, true);
     });
-    await page.goto(origin + "/enlaces");
+    await page.goto(origin + route);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const map = page.locator("[data-business-map]");
+    const postal = map.locator(".location-preview");
+    assert(await postal.isVisible(), "The postal should be visible without waiting for its animation");
+    assert.match(await postal.evaluate(node => getComputedStyle(node).backgroundImage), /plaza-moreno-preview\.webp/);
     for (const [anchor, link, label, destination, gap] of [
       ['a[href^="https://wa.me/"] > .icon', 'a[href^="https://wa.me/"]', 'strong', 'https://wa.me/', 0],
       [".visit-label", ".website", ".visit-label", "/masajes", 0]
@@ -82,9 +87,10 @@ async function check(browser, origin, width, reducedMotion) {
           return { x: c.left + c.width * 90 / 128 - a.left,
             y: c.top + c.height * 44 / 112 - (a.top + a.height / 2),
             left: c.left + left * c.width / canvas.width, right: c.left + paintedRight * c.width / canvas.width,
-            text: text.left, pointer: getComputedStyle(canvas).pointerEvents };
+            text: text.left, anchorLeft: a.left, pointer: getComputedStyle(canvas).pointerEvents };
         }, label);
         assert(Math.abs(scene.x + gap) <= 1 && Math.abs(scene.y) <= 1, JSON.stringify(scene));
+        assert(scene.left < scene.anchorLeft, "Mini Tosi must approach from the left of the button anchor");
         assert(scene.left >= 0 && scene.right <= scene.text + 1, JSON.stringify(scene));
         assert.equal(scene.pointer, "none");
       }
@@ -98,10 +104,10 @@ async function check(browser, origin, width, reducedMotion) {
       });
       assert.deepEqual(await colors(), initialColors);
     }
-    const map = page.locator("[data-business-map]");
-    const postal = map.locator(".location-preview");
     await map.evaluate(node => node.scrollIntoView({ block: "center" }));
-    await postal.waitFor({ state: "visible" });
+    if (reducedMotion === "no-preference") {
+      await page.waitForFunction(() => document.querySelector(".location-preview").getAnimations().length > 0);
+    }
     assert.equal(await postal.textContent(), "");
     assert.equal(await postal.evaluate(node => node.getAnimations().length > 0), reducedMotion === "no-preference");
     assert(await map.evaluate(node => node.querySelector("small").getBoundingClientRect().right <=
@@ -176,10 +182,12 @@ async function keyboard(browser, origin, engine) {
     for (const [engine, options] of [[chromium, { channel: "msedge" }], [webkit, {}]]) {
       const browser = await engine.launch(options);
       try {
-        for (const [width, motion] of [[320, "no-preference"], [360, "no-preference"],
-          [390, "no-preference"], [430, "no-preference"], [390, "reduce"]]) {
-          await check(browser, origin, width, motion);
-          console.log(engine.name(), width, motion, "OK");
+        for (const route of ["/", "/enlaces"]) {
+          for (const [width, motion] of [[320, "no-preference"], [360, "no-preference"],
+            [390, "no-preference"], [430, "no-preference"], [390, "reduce"]]) {
+            await check(browser, origin, route, width, motion);
+            console.log(engine.name(), route, width, motion, "OK");
+          }
         }
         await keyboard(browser, origin, engine.name());
         console.log(engine.name(), "keyboard OK");

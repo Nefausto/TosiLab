@@ -48,11 +48,9 @@
   aspect-ratio: 96 / 63;
   border: 1px solid #365065;
   border-radius: 5px;
-  background: url("/assets/plaza-moreno-preview.webp") no-repeat 0 0 / 400% 400%;
+  background: url("/assets/plaza-moreno-preview.webp") no-repeat 100% 100% / 400% 400%;
   pointer-events: none;
-  visibility: hidden;
 }
-.link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview { visibility: visible; }
 @media (prefers-reduced-motion: no-preference) {
   .link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview {
     animation: mini-tosi-columns 600ms steps(4, jump-none) 4 both,

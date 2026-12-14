@@ -4,7 +4,7 @@ Sitio de presentación y coordinación de masajes de TosiLab, en La Plata. Inclu
 
 ## Documentación
 
-- [Publicación de Agenda para Massi](docs/PUBLICACION-AGENDA-MASSI.md): candidato con los últimos cambios públicos, respaldo por Data Studio, validación y reversión. Preparado en local; no desplegado.
+- [Publicación de Agenda para Massi](docs/PUBLICACION-AGENDA-MASSI.md): candidato de revisión con los últimos cambios de Inicio y Enlaces, respaldo por Data Studio, validación y reversión. No desplegado.
 
 - [Cierre de producción TOSI-032](docs/CIERRE-TOSI-032.md): corrección de vouchers, validación y puertas de publicación.
 
