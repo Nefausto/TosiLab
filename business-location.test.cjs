@@ -13,7 +13,8 @@ for (const file of locationPages) {
       assert(source.includes("<span data-business-address>" + location.streetAddress + "</span>"));
     } else assert(source.includes(fullAddress));
     assert(source.includes('data-business-map href="' + location.mapUrl + '"'));
-    assert.doesNotMatch(source, /calle 12|47 y 48|aD9Xj8rGpx4TvyZc9|34\.9179509|location-preview/i);
+    assert.doesNotMatch(source, /calle 12|47 y 48|aD9Xj8rGpx4TvyZc9|34\.9179509|location-caption/i);
+    assert.equal(source.includes('class="location-preview"'), ["index.html", "enlaces.html"].includes(file));
     if (file === "masajes.html") {
       const schema = JSON.parse(source.match(/<script type="application\/ld\+json" data-business-schema>([\s\S]+?)<\/script>/)[1]);
       assert.equal(schema.address.streetAddress, location.streetAddress);

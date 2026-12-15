@@ -770,14 +770,14 @@ async function verify(cli, browserType) {
       const page = await context.newPage();
       page.on("pageerror", error => errors.push(error.message));
       await page.goto(base + route);
-      if (route === "/enlaces") await page.locator("[data-booking-disclosure] summary").click();
+      if (route === "/" || route === "/enlaces") await page.locator("[data-booking-disclosure] summary").click();
       const form = page.locator("[data-booking-form]");
       await form.locator(`select[name=service] option[value="${service}"]`).waitFor({ state: "attached" });
-      assert.equal(await form.locator('[name="plan"], [name="booking_category"]').count(), 0);
       assert.ok(await form.locator("[data-booking-categories]").textContent());
       assert.deepEqual(await form.locator("select[name=service] option").evaluateAll(options =>
         options.map(option => option.value).filter(Boolean)), fixtureIds);
       await form.locator("[name=service]").selectOption(service);
+      assert.equal(await form.locator('[data-booking-plan], [name="plan"], [name="booking_category"]').count(), 0);
       await form.locator("[name=date]").fill(day);
       return { page, form };
     }
@@ -1390,7 +1390,7 @@ async function verify(cli, browserType) {
     await statsFilters.getByRole("button", { name: "Aplicar" }).click();
     await planning.getByText("Todavía no hay metas en el período.", { exact: true }).waitFor();
 
-    for (const route of ["/masajes#turnos", "/enlaces"]) {
+    for (const route of ["/masajes#turnos", "/enlaces", "/"]) {
       const { page, form } = await openTurnera(route);
       await form.locator('select[name=time] option[value="09:00"]').waitFor({ state: "attached" });
       await page.close();

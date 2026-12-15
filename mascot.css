@@ -38,6 +38,26 @@
 .mini-tosi-social-label { visibility: hidden; }
 [data-mini-tosi-actor] > .mini-tosi-social-label { visibility: visible; }
 @keyframes mini-tosi-columns { from { background-position-x: 0; } to { background-position-x: 100%; } }
+.link:has(> .location-preview) { padding-inline-end: 112px; }
+.location-preview {
+  position: absolute;
+  inset-inline-end: 13px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 88px;
+  aspect-ratio: 96 / 63;
+  border: 1px solid #365065;
+  border-radius: 5px;
+  background: url("/assets/plaza-moreno-preview.webp") no-repeat 100% 100% / 400% 400%;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview {
+    animation: mini-tosi-columns 600ms steps(4, jump-none) 4 both,
+      location-preview-rows 2400ms steps(4, jump-none) both;
+  }
+}
+@keyframes location-preview-rows { from { background-position-y: 0; } to { background-position-y: 100%; } }
 .link:has(> .review-stars) { padding-inline-end: 118px; }
 .review-stars {
   position: absolute;
@@ -146,6 +166,8 @@
   .mini-tosi-massage-scene { inline-size: 110px; }
   [data-mascot-review] { padding-inline-end: 93px; }
   .mini-tosi-social-label { inset-inline-end: 10px; }
+  .link:has(> .location-preview) { padding-inline-end: 89px; }
+  .location-preview { inline-size: 69px; inset-inline-end: 10px; }
   .link:has(> .review-stars) { padding-inline-end: 93px; }
   .review-stars { inline-size: 78px; inset-inline-end: 10px; }
 }
