@@ -16,7 +16,7 @@ const files = [
   "assets/tosilab-monograma.png", "assets/tosilab-monograma.webp", "assets/tosilab-foto-portada.png",
   "assets/tosilab-masaje-portada.png", "assets/tosilab-masaje-portada.webp",
   "assets/tosilab-foto-portada.webp", "mascot.js", "mascot.css", "assets/mascot/frames.json",
-  "assets/review-stars.webp", "assets/qrcode-generator-2.0.4.mjs", "agenda-voucher-art.mjs",
+  "assets/review-stars.webp", "assets/plaza-moreno-preview.webp", "assets/qrcode-generator-2.0.4.mjs", "agenda-voucher-art.mjs",
   "biblioteca-ejercicios.html", "biblioteca-ejercicios.css", "biblioteca-ejercicios.js", "ejercicios-catalogo.js",
   "assets/og-inicio.jpg", "assets/og-masajes.jpg", "assets/og-enlaces.jpg", "assets/apple-touch-icon.png",
   ...Object.keys(mascot.frames).map(name => "assets/mascot/" + name + ".webp")

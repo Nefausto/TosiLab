@@ -25,7 +25,7 @@
       success: "El horario quedó guardado temporalmente. La confirmación se coordina por WhatsApp."
     },
     links: {
-      ".links > a[href^='https://wa.me/']": "push",
+      ".links > a:is([data-mini-tosi-whatsapp], [href^='https://wa.me/'])": "push",
       ".website": "visit",
       ".links a[href*='writereview']": "peek",
       ".links a[data-business-map]": "curious",
@@ -40,7 +40,7 @@
   if (!mount) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia(settings.desktop);
-  const touch = matchMedia("(hover: none)");
+  const touch = matchMedia(document.querySelector("[data-mini-tosi-whatsapp]") ? "(hover: none), (pointer: coarse)" : "(hover: none)");
   const dock = document.createElement("div");
   dock.className = "mini-tosi-dock";
   dock.hidden = true;
@@ -93,9 +93,11 @@
           continue;
         }
         touchVisible.add(card);
-        if (card.querySelector(".review-stars")) {
+        const preview = card.querySelector(".location-preview, .review-stars");
+        if (preview) {
+          clear(card);
           card.setAttribute("data-mascot-in-view", "");
-          dismissals.set(card, setTimeout(() => clear(card), 3300));
+          dismissals.set(card, setTimeout(() => clear(card), preview.matches(".review-stars") ? 3300 : 2800));
         }
       }
       nextTouchCard();
@@ -153,7 +155,7 @@
       motion?.cancel();
       motion = null;
     }
-    async function play(name, { flip = false, done } = {}) {
+    async function play(name, { flip = false, done, onFrame } = {}) {
       if (!ctx || !enabled || document.hidden) return;
       stop();
       const token = request;
@@ -183,6 +185,7 @@
         ctx.drawImage(img, index % columns * width, Math.floor(index / columns) * height,
           width, height, 0, offsetY, width, height);
         if (reduced.matches) return;
+        onFrame?.(index);
         clock(() => index < delays.length - 1 ? next(index + 1) : done?.(), delays[index]);
       }
       next(0);
@@ -191,6 +194,7 @@
   }
 
   function park(parent = home) {
+    roaming?.press?.cancel();
     roaming?.target.removeAttribute("data-mini-tosi-actor");
     roaming?.anchor?.classList.remove("mini-tosi-contact");
     roaming = null;
@@ -330,8 +334,10 @@
     const center = innerHeight / 2;
     for (const target of [...touchVisible].filter(card => !touchPlayed.has(card)).sort((a, b) =>
       Math.abs(a.getBoundingClientRect().top - center) - Math.abs(b.getBoundingClientRect().top - center))) {
-      touchPlayed.add(target);
-      if (react(target, actionFor(target))) return;
+      if (react(target, actionFor(target))) {
+        touchPlayed.add(target);
+        return;
+      }
     }
   }
 
@@ -401,7 +407,8 @@
 
   function playContact(target, name) {
     const anchor = target.querySelector(name === "visit" ? ".visit-label" : ".icon");
-    if (!anchor || !contactVisible(anchor)) return false;
+    const surface = name === "visit" ? target.querySelector(".visit") : target;
+    if (!anchor || !surface || !contactVisible(anchor)) return false;
     stop();
     park(anchor);
     const scene = { target, name, anchor };
@@ -421,7 +428,18 @@
       if (roaming !== scene) return;
       if (!resources.every(Boolean) || !contactVisible(anchor) || reduced.matches) { rest(); return; }
       canvas.hidden = false;
-      walk(away, "none", () => play("push", { done: () => walk("none", away, rest, true) }));
+      walk(away, "none", () => play("push", {
+        onFrame(index) {
+          // The fingertip reaches the anchor on frame 7 of the push sprite.
+          if (index !== 7 || roaming !== scene || !contactVisible(anchor)) return;
+          scene.press = surface.animate([
+            { transform: "scale(1)" },
+            { transform: "scale(.98)", offset: .35 },
+            { transform: "scale(1)" }
+          ], { duration: 180, easing: "ease-out" });
+        },
+        done: () => walk("none", away, rest, true)
+      }));
     });
     return true;
   }

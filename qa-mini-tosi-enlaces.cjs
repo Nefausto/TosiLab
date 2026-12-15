@@ -10,7 +10,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
-    const file = path.join(directory, url.pathname === "/enlaces" ? "enlaces.html" : url.pathname);
+    const file = path.join(directory, url.pathname === "/" ? "index.html"
+      : ["/enlaces", "/masajes"].includes(url.pathname) ? url.pathname.slice(1) + ".html" : url.pathname);
     assert(file.startsWith(directory + path.sep));
     const data = await fs.readFile(file);
     res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" });
@@ -20,7 +21,33 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-async function check(browser, origin, width, reducedMotion) {
+/** Espera únicamente la presión activa de Mini Tosi y señala si excede el plazo. */
+async function waitForPress(surface) {
+  return surface.evaluate(async element => {
+    const presses = element.getAnimations().filter(animation => {
+      if (animation instanceof CSSAnimation || animation instanceof CSSTransition) return false;
+      const effect = animation.effect;
+      return effect && effect.getTiming().duration === 180 &&
+        (animation.playState === "running" || animation.playState === "pending") &&
+        effect.getKeyframes().some(frame => /^scale\(0?\.98\)$/.test(frame.transform || ""));
+    });
+    if (!presses.length) return false;
+    let timer;
+    try {
+      await Promise.race([
+        Promise.all(presses.map(animation => animation.finished.catch(() => {}))),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Mini Tosi press animation did not finish or cancel within 500 ms")), 500);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    return true;
+  });
+}
+
+async function check(browser, origin, route, width, reducedMotion) {
   const context = await browser.newContext({ viewport: { width, height: 760 }, isMobile: true,
     hasTouch: true, reducedMotion });
   try {
@@ -30,6 +57,15 @@ async function check(browser, origin, width, reducedMotion) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.addInitScript(() => {
+      window.miniTosiPresses = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        const animation = animate.call(this, frames, options);
+        if (Array.isArray(frames) && frames.some(frame => frame.transform === "scale(.98)")) {
+          window.miniTosiPresses.push(this.matches(".visit") ? "visit" : this.matches("[data-mini-tosi-whatsapp]") ? "whatsapp" : "unexpected");
+        }
+        return animation;
+      };
       document.addEventListener("click", event => {
         const link = event.target.closest("a");
         if (!link) return;
@@ -37,13 +73,19 @@ async function check(browser, origin, width, reducedMotion) {
         window.lastLink = link.getAttribute("href");
       }, true);
     });
-    await page.goto(origin + "/enlaces");
+    await page.goto(origin + route);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    const map = page.locator("[data-business-map]");
+    const postal = map.locator(".location-preview");
+    assert(await postal.isVisible(), "The postal should be visible without waiting for its animation");
+    assert.match(await postal.evaluate(node => getComputedStyle(node).backgroundImage), /plaza-moreno-preview\.webp/);
     for (const [anchor, link, label, destination, gap] of [
       ['a[href^="https://wa.me/"] > .icon', 'a[href^="https://wa.me/"]', 'strong', 'https://wa.me/', 0],
       [".visit-label", ".website", ".visit-label", "/masajes", 0]
     ]) {
+      const pressName = link === ".website" ? "visit" : "whatsapp";
       const target = page.locator(anchor);
+      await page.evaluate(() => { window.lastLink = undefined; });
       await target.evaluate(element => element.scrollIntoView({ block: "center" }));
       const button = page.locator(link);
       const mascot = target.locator("canvas.mini-tosi-contact-sprite");
@@ -56,6 +98,7 @@ async function check(browser, origin, width, reducedMotion) {
       if (reducedMotion === "reduce") {
         await page.waitForTimeout(350);
         assert.equal(await mascot.count(), 0);
+        assert.deepEqual(await page.evaluate(() => window.miniTosiPresses), []);
       } else {
         await mascot.waitFor({ state: "visible", timeout: 9000 });
         // A yellow spark can be opaque too. Sample skin on the extended hand.
@@ -82,12 +125,16 @@ async function check(browser, origin, width, reducedMotion) {
           return { x: c.left + c.width * 90 / 128 - a.left,
             y: c.top + c.height * 44 / 112 - (a.top + a.height / 2),
             left: c.left + left * c.width / canvas.width, right: c.left + paintedRight * c.width / canvas.width,
-            text: text.left, pointer: getComputedStyle(canvas).pointerEvents };
+            text: text.left, anchorLeft: a.left, pointer: getComputedStyle(canvas).pointerEvents };
         }, label);
         assert(Math.abs(scene.x + gap) <= 1 && Math.abs(scene.y) <= 1, JSON.stringify(scene));
+        assert(scene.left < scene.anchorLeft, "Mini Tosi must approach from the left of the button anchor");
         assert(scene.left >= 0 && scene.right <= scene.text + 1, JSON.stringify(scene));
         assert.equal(scene.pointer, "none");
+        await page.waitForFunction(name => window.miniTosiPresses.includes(name), pressName);
+        assert.equal(await page.evaluate(name => window.miniTosiPresses.filter(press => press === name).length, pressName), 1);
       }
+      assert.equal(await page.evaluate(() => window.lastLink), undefined, "the mascot must not click the button");
       const tappable = button.locator(label);
       await tappable.tap();
       assert((await page.evaluate(() => window.lastLink)).startsWith(destination));
@@ -96,8 +143,24 @@ async function check(browser, origin, width, reducedMotion) {
         window.scrollBy(0, 90);
         element.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
       });
+      const waitedForPress = await waitForPress(link === ".website" ? surface : target.locator('xpath=ancestor::a[1]'));
       assert.deepEqual(await colors(), initialColors);
+      if (waitedForPress) {
+        await page.evaluate(() => { window.lastLink = undefined; });
+        await tappable.tap();
+        assert((await page.evaluate(() => window.lastLink)).startsWith(destination));
+      }
     }
+    await map.evaluate(node => node.scrollIntoView({ block: "center" }));
+    if (reducedMotion === "no-preference") {
+      await page.waitForFunction(() => document.querySelector(".location-preview").getAnimations().length > 0);
+    }
+    assert.equal(await postal.textContent(), "");
+    assert.equal(await postal.evaluate(node => node.getAnimations().length > 0), reducedMotion === "no-preference");
+    assert(await map.evaluate(node => node.querySelector("small").getBoundingClientRect().right <=
+      node.querySelector(".location-preview").getBoundingClientRect().left));
+    await map.locator("strong").tap();
+    assert.equal(await page.evaluate(() => window.lastLink), "https://maps.app.goo.gl/ZHR1LzteH9Lveiqg9");
     if (reducedMotion === "no-preference" && width === 390) {
       await page.setViewportSize({ width: 760, height: 390 });
       await page.locator(".visit-label").evaluate(node => node.scrollIntoView({ block: "center" }));
@@ -159,6 +222,37 @@ async function keyboard(browser, origin, engine) {
   }
 }
 
+async function checkMassageLinks(browser, origin) {
+  for (const [width, height, mobile] of [[320, 568, true], [390, 844, true], [844, 390, true], [1440, 900, false]]) {
+    const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile });
+    try {
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === origin && route.request().method() === "GET" && !url.pathname.startsWith("/api/")
+          ? route.continue() : route.abort();
+      });
+      await page.goto(origin + "/masajes");
+      const nav = page.getByRole("navigation", { name: "Accesos rápidos a redes" });
+      assert.equal(await nav.evaluate(node => getComputedStyle(node).position), mobile ? "static" : "fixed");
+      const links = nav.getByRole("link");
+      assert.equal(await links.count(), 4);
+      assert.equal(await nav.getByRole("link", { name: "Abrir Facebook" }).getAttribute("href"), "https://www.facebook.com/Tosilab.ok/");
+      assert.equal(await nav.getByRole("link", { name: "Abrir TikTok" }).getAttribute("href"), "https://www.tiktok.com/@tosi.lab");
+      for (const bounds of await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))) {
+        assert.equal(bounds.width, mobile ? 44 : 48);
+        assert.equal(bounds.height, bounds.width);
+        assert(bounds.left >= 0 && bounds.right <= width);
+      }
+      if (mobile) {
+        assert(await nav.evaluate(node => [".location-map", ".location-actions", "[data-booking-form]"].every(selector =>
+          node.getBoundingClientRect().top > document.querySelector(selector).getBoundingClientRect().bottom)));
+      }
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 (async () => {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = "http://127.0.0.1:" + server.address().port;
@@ -166,13 +260,17 @@ async function keyboard(browser, origin, engine) {
     for (const [engine, options] of [[chromium, { channel: "msedge" }], [webkit, {}]]) {
       const browser = await engine.launch(options);
       try {
-        for (const [width, motion] of [[320, "no-preference"], [360, "no-preference"],
-          [390, "no-preference"], [430, "no-preference"], [390, "reduce"]]) {
-          await check(browser, origin, width, motion);
-          console.log(engine.name(), width, motion, "OK");
+        for (const route of ["/", "/enlaces"]) {
+          for (const [width, motion] of [[320, "no-preference"], [360, "no-preference"],
+            [390, "no-preference"], [430, "no-preference"], [390, "reduce"]]) {
+            await check(browser, origin, route, width, motion);
+            console.log(engine.name(), route, width, motion, "OK");
+          }
         }
         await keyboard(browser, origin, engine.name());
         console.log(engine.name(), "keyboard OK");
+        await checkMassageLinks(browser, origin);
+        console.log(engine.name(), "Masajes social links OK");
       } finally {
         await browser.close();
       }
