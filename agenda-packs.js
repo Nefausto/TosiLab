@@ -21,6 +21,21 @@ function installPacks(db) {
   `);
 }
 
+/** Migra el esquema experimental y su marca en la transacción del llamador. */
+function migratePacks(db, transact, now) {
+  transact(() => {
+    if (db.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").get('agenda-packs-v1')) return;
+    installPacks(db);
+    db.exec(`CREATE INDEX IF NOT EXISTS packs_by_client ON packs(client_id, id);
+    CREATE TABLE IF NOT EXISTS pack_operations (
+      request_id TEXT PRIMARY KEY NOT NULL,
+      payload_hash TEXT NOT NULL,
+      result_id TEXT NOT NULL
+    ) STRICT`);
+    db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run('agenda-packs-v1', now);
+  });
+}
+
 /** Valida un identificador no vacío. */
 function validId(id) {
   return typeof id === 'string' && id.trim().length > 0;
@@ -49,7 +64,9 @@ function scheduleVisit(db, { packId, slot, appointmentId }) {
   const pack = db.prepare('SELECT quantity FROM packs WHERE id = ?').get(packId);
   if (!pack || slot > pack.quantity) throw new Error('Invalid pack or slot');
   if (db.prepare("SELECT 1 FROM pack_visits WHERE pack_id = ? AND slot = ? AND status != 'cancelled_returned'").get(packId, slot)) throw new Error('Slot occupied');
-  db.prepare("INSERT INTO pack_visits (appointment_id, pack_id, slot, status) VALUES (?, ?, ?, 'scheduled')").run(appointmentId, packId, slot);
+  const saved = db.prepare("INSERT INTO pack_visits (appointment_id, pack_id, slot, status) VALUES (?, ?, ?, 'scheduled')")
+    .run(appointmentId, packId, slot);
+  if (saved.changes !== 1) throw new Error('Pack visit was not stored');
   return 'scheduled';
 }
 
@@ -79,4 +96,32 @@ function packBalance(db, packId) {
   return { free: pack.quantity - scheduled - consumed, scheduled, consumed };
 }
 
-module.exports = { installPacks, createPack, scheduleVisit, finishVisit, packBalance };
+/** Lee packs y visitas sin replicar fechas de Agenda ni datos personales. */
+function packQueries(db) {
+  const read = db.prepare('SELECT * FROM packs WHERE id = ?');
+  const list = db.prepare(`SELECT p.*, p.quantity - COUNT(v.appointment_id) AS free,
+    COUNT(CASE WHEN v.status = 'scheduled' THEN 1 END) AS scheduled,
+    COUNT(CASE WHEN v.status <> 'scheduled' THEN 1 END) AS consumed
+    FROM (SELECT * FROM packs WHERE client_id = ? AND id > ? ORDER BY id LIMIT 21) p
+    LEFT JOIN pack_visits v ON v.pack_id = p.id AND v.status <> 'cancelled_returned'
+    GROUP BY p.id ORDER BY p.id`);
+  const slots = db.prepare(`SELECT v.slot AS number, v.appointment_id, v.status,
+    COALESCE(a.day, h.day) AS day, COALESCE(a.time, h.time) AS time
+    FROM pack_visits v LEFT JOIN appointments a ON a.id = v.appointment_id
+    LEFT JOIN appointment_history h ON h.id = v.appointment_id
+    WHERE v.pack_id = ? AND v.status <> 'cancelled_returned' ORDER BY v.slot`);
+  return {
+    read,
+    list,
+    slots,
+    visit: db.prepare('SELECT pack_id, slot, status FROM pack_visits WHERE appointment_id = ?'),
+    byDay: db.prepare(`SELECT v.appointment_id, v.pack_id, v.slot FROM appointments a
+      JOIN pack_visits v ON v.appointment_id = a.id WHERE a.day = ?`),
+    occupied: db.prepare("SELECT 1 FROM pack_visits WHERE pack_id = ? AND slot = ? AND status <> 'cancelled_returned'"),
+    owner: db.prepare('SELECT 1 FROM packs WHERE client_id = ? LIMIT 1'),
+    replay: db.prepare('SELECT payload_hash, result_id FROM pack_operations WHERE request_id = ?'),
+    record: db.prepare('INSERT INTO pack_operations (request_id, payload_hash, result_id) VALUES (?, ?, ?)')
+  };
+}
+
+module.exports = { installPacks, migratePacks, createPack, scheduleVisit, finishVisit, packBalance, packQueries };

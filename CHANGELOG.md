@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-027 · Backend administrativo local de Packs
+- La opción explícita de prueba habilita la migración SQLite y la API privada para asignar packs, agendar cupos y registrar su cierre. El modo normal no monta la ruta ni instala las tablas; no se habilitó en el Worker ni en el servidor local de uso habitual.
+- Alta y cierre del turno se confirman junto con el cupo; los reintentos no duplican turnos ni Calendar. No se añadió interfaz, cobro, seña ni automatización del plazo de cancelación.
+- Suite Node: 147/147; `node qa-migrations.cjs`: 3/3 con datos ficticios. Se probaron reversión de migración y transacciones combinadas, y compatibilidad del arranque normal con un adaptador `all`/`run`.
+
 ## TOSI-032 · Cierre de producción
 - Corregido el fallo de emisión antes del POST en la vista LAN sin `crypto.randomUUID`. Vouchers y Finanzas conservan UUID criptográficos y sus contratos de reintento; no hay migración nueva.
 - Aclarado el alcance de masajes de bienestar y el uso administrativo de los datos de reserva en el sitio público. No se agregó ningún servicio ni se habilitó almacenamiento de salud.
