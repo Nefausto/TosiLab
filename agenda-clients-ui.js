@@ -1,6 +1,7 @@
 import { mountFollowups } from "./agenda-followups-ui.js?v=1";
 
-export function mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton }) {
+export function mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton,
+  packsEnabled, newOperationId, refreshAgenda }) {
   const view = document.querySelector("#clientes");
   const filters = view.querySelector("[data-client-filters]");
   const directory = view.querySelector("[data-client-list]");
@@ -187,6 +188,155 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     section.append(form, result);
     return section;
   }
+  /** Muestra Packs del cliente sin consultar el backend hasta que se abre la sección. */
+  function packSection(client) {
+    const section = element("details");
+    section.dataset.clientPacks = "";
+    section.className = "statistics-section";
+    const list = element("ul");
+    const detail = element("div");
+    const create = element("form");
+    create.dataset.packCreate = "";
+    create.className = "catalog-editor";
+    create.hidden = true;
+    const status = element("p");
+    status.setAttribute("role", "status");
+    let initialized = false, cursor, selectedId;
+    const names = new Map();
+    const errors = { pack_slot_occupied: "Ese cupo ya está ocupado. Actualizá el saldo.",
+      unavailable: "El horario ya no está disponible. Elegí otro.", request_conflict: "El envío anterior cambió. Revisá los datos.",
+      service_unavailable: "El servicio no se puede programar en esta vista previa.", client_conflict: "La ficha ya no está activa." };
+
+    /** Conserva el identificador si se reintenta el mismo formulario. */
+    function operation() {
+      let previous, id;
+      return async data => {
+        const key = JSON.stringify(data);
+        if (key !== previous) { previous = key; id = newOperationId(); }
+        try { return await request("/packs", { ...data, request_id: id }); }
+        catch (error) {
+          status.textContent = errors[error.message] || "No se pudo completar la acción. Podés reintentar.";
+          throw error;
+        }
+      };
+    }
+
+    /** Agrega una etiqueta asociada a un control del formulario. */
+    function field(form, title, tag, attributes) {
+      const label = element("label", title);
+      const input = element(tag);
+      for (const [key, value] of Object.entries(attributes)) input.setAttribute(key, value);
+      label.append(input);
+      form.append(label);
+      return input;
+    }
+
+    /** Lee y dibuja los cupos de un pack, sin duplicar el horario de Agenda. */
+    async function showPack(id) {
+      const { pack } = await request("/packs?id=" + encodeURIComponent(id));
+      selectedId = id;
+      const balance = pack.balance;
+      const summary = element("p", `${balance.free} libres · ${balance.scheduled} programados · ${balance.consumed} consumidos`);
+      summary.dataset.packBalance = "";
+      summary.setAttribute("role", "status");
+      const states = { free: "Libre", scheduled: "Programado", completed: "Completado", absent: "Ausencia", cancelled_consumed: "Cancelado sin devolución" };
+      const slots = element("ul");
+      for (const slot of pack.slots) {
+        const when = slot.day && slot.time ? ` · ${slot.day} ${slot.time}` : slot.status !== "free" ? " · Sin fecha en el historial" : "";
+        slots.append(element("li", `Cupo ${slot.number} · ${states[slot.status] || slot.status}${when}`));
+      }
+      const reference = element("p", "Ref. " + pack.id);
+      reference.dataset.packReference = "";
+      detail.replaceChildren(element("h4", names.get(pack.service_id) || pack.service_id), reference,
+        element("p", "Importe acordado del pack: " + cents.format(pack.total_cents / 100)), summary, slots);
+      if (client.archived_at !== null || !balance.free) return;
+      const schedule = element("form");
+      schedule.className = "catalog-editor";
+      schedule.dataset.packSchedule = "";
+      const number = field(schedule, "Cupo libre", "select", { name: "number", required: "" });
+      for (const slot of pack.slots.filter(item => item.status === "free")) number.add(new Option(`Cupo ${slot.number}`, slot.number));
+      const day = field(schedule, "Fecha de la sesión", "input", { name: "day", type: "date", required: "" });
+      const time = field(schedule, "Hora de la sesión", "input", { name: "time", type: "time", step: "300", required: "" });
+      const submit = element("button", "Agendar sesión");
+      submit.type = "submit";
+      schedule.append(submit);
+      const send = operation();
+      schedule.addEventListener("submit", event => {
+        event.preventDefault();
+        return run(async () => {
+          status.textContent = "";
+          await send({ action: "schedule", pack_id: id, number: Number(number.value), day: day.value, time: time.value });
+          await refreshAgenda();
+          await loadList();
+          await showPack(id);
+        }, "Sesión de pack agendada.", { control: submit });
+      });
+      detail.append(schedule);
+    }
+
+    /** Carga el listado acotado del cliente y conserva su cursor. */
+    async function loadList(after = null) {
+      const { packs, next } = await request("/packs?client_id=" + encodeURIComponent(client.id) + (after ? "&after=" + encodeURIComponent(after) : ""));
+      if (!after) list.replaceChildren();
+      for (const pack of packs) {
+        const item = element("li");
+        item.append(button(`Ver pack · ${names.get(pack.service_id) || pack.service_id} · ${pack.quantity} cupos · Ref. ${pack.id}`, control =>
+          run(() => showPack(pack.id), "", { control, quiet: true }), "action-quiet"));
+        list.append(item);
+      }
+      if (!list.children.length) list.append(element("li", "No hay packs asignados."));
+      cursor = next;
+      morePacks.hidden = !cursor;
+    }
+
+    const morePacks = button("Ver más packs", control => run(() => loadList(cursor), "", { control, quiet: true }));
+    morePacks.hidden = true;
+    const refresh = button("Actualizar packs", control => run(async () => {
+      await loadList();
+      if (selectedId) await showPack(selectedId);
+    }, "Packs actualizados.", { control }));
+    refresh.hidden = true;
+    section.append(element("summary", "Packs"), status, create, list, morePacks, refresh, detail);
+    section.addEventListener("toggle", () => {
+      if (!section.open || initialized) return;
+      run(async () => {
+        const { services } = await request("/catalog");
+        for (const item of services) names.set(item.id, item.name);
+        await loadList();
+        if (client.archived_at === null) {
+          const packServices = services.filter(item => item.service_type === "pack" && item.active && !item.archived &&
+            item.booking_mode === "appointment" && Number.isInteger(item.duration_minutes));
+          if (packServices.length) {
+            const service = field(create, "Servicio del pack", "select", { name: "service", required: "" });
+            for (const item of packServices) service.add(new Option(item.name, item.id));
+            const quantity = field(create, "Cantidad de cupos", "input", { name: "quantity", type: "number", min: "2", max: "8", step: "1", required: "" });
+            const total = field(create, "Importe total acordado en pesos", "input", { name: "total", type: "number", min: "0", max: "9999999.99", step: "0.01", required: "" });
+            const submit = element("button", "Asignar pack");
+            submit.type = "submit";
+            create.append(submit);
+            let send = operation();
+            create.addEventListener("submit", event => {
+              event.preventDefault();
+              run(async () => {
+                status.textContent = "";
+                const result = await send({ action: "create", client_id: client.id, service_id: service.value,
+                  quantity: quantity.valueAsNumber, total_cents: Math.round(total.valueAsNumber * 100) });
+                await loadList();
+                await showPack(result.id);
+                send = operation();
+                create.reset();
+              }, "Pack asignado.", { control: submit });
+            });
+            create.hidden = false;
+          } else status.textContent = "No hay servicios de pack programables.";
+        }
+        initialized = true;
+        refresh.hidden = false;
+      }, "", { quiet: true });
+    });
+    return section;
+  }
+
   async function openProfile(id) {
     const path = "/clients?" + new URLSearchParams({ id, profile: "1" });
     const data = await request(path);
@@ -238,6 +388,7 @@ export function mountClients({ request, run, element, confirmAction, openDialog,
     actions.append(voucherButton("Vouchers de la ficha", "client", id));
     if (!client.archived_at) actions.append(voucherButton("Emitir voucher para esta ficha", "issueFor", client));
     profile.append(actions);
+    if (packsEnabled && !client.merged_into) profile.append(packSection(client));
     profile.append(followups.section(client));
     if (data.possible_duplicates.length) {
       const suggestions = element("ul");
