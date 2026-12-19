@@ -70,6 +70,7 @@ const voucherEditor = document.querySelector("#voucher-editor");
 const openVoucher = document.querySelector("[data-open-voucher]");
 let voucherView, voucherModule;
 let clientsView, clientsModule, bookingClient;
+const packsPreview = document.body.hasAttribute("data-review-packs");
 const renameForm = document.querySelector("[data-rename-booking]");
 const renameDialog = renameForm.closest("dialog");
 let renameTarget = null;
@@ -80,6 +81,8 @@ let rescheduleModes = [];
 let rescheduleClient;
 const rescheduleSubmit = rescheduleForm.querySelector('button[type="submit"]');
 const reschedulePicker = rescheduleForm.querySelector("[data-reschedule-picker]");
+const rescheduleProtected = rescheduleForm.querySelector("[data-reschedule-protected]");
+const ordinaryProtection = rescheduleProtected.textContent;
 const openCatalog = document.querySelector("[data-open-catalog]");
 const catalogTabs = document.querySelector("[data-catalog-tabs]");
 const blockDialog = blockForm.closest("dialog");
@@ -431,16 +434,20 @@ function renderSlot(day, slot) {
     const detail = element("span", `${slot.client_name || "Sin nombre registrado"} · ${slot.service_name_snapshot || "Servicio sin dato histórico"} · ${slot.duration_minutes == null ? "Sin duración registrada" : slot.duration_minutes + " min"}${slot.service_price_snapshot == null ? "" : " · " + bookingPrice.format(slot.service_price_snapshot)}`);
     detail.className = "slot-detail";
     detail.append(element("br"), slotModality(slot));
+    if (slot.pack) detail.append(element("br"), element("strong", `Pack · cupo ${slot.pack.number}`));
     row.append(detail);
   } else if (slot.status === "blocked") row.append(element("span", slot.legacy_duration ? "Bloqueo histórico · duración no registrada" : "Bloqueo manual"));
-  async function modify(action, control) {
+  async function modify(action, control, returnCredit) {
     const success = {
-      confirm: "Turno confirmado.", complete: "Sesión marcada como completada.", cancel: "Turno cancelado.",
+      confirm: "Turno confirmado.", complete: "Sesión marcada como completada.",
+      cancel: returnCredit === true ? "Turno cancelado. Cupo devuelto al pack." : returnCredit === false
+        ? "Turno cancelado. El cupo queda consumido." : "Turno cancelado.",
       no_show: "Ausencia registrada.", unblock: "Bloqueo liberado.", block: "Bloqueo guardado."
     }[action];
     await run(async () => {
       try {
-        await request("", { day, time: slot.time, id: slot.id, action });
+        await request("", { day, time: slot.time, id: slot.id, action,
+          ...(typeof returnCredit === "boolean" ? { return_credit: returnCredit } : {}) });
       } catch (error) {
         if (error.status === 409) await loadWeek(day + slot.time);
         throw error;
@@ -458,18 +465,20 @@ function renderSlot(day, slot) {
     const controls = element("div");
     controls.className = "actions";
     if (slot.record_type === "booking") {
-      const rename = element("button", "Editar nombre");
-      rename.type = "button";
-      rename.className = "action-quiet";
-      rename.setAttribute("aria-haspopup", "dialog");
-      rename.setAttribute("aria-controls", renameDialog.id);
-      rename.addEventListener("click", () => {
-        if (busy || renameDialog.open) return;
-        renameTarget = { day, id: slot.id };
-        renameForm.elements.client_name.value = slot.client_name || "";
-        openDialog(renameDialog);
-      });
-      controls.append(rename);
+      if (!slot.pack) {
+        const rename = element("button", "Editar nombre");
+        rename.type = "button";
+        rename.className = "action-quiet";
+        rename.setAttribute("aria-haspopup", "dialog");
+        rename.setAttribute("aria-controls", renameDialog.id);
+        rename.addEventListener("click", () => {
+          if (busy || renameDialog.open) return;
+          renameTarget = { day, id: slot.id };
+          renameForm.elements.client_name.value = slot.client_name || "";
+          openDialog(renameDialog);
+        });
+        controls.append(rename);
+      }
       const reschedule = element("button", "Reprogramar");
       reschedule.type = "button";
       reschedule.className = "action-quiet";
@@ -477,18 +486,22 @@ function renderSlot(day, slot) {
       reschedule.setAttribute("aria-controls", rescheduleDialog.id);
       reschedule.addEventListener("click", () => openReschedule(day, slot));
       controls.append(reschedule);
-      controls.append(bookingClientButton(slot, () => loadWeek(null, day)));
+      if (!slot.pack) controls.append(bookingClientButton(slot, () => loadWeek(null, day)));
       controls.append(attributionButton("Atribución del turno", "booking", slot.id));
-      controls.append(financeButton("Finanzas del turno", "booking", slot.id, slot.status));
-      if (["pending", "confirmed"].includes(slot.status)) controls.append(voucherButton("Canjear voucher", "booking", slot.id));
-      if (slot.status === "pending" && !slot.client_id) {
-        controls.append(bookingClientButton(slot, () => loadWeek(null, day), true));
+      if (!slot.pack) {
+        controls.append(financeButton("Finanzas del turno", "booking", slot.id, slot.status));
+        if (["pending", "confirmed"].includes(slot.status)) controls.append(voucherButton("Canjear voucher", "booking", slot.id));
+        if (slot.status === "pending" && !slot.client_id) {
+          controls.append(bookingClientButton(slot, () => loadWeek(null, day), true));
+        }
       }
     }
-    const actions = slot.status === "pending" ? [["confirm", "Confirmar"], ["cancel", "Cancelar turno"]]
-      : slot.status === "confirmed" ? [["complete", "Marcar completado"], ["no_show", "Registrar ausencia"], ["cancel", "Cancelar turno"]]
+    const cancel = slot.pack ? [["cancel", "Cancelar y devolver cupo", true], ["cancel", "Cancelar sin devolver cupo", false]]
+      : [["cancel", "Cancelar turno"]];
+    const actions = slot.status === "pending" ? [["confirm", "Confirmar"], ...cancel]
+      : slot.status === "confirmed" ? [["complete", "Marcar completado"], ["no_show", "Registrar ausencia"], ...cancel]
       : [["unblock", "Liberar bloqueo"]];
-    for (const [action, title] of actions) {
+    for (const [action, title, returnCredit] of actions) {
       const button = element("button", title);
       button.type = "button";
       const needsConfirm = action === "cancel" || action === "unblock" || action === "no_show";
@@ -500,9 +513,11 @@ function renderSlot(day, slot) {
         const hours = (slot.start_time || slot.time) + (slot.end_time ? "–" + slot.end_time : "");
         const details = [date, hours, slot.service_name_snapshot].filter(Boolean).join(" · ");
         const effect = action === "unblock" ? "El horario volverá a quedar disponible y el bloqueo seguirá en el historial."
-          : action === "no_show" ? "El turno quedará registrado como ausencia."
+          : action === "no_show" ? (slot.pack ? "La ausencia consume el cupo del pack." : "El turno quedará registrado como ausencia.")
+          : returnCredit === true ? "El turno quedará en el historial y el cupo volverá al pack."
+          : returnCredit === false ? "El turno quedará en el historial y el cupo quedará consumido."
           : "El horario volverá a quedar disponible y el turno seguirá en el historial.";
-        if (!needsConfirm || await confirmAction(title, details + ". " + effect, title)) modify(action, button);
+        if (!needsConfirm || await confirmAction(title, details + ". " + effect, title)) modify(action, button, returnCredit);
       });
       controls.append(button);
     }
@@ -571,8 +586,9 @@ function minutes(time) {
 
 function openReschedule(day, slot) {
   if (busy || rescheduleDialog.open) return;
+  const isPack = Boolean(slot.pack);
   rescheduleTarget = {
-    day, id: slot.id, previous_time: slot.time, expected_updated_at: slot.updated_at,
+    day, id: slot.id, previous_time: slot.time, expected_updated_at: slot.updated_at, pack: isPack,
     expected_client_id: slot.client_id ?? null, originalName: slot.client_name ?? "", originalModality: slot.modality?.name_snapshot,
     originalService: slot.service_id
   };
@@ -581,16 +597,19 @@ function openReschedule(day, slot) {
   fields.to_modality.replaceChildren(new Option(slot.modality?.name_snapshot || "Sin especificar", ""));
   fields.to_modality.disabled = true;
   rescheduleForm.querySelector("[data-reschedule-summary]").textContent =
-    [slot.client_name || "Sin nombre registrado", dateFormat.format(asDate(day)), slot.time, historyPrice(slot)].join(" · ");
+    [slot.client_name || "Sin nombre registrado", dateFormat.format(asDate(day)), slot.time,
+      isPack ? `Pack · cupo ${slot.pack.number}` : historyPrice(slot)].join(" · ");
   fields.to_day.value = day;
   fields.to_time.value = slot.time;
   const today = dayFormat.format(new Date());
   fields.to_day.min = day < today ? day : today;
   fields.client_name.value = slot.client_name || "";
+  fields.client_name.disabled = isPack;
   fields.to_service.replaceChildren(new Option(slot.service_name_snapshot || "Conservar servicio actual", ""));
   rescheduleSubmit.disabled = reschedulePicker.disabled = fields.to_service.disabled = fields.admin_note.disabled = true;
   rescheduleForm.querySelector("[data-reschedule-client]").textContent = slot.client_id ? "Ficha vinculada" : "Sin ficha vinculada";
-  rescheduleForm.querySelector("[data-reschedule-protected]").hidden = true;
+  rescheduleProtected.textContent = isPack ? "Este turno pertenece a un pack. Podés mover el horario sin cambiar el cupo, la ficha, el servicio ni la modalidad." : ordinaryProtection;
+  rescheduleProtected.hidden = !isPack;
   const history = rescheduleForm.querySelector("[data-reschedule-history-list]");
   history.replaceChildren();
   history.closest("details").hidden = true;
@@ -599,11 +618,11 @@ function openReschedule(day, slot) {
   run(async () => {
     const [detail, { services }] = await Promise.all([
       request("?day=" + encodeURIComponent(day) + "&booking_edits=" + encodeURIComponent(slot.id)),
-      request("/catalog")
+      isPack ? { services: [] } : request("/catalog")
     ]);
     fields.admin_note.value = detail.note;
     fields.admin_note.disabled = false;
-    if (!detail.protected) {
+    if (!isPack && !detail.protected) {
       for (const service of services) {
         if (service.id === slot.service_id || !service.active || service.archived ||
             service.service_type === "gift_card" || service.booking_mode !== "appointment" ||
@@ -611,10 +630,10 @@ function openReschedule(day, slot) {
         fields.to_service.append(new Option(service.name + " · " + service.duration_minutes + " min", service.id));
       }
     }
-    fields.to_service.disabled = detail.protected;
-    await loadRescheduleModes(slot.service_id, slot.modality?.name_snapshot);
-    reschedulePicker.disabled = detail.protected;
-    rescheduleForm.querySelector("[data-reschedule-protected]").hidden = !detail.protected;
+    fields.to_service.disabled = isPack || detail.protected;
+    if (!isPack) await loadRescheduleModes(slot.service_id, slot.modality?.name_snapshot);
+    reschedulePicker.disabled = isPack || detail.protected;
+    rescheduleProtected.hidden = !isPack && !detail.protected;
     for (const edit of detail.changes) {
       const labels = [];
       if (edit.previous_day !== edit.next_day || edit.previous_time !== edit.next_time) {
@@ -1488,7 +1507,8 @@ planningPanel.addEventListener("toggle", () => {
 function clientUI() {
   if (clientsView) return Promise.resolve(clientsView);
   clientsModule ??= import("/agenda-clients-ui.js?v=modalidades-1").then(module =>
-    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton })
+    clientsView = module.mountClients({ request, run, element, confirmAction, openDialog, historyPrice, stateBadge, attributionButton, financeButton, voucherButton,
+      packsEnabled: packsPreview, newOperationId, refreshAgenda: () => loadWeek() })
   ).catch(error => { clientsModule = null; throw error; });
   return clientsModule;
 }
@@ -2214,15 +2234,17 @@ rescheduleForm.addEventListener("submit", event => {
   event.preventDefault();
   if (!rescheduleTarget || rescheduleSubmit.disabled) return;
   const { to_day, to_time, to_service, to_modality, client_name, admin_note } = Object.fromEntries(new FormData(rescheduleForm));
-  const { originalName, originalModality, originalService, ...target } = rescheduleTarget;
+  const { originalName, originalModality, originalService, pack: isPack, ...target } = rescheduleTarget;
   const mode = rescheduleModes.find(item => item.modality_id === to_modality);
   run(async () => {
     await request("", { action: "rescheduleBooking", ...target, to_day, to_time, admin_note,
-      ...(client_name !== originalName ? { client_name } : {}),
-      ...(to_service ? { to_service } : {}),
-      ...(to_modality === "unspecified" ? { to_modality: null } : {}),
-      ...(mode ? { to_modality, modality_revision: mode.modality_revision, rule_revision: mode.revision } : {}),
-      ...(rescheduleClient !== undefined ? { to_client_id: rescheduleClient?.id ?? null } : {}) });
+      ...(!isPack ? {
+        ...(client_name !== originalName ? { client_name } : {}),
+        ...(to_service ? { to_service } : {}),
+        ...(to_modality === "unspecified" ? { to_modality: null } : {}),
+        ...(mode ? { to_modality, modality_revision: mode.modality_revision, rule_revision: mode.revision } : {}),
+        ...(rescheduleClient !== undefined ? { to_client_id: rescheduleClient?.id ?? null } : {})
+      } : {}) });
     selectedDay = to_day;
     week = shift(to_day, -((asDate(to_day).getUTCDay() + 6) % 7));
     rescheduleDialog.close();

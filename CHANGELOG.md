@@ -2,6 +2,10 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-027 · Panel local de Packs
+- En la vista previa con clientes ficticios se puede asignar un pack, consultar el saldo, agendar y reprogramar sus sesiones. Al cancelar se elige explícitamente si se devuelve el cupo; la ausencia lo consume.
+- El panel requiere `TOSILAB_REVIEW_FIXTURES=1`, `TOSILAB_REVIEW_PACKS=1` y SQLite `:memory:` en el servidor Node local. No se habilita en el Worker ni añade cobros, señas o cambios en la turnera pública.
+
 ## TOSI-027 · Backend administrativo local de Packs
 - La opción explícita de prueba habilita la migración SQLite y la API privada para asignar packs, agendar cupos y registrar su cierre. El modo normal no monta la ruta ni instala las tablas; no se habilitó en el Worker ni en el servidor local de uso habitual.
 - Alta y cierre del turno se confirman junto con el cupo; los reintentos no duplican turnos ni Calendar. No se añadió interfaz, cobro, seña ni automatización del plazo de cancelación.

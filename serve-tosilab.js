@@ -10,6 +10,8 @@ const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const limits = rateLimitsFromEnv(process.env);
 const agendaPath = process.env.TOSILAB_AGENDA_DB || path.join(__dirname, ".tosilab-agenda.sqlite");
 const reviewMode = process.env.TOSILAB_REVIEW_FIXTURES === "1";
+const reviewPacks = process.env.TOSILAB_REVIEW_PACKS === "1";
+if (reviewPacks && !reviewMode) throw new Error("La revisión de Packs requiere el modo de datos ficticios.");
 if (reviewMode && (!adminKey || agendaPath !== ":memory:" || process.env.GCAL_WEBHOOK_URL || process.env.GCAL_WEBHOOK_SECRET)) {
   throw new Error("La revisión requiere clave ficticia, SQLite en memoria y Calendar desconectado.");
 }
@@ -27,6 +29,7 @@ const database = adminKey
 const agenda = database ? createAgenda(database, "Bearer " + adminKey, {
   originHmacConfigured: Boolean(process.env.TOSILAB_RATE_LIMIT_HMAC_KEY),
   localFunnel: process.env.TOSILAB_FUNNEL_LOCAL === "1",
+  localPacks: reviewPacks,
   calendar: calendarOptions(process.env),
   limits
 }) : null;
@@ -37,6 +40,10 @@ if (reviewMode) {
   const now = Date.now();
   seed.run("00000000-0000-4000-8000-000000000001", "María", "maria ejemplo", "ejemplo maria", now, now);
   seed.run("00000000-0000-4000-8000-000000000002", "Julián", "julian ejemplo", "ejemplo julian", now, now);
+  if (reviewPacks) {
+    database.prepare("UPDATE booking_catalog SET booking_mode = 'appointment', duration_minutes = 60 WHERE id = ?")
+      .run("Pack Recuperación");
+  }
 }
 if (database) {
   const cleanupTimer = setInterval(() => cleanExpiredState(database, Date.now(), limits), 60_000);
@@ -151,8 +158,10 @@ http.createServer(async (request, response) => {
     const [filename, type] = file;
     let content = await readFile(path.join(staticRoot, filename));
     if (reviewMode && route === "/agenda") {
-      content = Buffer.from(content.toString().replace(/<!-- entrega-local:(pacientes|anamnesis|planillas) -->/g,
-        (_, view) => '<p><a href="/ejercicios-demo.html?vista=' + view + '">Abrir revisión con datos ficticios</a></p>'));
+      let html = content.toString().replace(/<!-- entrega-local:(pacientes|anamnesis|planillas) -->/g,
+        (_, view) => '<p><a href="/ejercicios-demo.html?vista=' + view + '">Abrir revisión con datos ficticios</a></p>');
+      if (reviewPacks) html = html.replace("<body>", "<body data-review-packs>");
+      content = Buffer.from(html);
     }
     response.writeHead(200, { "Content-Type": type, "Content-Length": content.length,
       ...(reviewMode ? reviewHeaders : route === "/agenda" ? { "X-Robots-Tag": "noindex, nofollow" } : {}) });
