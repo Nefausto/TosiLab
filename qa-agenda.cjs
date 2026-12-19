@@ -1262,8 +1262,11 @@ async function verify(cli, browserType) {
     await voucherDialog.getByRole("button", { name: "Guardar cobro" }).click();
     await voucherDialog.getByRole("button", { name: "Vista imprimible" }).click();
     const sheet = voucherDialog.locator(".voucher-print-sheet");
-    await sheet.getByText("Beneficiaria de prueba").waitFor();
-    assert.equal(await sheet.getByText("Comprador solo de prueba").count(), 0);
+    await sheet.locator("svg").waitFor();
+    // The SVG renders wrapped lines as separate text nodes; font metrics vary by browser.
+    const visibleText = (await sheet.locator("svg text:visible").allTextContents()).join(" ").replace(/\s+/g, " ");
+    assert.match(visibleText, /\bBeneficiaria de prueba\b/);
+    assert.doesNotMatch(visibleText, /\bComprador solo de prueba\b/);
     assert.equal(await sheet.getByText(code, { exact: true }).count(), 1);
     await admin.emulateMedia({ media: "print" });
     await admin.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
