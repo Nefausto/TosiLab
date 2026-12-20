@@ -865,6 +865,10 @@ async function verify(cli, browserType) {
       lostResponse = await route.fetch({ maxRetries: 0 });
       await route.abort();
     });
+    for (const { form } of [customer, contender]) {
+      assert.equal(await form.locator("[data-booking-note]").innerText(),
+        "El horario se guarda por 60 minutos mientras coordinás por WhatsApp.", "hold duration announced before submitting");
+    }
     let allowSecond, reportSecond;
     const firstCommitted = new Promise(resolve => { allowSecond = resolve; });
     const secondIntercepted = new Promise(resolve => { reportSecond = resolve; });

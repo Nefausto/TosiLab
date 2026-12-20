@@ -350,7 +350,7 @@ async function run(task, success, options = {}) {
       : error.message === "booking_not_editable" ? "Este turno ya no está pendiente ni confirmado. Volvé a cargar la agenda."
       : error.message === "booking_stale" ? "El turno cambió en otra edición. Cerrá el formulario y volvé a abrirlo."
       : error.message === "booking_ledger_link" ? "El turno tiene movimientos registrados. Conservá su servicio y ficha para guardar."
-      : error.message === "undo_has_financial_activity" ? "El turno tiene pagos o vouchers registrados. Revertilos antes de deshacerlo."
+      : error.message === "undo_has_financial_activity" ? "El turno tiene pagos o vouchers registrados y no se puede deshacer. Usá Cancelar turno."
       : error.message === "admin_note" ? "Revisá la observación administrativa. El máximo es de 500 caracteres."
       : error.message === "client_conflict" ? "La ficha o el vínculo cambió. Volvé a abrir los datos antes de guardar."
       : error.message === "client_not_found" ? "No se encontró la ficha o el turno. Actualizá los datos."

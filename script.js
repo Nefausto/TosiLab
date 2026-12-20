@@ -293,7 +293,7 @@ function initBookingForm(bookingForm) {
         ? (service.description_short || "Consultá por WhatsApp.")
       : localPreview
         ? "El catálogo y los horarios actuales se consultan desde el sitio en línea."
-        : "El horario se guarda por 30 minutos mientras coordinás por WhatsApp.";
+        : "El horario se guarda por 60 minutos mientras coordinás por WhatsApp.";
   }
 
   const today = new Date();
@@ -423,7 +423,7 @@ function initBookingForm(bookingForm) {
       bookingNote.textContent = selected && !available.includes(selected)
         ? "Ese horario ya no está libre. Elegí otro."
         : available.length
-        ? "El horario se guarda por 30 minutos mientras coordinás por WhatsApp."
+        ? "El horario se guarda por 60 minutos mientras coordinás por WhatsApp."
         : reason === "duration_missing" ? "Este servicio todavía no tiene duración configurada. Consultá por WhatsApp; no se retendrá un horario."
         : "No quedan horarios libres para ese día. Probá otra fecha.";
     } catch {
