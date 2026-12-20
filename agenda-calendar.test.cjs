@@ -209,7 +209,7 @@ test("Calendar matrix: pending and blocks skipped, confirmation once, rename per
   assert.equal(f.sent.at(-1).action, "delete");
   assert.equal(f.record(absent.id, true).google_calendar_event_id, "event-5@google.com");
 
-  f.setNow(moment + 31 * 60000);
+  f.setNow(moment + 61 * 60000);
   await f.call("availability?service=" + service + "&day=" + day, null, false);
   assert.equal(f.record(forgotten.id, true).status, "expired");
   const total = f.sent.length;
@@ -355,4 +355,50 @@ test("restarting after an ambiguous CREATE does not replay it for an already-con
   await restarted.settle();
   assert.equal(restarted.record(row.id).google_calendar_event_id, null);
   assert.deepEqual(restarted.sent, []);
+});
+
+test("undoing a confirmed booking deletes only its linked Calendar event, while pending undo sends nothing", async () => {
+  let seq = 0;
+  const f = fixture(payload => {
+    if (payload.action === "create") return response({ ok: true, eventId: `undo-event-${++seq}@google.com` });
+    if (payload.action === "delete") return response({ ok: true, deleted: true });
+    return response({ ok: true, eventId: payload.eventId });
+  });
+  const keep = await f.booking("09:00");
+  const mistake = await f.booking("10:00");
+  await f.settle();
+  const pending = await f.call("hold", { day, time: "11:00", service, client_name: "Pendiente Ficticio" }, false);
+  assert.equal(pending.status, 201);
+  assert.equal(f.sent.length, 2);
+
+  assert.equal((await f.change(pending.id, "undo")).status, 200);
+  await f.settle();
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.record(pending.id, true).status, "undone");
+
+  assert.equal((await f.change(mistake.id, "undo")).status, 200);
+  await f.settle();
+  assert.equal(f.sent.length, 3);
+  assert.deepEqual(f.sent.at(-1), { token: "calendar-fixture-token", action: "delete", eventId: "undo-event-2@google.com" });
+  assert.equal(f.record(mistake.id, true).status, "undone");
+  assert.equal(f.record(mistake.id, true).google_calendar_event_id, "undo-event-2@google.com");
+  assert.equal(f.record(keep.id).google_calendar_event_id, "undo-event-1@google.com");
+});
+
+test("undoing during an in-flight CREATE sends a compensatory DELETE once the event ID arrives", async () => {
+  const started = deferred(), release = deferred();
+  const f = fixture(async payload => {
+    if (payload.action === "delete") return response({ ok: true, deleted: true });
+    started.resolve();
+    return release.promise;
+  });
+  const mistake = await f.booking("09:00");
+  await started.promise;
+  assert.equal((await f.change(mistake.id, "undo")).status, 200);
+  release.resolve(response({ ok: true, eventId: "late-undo-event@google.com" }));
+  await f.settle();
+  assert.deepEqual(f.sent.map(item => item.action), ["create", "delete"]);
+  assert.equal(f.sent[1].eventId, "late-undo-event@google.com");
+  assert.equal(f.record(mistake.id, true).status, "undone");
+  assert.equal(f.record(mistake.id, true).google_calendar_event_id, "late-undo-event@google.com");
 });

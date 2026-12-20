@@ -117,7 +117,7 @@ const weekdayFormat = new Intl.DateTimeFormat("es-AR", { weekday: "long", timeZo
 const weekdayShort = new Intl.DateTimeFormat("es-AR", { weekday: "short", timeZone: "UTC" });
 const dateFormat = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", timeZone: "UTC" });
 const bookingPrice = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
-const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Bloqueado", completed: "Completado", cancelled: "Cancelado", no_show: "Ausente", expired: "Vencido", free: "Libre", elapsed: "Pasado" };
+const labels = { pending: "Pendiente", confirmed: "Confirmado", blocked: "Bloqueado", completed: "Completado", cancelled: "Cancelado", undone: "Deshecho", no_show: "Ausente", expired: "Vencido", free: "Libre", elapsed: "Pasado" };
 const timestampFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 const panelClockFormat = new Intl.DateTimeFormat("es-AR", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires"
@@ -350,6 +350,7 @@ async function run(task, success, options = {}) {
       : error.message === "booking_not_editable" ? "Este turno ya no está pendiente ni confirmado. Volvé a cargar la agenda."
       : error.message === "booking_stale" ? "El turno cambió en otra edición. Cerrá el formulario y volvé a abrirlo."
       : error.message === "booking_ledger_link" ? "El turno tiene movimientos registrados. Conservá su servicio y ficha para guardar."
+      : error.message === "undo_has_financial_activity" ? "El turno tiene pagos o vouchers registrados. Revertilos antes de deshacerlo."
       : error.message === "admin_note" ? "Revisá la observación administrativa. El máximo es de 500 caracteres."
       : error.message === "client_conflict" ? "La ficha o el vínculo cambió. Volvé a abrir los datos antes de guardar."
       : error.message === "client_not_found" ? "No se encontró la ficha o el turno. Actualizá los datos."
@@ -442,6 +443,7 @@ function renderSlot(day, slot) {
       confirm: "Turno confirmado.", complete: "Sesión marcada como completada.",
       cancel: returnCredit === true ? "Turno cancelado. Cupo devuelto al pack." : returnCredit === false
         ? "Turno cancelado. El cupo queda consumido." : "Turno cancelado.",
+      undo: "Turno deshecho.",
       no_show: "Ausencia registrada.", unblock: "Bloqueo liberado.", block: "Bloqueo guardado."
     }[action];
     await run(async () => {
@@ -497,14 +499,14 @@ function renderSlot(day, slot) {
       }
     }
     const cancel = slot.pack ? [["cancel", "Cancelar y devolver cupo", true], ["cancel", "Cancelar sin devolver cupo", false]]
-      : [["cancel", "Cancelar turno"]];
+      : [["cancel", "Cancelar turno"], ["undo", "Deshacer turno"]];
     const actions = slot.status === "pending" ? [["confirm", "Confirmar"], ...cancel]
       : slot.status === "confirmed" ? [["complete", "Marcar completado"], ["no_show", "Registrar ausencia"], ...cancel]
       : [["unblock", "Liberar bloqueo"]];
     for (const [action, title, returnCredit] of actions) {
       const button = element("button", title);
       button.type = "button";
-      const needsConfirm = action === "cancel" || action === "unblock" || action === "no_show";
+      const needsConfirm = action === "cancel" || action === "undo" || action === "unblock" || action === "no_show";
       button.className = action === "cancel" || action === "unblock" ? "action-danger"
         : needsConfirm ? "action-quiet" : "primary";
       button.addEventListener("click", async () => {
@@ -513,6 +515,7 @@ function renderSlot(day, slot) {
         const hours = (slot.start_time || slot.time) + (slot.end_time ? "–" + slot.end_time : "");
         const details = [date, hours, slot.service_name_snapshot].filter(Boolean).join(" · ");
         const effect = action === "unblock" ? "El horario volverá a quedar disponible y el bloqueo seguirá en el historial."
+          : action === "undo" ? "Usá esta opción solo para un turno cargado por error. El horario quedará libre, quedará registro en el historial, no sumará como cancelado en las estadísticas y, si ya tenía evento en Google Calendar, se quitará solo ese evento."
           : action === "no_show" ? (slot.pack ? "La ausencia consume el cupo del pack." : "El turno quedará registrado como ausencia.")
           : returnCredit === true ? "El turno quedará en el historial y el cupo volverá al pack."
           : returnCredit === false ? "El turno quedará en el historial y el cupo quedará consumido."

@@ -585,7 +585,7 @@ function initBookingForm(bookingForm) {
           return;
         }
         message += "\nCódigo de turno: " + id;
-        bookingNote.textContent = "Horario guardado por 30 minutos. Enviá el mensaje para coordinar la confirmación.";
+        bookingNote.textContent = "Horario guardado por 60 minutos. Enviá el mensaje para coordinar la confirmación.";
         held = true;
         // A visible assistive animation can request a brief pause, not cancel the handoff.
         if (!signalHold("success")) await new Promise(resolve => setTimeout(resolve, 950));

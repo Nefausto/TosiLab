@@ -383,7 +383,7 @@
             <label class="wide" data-booking-agreement hidden>Importe acordado (ARS)
               <input name="agreed_price" type="number" min="0" max="999999999" step="1" inputmode="numeric" disabled>
             </label>
-            <label class="wide">Estado <select name="status"><option value="confirmed">Confirmado</option><option value="pending">Pendiente (vence en 30 min)</option><option value="completed">Sesión ya realizada</option></select></label>
+            <label class="wide">Estado <select name="status"><option value="confirmed">Confirmado</option><option value="pending">Pendiente (vence en 60 min)</option><option value="completed">Sesión ya realizada</option></select></label>
             <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar turno</button></div>
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
@@ -558,7 +558,7 @@
           <label>Servicio <select name="service"><option value="">Todos</option></select></label>
           <label>Desde <input name="from" type="date"></label>
           <label>Hasta <input name="to" type="date"></label>
-          <label>Estado <select name="status"><option value="">Todos</option><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="blocked">Bloqueado</option><option value="completed">Completado</option><option value="cancelled">Cancelado</option><option value="no_show">Ausente</option><option value="expired">Vencido</option></select></label>
+          <label>Estado <select name="status"><option value="">Todos</option><option value="pending">Pendiente</option><option value="confirmed">Confirmado</option><option value="blocked">Bloqueado</option><option value="completed">Completado</option><option value="cancelled">Cancelado</option><option value="undone">Deshecho</option><option value="no_show">Ausente</option><option value="expired">Vencido</option></select></label>
           <button class="primary" type="submit">Filtrar</button>
           <button type="reset">Limpiar</button>
         </form>

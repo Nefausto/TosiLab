@@ -813,7 +813,7 @@ test("expiration retains a linked booking; block and inactive client links are r
     status: "pending", client_name: "Demo QA", client_id: person.id }, true);
   const blocked = await call("admin", { action: "block", day, time: "10:00" }, true);
   assert.equal((await call(path, { action: "link", id: blocked.id, client_id: person.id, expected_client_id: null }, true)).status, 409);
-  cleanExpiredState(db, now + 31 * 60000);
+  cleanExpiredState(db, now + 61 * 60000);
   const row = db.prepare("SELECT client_id, status FROM appointment_history WHERE id=?").get(booking.id);
   assert.equal(row.status, "expired");
   assert.equal(row.client_id, person.id);
@@ -1510,7 +1510,7 @@ test("web holds match only registered campaigns, keep snapshots and do not reatt
   const archived = await call("hold", { ...input, time: "11:00", attempt_id: "c".repeat(32) }, false, "192.0.2.24");
   assert.equal(archived.status, 201);
   assert.equal((await call(endpoint(archived.id), null, true)).current.campaign, undefined);
-  cleanExpiredState(db, now + 31 * 60000);
+  cleanExpiredState(db, now + 61 * 60000);
   assert.equal((await call(endpoint(created.id), null, true)).current.campaign.campaign_id, campaign.id);
   cleanExpiredState(db, now + 366 * 86400000);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM agenda_attributions WHERE subject_type='booking'").get().count, 0);
@@ -1751,7 +1751,7 @@ test("statistics keeps historical snapshots, monetary coverage and exact denomin
   assert.equal(data.weekdays[1], 7);
   assert.equal(data.hours[2].count, 7);
   assert.deepEqual(data.monthly, [{ period: "2026-12", sessions: 5, value: 9000, priced: 3 }]);
-  assert.deepEqual(data.quality.excluded, { duplicates: 1, blocks: 1, expired: 2, retention: 1, invalid: 1 });
+  assert.deepEqual(data.quality.excluded, { duplicates: 1, blocks: 1, expired: 2, undone: 0, retention: 1, invalid: 1 });
   assert.doesNotMatch(JSON.stringify(data), /client_name|origin_key|hmac-no-serializable|Nombre ficticio|repeated/);
   assert.equal(db.prepare("SELECT count(*) AS total FROM appointments").get().total, 5, "statistics does not clean up bookings");
 });
@@ -1912,7 +1912,7 @@ test("pending manual booking expires and does not consume the public hold counte
   assert.equal(created.status, 201);
   const row = db.prepare("SELECT expires, origin_key FROM appointments WHERE id = ?").get(created.id);
   assert.equal(row.origin_key, null);
-  assert.equal(row.expires, clock + 30 * 60000);
+  assert.equal(row.expires, clock + 60 * 60000);
   clock = row.expires;
   assert.ok((await call("availability?day=" + day)).available.includes("09:00"));
   const archived = db.prepare("SELECT status, client_name FROM appointment_history WHERE id = ?").get(created.id);
@@ -2402,7 +2402,7 @@ test("weekly summary stays consistent under repeated contention and exact hold e
     assert.equal(results.filter(result => result.status === 201).length, 1);
     assert.equal(results.filter(result => result.status === 409).length, 39);
     assert.deepEqual(await summary(), { confirmed: 0, pending: 1, completed: 0, blocked: 0 });
-    now += 30 * 60000 - 1;
+    now += 60 * 60000 - 1;
     assert.equal((await summary()).pending, 1);
     now++;
     assert.equal((await summary()).pending, 0);
@@ -2485,7 +2485,7 @@ test(`seeded weekly fixture reconciles API summaries and stored states (seed ${r
       expected.push({ day, time, status });
     }
   }
-  now += 30 * 60000;
+  now += 60 * 60000;
   const week = await call("admin?week=" + monday, null, true);
   assert.equal(week.status, 200);
   for (const day of week.days.slice(0, 5)) {
@@ -2624,7 +2624,7 @@ test("active hold cap counts only live pending holds and releases free capacity"
   assert.equal((await call("hold", { day: targetDay, time: "10:00", service: "cuerpo-completo" })).status, 201);
   const activeLimited = await call("hold", { day: targetDay, time: "11:00", service: "cuerpo-completo" });
   assert.equal(activeLimited.status, 429);
-  assert.equal(activeLimited.headers["Retry-After"], "1800");
+  assert.equal(activeLimited.headers["Retry-After"], "3600");
   assert.equal((await call("admin", { day: targetDay, id: first.id, action: "release" }, true)).status, 200);
   assert.equal((await call("hold", { day: targetDay, time: "11:00", service: "cuerpo-completo" })).status, 201);
 });
@@ -2648,7 +2648,7 @@ test("hold counters and pending holds expire and are cleaned up", async () => {
   assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "cuerpo-completo" })).status, 429);
   now += 10 * 60 * 1000 + 1;
   assert.equal((await call("hold", { day: targetDay, time: "13:00", service: "cuerpo-completo" })).status, 201);
-  now += 20 * 60 * 1000 + 1;
+  now += 50 * 60 * 1000 + 1;
   assert.equal((await call("hold", { day: targetDay, time: "14:00", service: "cuerpo-completo" })).status, 201);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM security_attempts").all()[0].count, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE status = 'pending'").all()[0].count, 2);
@@ -2661,7 +2661,7 @@ test("hold counters and pending holds expire and are cleaned up", async () => {
   now += 1;
   cleanExpiredState(db, now);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM security_attempts").all()[0].count, 0);
-  now += 20 * 60 * 1000 + 1;
+  now += 50 * 60 * 1000 + 1;
   cleanExpiredState(db, now);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointments WHERE status = 'pending'").all()[0].count, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM appointment_history WHERE status = 'expired'").all()[0].count, 6);
@@ -2973,4 +2973,74 @@ test("rate-limit settings are configurable and reject unsafe values in favor of 
   });
   const cloudflareConfig = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
   assert.deepEqual(cloudflareConfig.secrets.required, ["TOSILAB_AGENDA_KEY", "TOSILAB_RATE_LIMIT_HMAC_KEY"]);
+});
+
+test("undoing a booking frees the slot, leaves history trace, excludes it from cancellations/stats, and blocks when ledger exists", async () => {
+  const { db, call, statistics } = statisticsFixture();
+  const targetDay = "2026-12-11";
+  const pending = await call("admin", { action: "createBooking", day: targetDay, time: "09:00", service: "cuerpo-completo", status: "pending", client_name: "Error Pendiente" }, true);
+  assert.equal(pending.status, 201);
+  const confirmed = await call("admin", { action: "createBooking", day: targetDay, time: "10:00", service: "cuerpo-completo", status: "confirmed", client_name: "Error Confirmado" }, true);
+  assert.equal(confirmed.status, 201);
+  const realCancel = await call("admin", { action: "createBooking", day: targetDay, time: "11:00", service: "cuerpo-completo", status: "confirmed", client_name: "Cancelacion Real" }, true);
+  assert.equal(realCancel.status, 201);
+  const paid = await call("admin", { action: "createBooking", day: targetDay, time: "12:00", service: "cuerpo-completo", status: "confirmed", client_name: "Con Pago" }, true);
+  assert.equal(paid.status, 201);
+
+  assert.equal((await call("admin/finance", { action: "record", id: "fa000000-0000-4000-8000-000000000099",
+    day: "2026-12-07", kind: "deposit", amount_minor: 10000, method: "cash", booking_id: paid.id }, true)).status, 201);
+  const blockedUndo = await call("admin", { action: "undo", day: targetDay, id: paid.id }, true);
+  assert.equal(blockedUndo.status, 409);
+  assert.equal(blockedUndo.error, "undo_has_financial_activity");
+  assert.equal(db.prepare("SELECT status FROM appointments WHERE id = ?").get(paid.id).status, "confirmed");
+
+  assert.equal((await call("admin", { action: "undo", day: targetDay, id: pending.id }, true)).status, 200);
+  assert.equal((await call("admin", { action: "undo", day: targetDay, id: confirmed.id }, true)).status, 200);
+  assert.equal((await call("admin", { action: "cancel", day: targetDay, id: realCancel.id }, true)).status, 200);
+
+  // Freed slots can be booked again immediately.
+  assert.equal((await call("admin", { action: "createBooking", day: targetDay, time: "10:00", service: "cuerpo-completo", status: "confirmed", client_name: "Reuso" }, true)).status, 201);
+
+  // History preserves the undone rows and filters them cleanly.
+  const undoneHistory = await call("admin/history?status=undone", null, true);
+  assert.equal(undoneHistory.status, 200);
+  assert.deepEqual(undoneHistory.rows.map(row => row.id).sort(), [pending.id, confirmed.id].sort());
+
+  // Statistics exclude undone bookings completely and count only the real cancellation.
+  const stats = await statistics("period=custom&from=2026-12-01&to=2026-12-31");
+  assert.equal(stats.counts.cancelled, 1);
+  assert.equal(stats.quality.excluded.undone, 2);
+});
+
+test("history-undone-v16 migration preserves existing history rows when upgrading legacy CHECK constraint", () => {
+  const db = new DatabaseSync(":memory:");
+  let now = Date.UTC(2026, 11, 20, 12);
+  createAgenda(db, "Bearer secret-key", { now: () => now });
+  // Simulate a pre-v16 database with existing history rows and old CHECK constraint.
+  db.exec(`
+    CREATE TABLE appointment_history_old (
+      id TEXT PRIMARY KEY, day TEXT NOT NULL, time TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('completed', 'cancelled', 'no_show', 'expired')),
+      expires INTEGER, origin_key TEXT, record_type TEXT NOT NULL CHECK (record_type IN ('booking', 'block')),
+      created_at INTEGER, updated_at INTEGER, service_id TEXT, service_name_snapshot TEXT,
+      service_price_snapshot INTEGER, service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER,
+      start_at_ms INTEGER, end_at_ms INTEGER, prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0,
+      client_name TEXT, google_calendar_event_id TEXT DEFAULT NULL, client_id TEXT REFERENCES agenda_clients(id)
+    );
+    INSERT INTO appointment_history_old (id, day, time, status, record_type, updated_at, client_name, google_calendar_event_id)
+      VALUES ('existing-session-1', '2026-12-18', '10:00', 'completed', 'booking', ${now - 86400000}, 'Sesion Preso 1', 'ev-1'),
+             ('existing-session-2', '2026-12-19', '11:00', 'completed', 'booking', ${now - 43200000}, 'Sesion Preso 2', 'ev-2');
+    DROP TABLE appointment_history;
+    ALTER TABLE appointment_history_old RENAME TO appointment_history;
+    DELETE FROM schema_migrations WHERE version = 'history-undone-v16';
+  `);
+  createAgenda(db, "Bearer secret-key", { now: () => now });
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version = 'history-undone-v16'").get().count, 1);
+  const preserved = db.prepare("SELECT id, status, client_name, google_calendar_event_id FROM appointment_history ORDER BY id").all();
+  assert.equal(preserved.length, 2);
+  assert.equal(preserved[0].id, "existing-session-1");
+  assert.equal(preserved[1].id, "existing-session-2");
+  // Now inserting 'undone' succeeds and integrity_check passes.
+  db.prepare("INSERT INTO appointment_history (id, day, time, status, record_type) VALUES ('u-1', '2026-12-20', '12:00', 'undone', 'booking')").run();
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });

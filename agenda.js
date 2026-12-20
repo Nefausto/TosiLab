@@ -10,7 +10,7 @@ const { migratePlanning, createPlanning, observedGoals, validId: validGoalId } =
 const { migrateModalities, createModalities } = require("./agenda-modalities.js");
 const { migratePacks, createPack, scheduleVisit, finishVisit, packBalance, packQueries } = require("./agenda-packs.js");
 
-const holdMinutes = 30;
+const holdMinutes = 60;
 const historyRetentionMs = 365 * 24 * 60 * 60 * 1000;
 const maxPrice = 999999999;
 const defaultRateLimits = Object.freeze({
@@ -222,7 +222,7 @@ function cleanExpiredState(database, now, limits = defaultRateLimits, retentionM
       FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?`).run(now);
     database.prepare("DELETE FROM appointments WHERE status = 'pending' AND expires IS NOT NULL AND expires <= ?").run(now);
     database.prepare(`DELETE FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id IN (
-      SELECT h.id FROM appointment_history h WHERE h.status IN ('completed', 'cancelled', 'no_show', 'expired')
+      SELECT h.id FROM appointment_history h WHERE h.status IN ('completed', 'cancelled', 'no_show', 'expired', 'undone')
         AND h.updated_at IS NOT NULL AND h.updated_at <= ?
         AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
     )`).run(now - retentionMs);
@@ -238,7 +238,7 @@ function cleanExpiredState(database, now, limits = defaultRateLimits, retentionM
       SELECT h.id FROM appointment_history h WHERE h.updated_at IS NOT NULL AND h.updated_at <= ?
         AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
     )`).run(now - retentionMs);
-    database.prepare(`DELETE FROM appointment_history WHERE status IN ('completed', 'cancelled', 'no_show', 'expired')
+    database.prepare(`DELETE FROM appointment_history WHERE status IN ('completed', 'cancelled', 'no_show', 'expired', 'undone')
       AND updated_at IS NOT NULL AND updated_at <= ?`).run(now - retentionMs);
     database.prepare(`DELETE FROM security_attempts
       WHERE (category = 'hold' AND occurred_at <= ?)
@@ -256,7 +256,7 @@ function nextCleanupAt(database, limits = defaultRateLimits, retentionMs = histo
     SELECT expires AS expires_at FROM appointments WHERE status = 'pending' AND expires IS NOT NULL
     UNION ALL
     SELECT updated_at + ? AS expires_at FROM appointment_history
-      WHERE status IN ('completed', 'cancelled', 'no_show', 'expired') AND updated_at IS NOT NULL
+      WHERE status IN ('completed', 'cancelled', 'no_show', 'expired', 'undone') AND updated_at IS NOT NULL
   )`).all(limits.holdWindowMs, limits.adminWindowMs, retentionMs);
   return row?.next_at == null ? null : Number(row.next_at);
 }
@@ -344,7 +344,7 @@ function createAgenda(database, adminKey, options = {}) {
     );
     CREATE TABLE IF NOT EXISTS appointment_history (
       id TEXT PRIMARY KEY, day TEXT NOT NULL, time TEXT NOT NULL,
-      status TEXT NOT NULL CHECK (status IN ('completed', 'cancelled', 'no_show', 'expired')),
+      status TEXT NOT NULL CHECK (status IN ('completed', 'cancelled', 'no_show', 'expired', 'undone')),
       expires INTEGER, origin_key TEXT, record_type TEXT NOT NULL CHECK (record_type IN ('booking', 'block')),
       created_at INTEGER, updated_at INTEGER, service_id TEXT, service_name_snapshot TEXT,
       service_price_snapshot INTEGER, service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER,
@@ -478,6 +478,28 @@ function createAgenda(database, adminKey, options = {}) {
   });
   const transact = callback => transactionSync(database, callback);
   migrateClients(database, transact, now());
+  transact(() => {
+    const version = "history-undone-v16";
+    if (database.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(version).length) return;
+    const cols = `id, day, time, status, expires, origin_key, record_type, created_at, updated_at,
+      service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
+      service_duration_snapshot, start_at_ms, end_at_ms, prep_minutes_snapshot, client_name,
+      google_calendar_event_id, client_id`;
+    database.exec(`CREATE TABLE appointment_history_v16 (
+      id TEXT PRIMARY KEY, day TEXT NOT NULL, time TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('completed', 'cancelled', 'no_show', 'expired', 'undone')),
+      expires INTEGER, origin_key TEXT, record_type TEXT NOT NULL CHECK (record_type IN ('booking', 'block')),
+      created_at INTEGER, updated_at INTEGER, service_id TEXT, service_name_snapshot TEXT,
+      service_price_snapshot INTEGER, service_price_mode_snapshot TEXT, service_duration_snapshot INTEGER,
+      start_at_ms INTEGER, end_at_ms INTEGER, prep_minutes_snapshot INTEGER NOT NULL DEFAULT 0,
+      client_name TEXT, google_calendar_event_id TEXT DEFAULT NULL, client_id TEXT REFERENCES agenda_clients(id)
+    )`);
+    database.exec(`INSERT INTO appointment_history_v16 (${cols}) SELECT ${cols} FROM appointment_history`);
+    database.exec("DROP TABLE appointment_history");
+    database.exec("ALTER TABLE appointment_history_v16 RENAME TO appointment_history");
+    database.exec("CREATE INDEX IF NOT EXISTS appointment_history_by_client ON appointment_history(client_id, day, time, id) WHERE client_id IS NOT NULL");
+    database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(version, now());
+  });
   migrateAttribution(database, transact, now());
   migrateFinance(database, transact, now());
   migrateFollowups(database, transact, now());
@@ -865,7 +887,7 @@ function createAgenda(database, adminKey, options = {}) {
       const status = url.searchParams.get("status") || "";
       const mode = url.searchParams.get("modality") || "";
       const clientQuery = url.searchParams.get("client")?.trim() || "";
-      const allowedStatuses = ["pending", "confirmed", "blocked", "completed", "cancelled", "no_show", "expired"];
+      const allowedStatuses = ["pending", "confirmed", "blocked", "completed", "cancelled", "undone", "no_show", "expired"];
       if ((from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to) ||
           service.length > 128 || mode.length > 100 || clientQuery.length > 80 ||
           (status && !allowedStatuses.includes(status))) return json(response, 400, { error: "filter" });
@@ -1254,7 +1276,7 @@ function createAgenda(database, adminKey, options = {}) {
         : json(response, 409, { error: "booking_not_editable" });
     }
 
-    if (admin && ["confirm", "complete", "cancel", "no_show", "release", "unblock"].includes(action)) {
+    if (admin && ["confirm", "complete", "cancel", "undo", "no_show", "release", "unblock"].includes(action)) {
       if (typeof id !== "string") return json(response, 400, { error: "input" });
       const transition = transactionSync(database, () => {
         const visit = packs?.visit.get(id);
@@ -1280,8 +1302,10 @@ function createAgenda(database, adminKey, options = {}) {
         if (action === "complete") { from = ["confirmed"]; to = "completed"; }
         if (action === "no_show") { from = ["confirmed"]; to = "no_show"; }
         if (action === "cancel" || action === "release") { from = ["pending", "confirmed"]; to = "cancelled"; }
+        if (action === "undo") { from = ["pending", "confirmed"]; to = "undone"; }
         if (action === "unblock") { from = ["blocked"]; to = "cancelled"; }
         if (!from.includes(row.status) || (action === "unblock" ? row.record_type !== "block" : row.record_type !== "booking")) return false;
+        if (action === "undo" && bookingHasLedger.all(id, id, id)[0]) return "undo_has_financial_activity";
         if (to === "confirmed") {
           if (input.client_id != null && !clients.active(input.client_id)) return "invalid_client";
           return database.prepare(`UPDATE appointments SET status = 'confirmed', expires = NULL, updated_at = ?,
@@ -1319,6 +1343,7 @@ function createAgenda(database, adminKey, options = {}) {
       if (transition === "pack_replay") return json(response, 200, { ok: true });
       if (transition === "pack_credit_required") return json(response, 400, { error: transition });
       if (transition === "invalid_client") return json(response, 409, { error: "client_conflict" });
+      if (transition === "undo_has_financial_activity") return json(response, 409, { error: transition });
       if (transition && action !== "unblock") syncCalendar?.(id, action === "confirm" ? "confirmed" : "changed");
       if (localFunnel && transition && (action === "confirm" || action === "complete")) {
         try { localFunnel.outcome(id, action === "confirm" ? "confirmed" : "completed", requestNow); }

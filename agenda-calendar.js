@@ -146,7 +146,7 @@ function createCalendarSync(database, config = {}) {
   const pending = new Map();
   // Suppress further upserts with a possibly stale ID within this instance.
   const uncertain = new Set();
-  const deletedStatuses = new Set(["cancelled", "no_show"]);
+  const deletedStatuses = new Set(["cancelled", "no_show", "undone"]);
   const fields = `id, day, time, status, record_type, client_name, service_name_snapshot,
     service_price_mode_snapshot, service_price_snapshot, service_duration_snapshot, start_at_ms, end_at_ms, ${eventColumn}`;
   const tables = ["appointments", "appointment_history"];

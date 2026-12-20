@@ -45,6 +45,7 @@ function classify(row, clock, retentionMs) {
   if (row.record_type === "block" || row.status === "blocked") return "blocks";
   if (row.archived === 1 && Number.isSafeInteger(row.updated_at) &&
       row.updated_at <= clock.now - retentionMs) return "retention";
+  if (row.status === "undone") return "undone";
   if (row.status === "expired" || (row.status === "pending" && row.expires != null && row.expires <= clock.now)) return "expired";
   if (!statuses.includes(row.status) || !isDate(row.day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)) return "invalid";
   return null;
@@ -382,7 +383,7 @@ function readStatistics(database, period, clock, retentionMs) {
         WHERE subject_type = 'booking' AND subject_id = scoped.id AND dimension = 'campaign')`)
     .all(...scope);
   if (raw.length > rowLimit) return null;
-  const excluded = { duplicates: 0, blocks: 0, expired: 0, retention: 0, invalid: 0 };
+  const excluded = { duplicates: 0, blocks: 0, expired: 0, undone: 0, retention: 0, invalid: 0 };
   const current = [], previous = [];
   for (const row of raw) {
     const inPeriod = row.day >= period.from;

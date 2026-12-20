@@ -422,7 +422,7 @@ async function verify(cli, browserType) {
         status: 201, origin: "192.0.2.123", payload: { day, time: "09:00", service, client_name: "Cliente QA" }
       });
       const first = calendarState(state).appointments.find(row => row.id === heldId);
-      assert.equal(first.expires - first.created_at, 30 * 60000, "the application must use its actual 30-minute TTL");
+      assert.equal(first.expires - first.created_at, 60 * 60000, "the application must use its actual 60-minute TTL");
       assert.ok(!(await api(availability)).available.includes("09:00"));
       console.log("Real expiry fixture due at", new Date(first.expires).toISOString());
       while (true) {
@@ -897,7 +897,7 @@ async function verify(cli, browserType) {
     await contender.form.getByText("Ese horario ya no est\u00e1 libre. Eleg\u00ed otro.", { exact: true }).waitFor();
     assert.equal(await contender.form.locator('select[name=time] option[value="09:00"]').count(), 0);
     await contender.page.close();
-    await customer.form.getByText(/Horario guardado por 30 minutos/).waitFor();
+    await customer.form.getByText(/Horario guardado por 60 minutos/).waitFor();
     const bookingMessage = await handoff(0);
     await customer.page.close();
     const pending = (await api(week, { admin: true })).days[0];
