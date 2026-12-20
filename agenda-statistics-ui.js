@@ -271,7 +271,7 @@ export function renderStatistics(view, data, financeReportView) {
     ["Duración conocida", percent(quality.duration.value), "Duración histórica o intervalo real guardado, sin suponer una duración.", quality.durationKnown + " de " + data.reservations],
     ["Fecha de creación válida", percent(quality.creation.value), "Fecha registrada y no futura. La anticipación además necesita hora de inicio válida.", quality.createdKnown + " de " + data.reservations],
     ["Registros excluidos", present(quality.excludedCount), "Filas inspeccionadas pero no usadas para los indicadores del período."]
-  ]), node("p", "Exclusiones: " + Object.entries({ duplicates: "duplicados", blocks: "bloqueos", expired: "vencidos", retention: "fuera de retención", invalid: "inválidos" })
+  ]), node("p", "Exclusiones: " + Object.entries({ duplicates: "duplicados", blocks: "bloqueos", expired: "vencidos", undone: "deshechos", retention: "fuera de retención", invalid: "inválidos" })
     .map(([key, label]) => quality.excluded[key] + " " + label).join(" · ") + "."),
   node("p", "Los registros finalizados se conservan " + quality.retentionDays + " días desde su última modificación si esa fecha existe. No se pueden reconstruir los registros ya depurados; el histórico no equivale a toda la actividad del negocio."));
   view.replaceChildren(rangeLine, group("Resumen general", primary), economy, activity, ...(data.clients ? [clientsGroup(data.clients)] : []),

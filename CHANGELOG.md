@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Agenda · Retención de 60 minutos y «Deshacer turno»
+- El aviso previo al envío de la turnera pública (Inicio, Enlaces y Masajes) ahora anuncia 60 minutos, igual que la retención real y el mensaje posterior. `qa-agenda.cjs` verifica ese aviso.
+- Si el turno tiene pagos o vouchers registrados, el panel indica usar Cancelar turno: un reembolso no borra los movimientos y por eso tampoco habilita Deshacer turno. La regla del servidor no cambió.
+- Suite Node: 151/151; `qa-agenda.cjs` en Chrome aprobado con datos ficticios. Sin despliegue; la prueba con Google Calendar real sigue pendiente.
+
 ## TOSI-027 · Panel local de Packs
 - En la vista previa con clientes ficticios se puede asignar un pack, consultar el saldo, agendar y reprogramar sus sesiones. Al cancelar se elige explícitamente si se devuelve el cupo; la ausencia lo consume.
 - El panel requiere `TOSILAB_REVIEW_FIXTURES=1`, `TOSILAB_REVIEW_PACKS=1` y SQLite `:memory:` en el servidor Node local. No se habilita en el Worker ni añade cobros, señas o cambios en la turnera pública.
