@@ -4,6 +4,16 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ## Fase 1 — Consolidación
 
+### TOSI-033 — Alta y corrección de turnos desde el panel
+- Pedido de Fausto (22/12/2026): el panel no permitía cargar una sesión en curso ni un turno fuera del horario de atención, y una sesión realizada con fecha equivocada no se podía corregir.
+- Alcance: «Confirmado» admite una sesión empezada y no terminada; el panel admite turnos y sesiones fuera de horario con confirmación explícita; «Corregir fecha y hora» en Historial para sesiones realizadas, con registro del cambio. Los solapamientos se siguen rechazando y la turnera pública no cambia. Sin migración.
+- Estado: implementado localmente; publicación pendiente.
+
+### TOSI-034 — Edición y borrado de pagos
+- Pedido de Fausto (22/12/2026): poder editar y borrar cobros y gastos ya registrados, conservando siempre el valor anterior.
+- Límites propuestos: quedan afuera los movimientos de vouchers y un cobro con reembolso no se borra hasta quitar el reembolso. Requiere una migración aditiva y sus pruebas.
+- Estado: pendiente.
+
 ### TOSI-032 — Emisión de vouchers en la vista LAN
 - Reproducido sin `crypto.randomUUID`: el formulario fallaba antes de emitir la solicitud. La interfaz ahora genera un UUID v4 con aleatoriedad criptográfica y conserva el ID al reintentar.
 - Se conserva el contrato SQLite y no se habilita almacenamiento clínico. Ver [pruebas y puertas de publicación](docs/CIERRE-TOSI-032.md).

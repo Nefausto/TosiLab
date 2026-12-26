@@ -2,6 +2,12 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-033 · Alta y corrección de turnos desde el panel
+- El panel acepta como «Confirmado» una sesión empezada y no terminada. Antes no se podía cargar con ningún estado. Una pendiente sigue exigiendo un inicio futuro y una realizada, haber terminado; el mensaje de error ahora indica qué estado elegir.
+- Altas, sesiones realizadas y reprogramaciones fuera del horario de atención piden confirmación en vez de rechazarse. El intervalo debe caber en el mismo día y los solapamientos se siguen rechazando. La turnera pública no cambia.
+- «Corregir fecha y hora» en Historial cambia una sesión realizada, conserva importe y pagos y guarda el horario anterior. Si tenía evento en Calendar, lo actualiza; si no, no crea uno.
+- Sin migración ni despliegue. Suite Node: 155/155; `qa-agenda.cjs` con Wrangler 4.171.0 y Chrome aprobado; recorrido del panel en Chrome a 1280 y 390 px con datos ficticios. Calendar real sin probar.
+
 ## Agenda · Retención de 60 minutos y «Deshacer turno»
 - El aviso previo al envío de la turnera pública (Inicio, Enlaces y Masajes) ahora anuncia 60 minutos, igual que la retención real y el mensaje posterior. `qa-agenda.cjs` verifica ese aviso.
 - Si el turno tiene pagos o vouchers registrados, el panel indica usar Cancelar turno: un reembolso no borra los movimientos y por eso tampoco habilita Deshacer turno. La regla del servidor no cambió.

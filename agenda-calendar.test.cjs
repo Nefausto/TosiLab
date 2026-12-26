@@ -161,6 +161,26 @@ test("moving a confirmed booking keeps its external event ID and updates its hou
   assert.equal(f.sent.length, 2);
 });
 
+test("correcting a completed session updates its existing event and never creates a missing one", async () => {
+  const f = fixture();
+  const booking = await f.booking("09:00");
+  await f.settle();
+  f.setNow(Date.parse(day + "T14:00:00-03:00"));
+  assert.equal((await f.change(booking.id, "complete")).status, 200);
+  await f.settle();
+  const eventId = f.record(booking.id, true).google_calendar_event_id;
+  assert.equal((await f.change(booking.id, "correctSession", { previous_time: "09:00", to_day: day, to_time: "10:00" })).status, 200);
+  await f.settle();
+  assert.deepEqual(f.sent.map(payload => payload.action), ["create", "update", "update"]);
+  assert.equal(f.sent[2].eventId, eventId);
+  assert.equal(f.sent[2].startIso, day + "T10:00:00-03:00");
+  const logged = await f.call("admin", { action: "logSession", day, time: "12:00", service, client_name: "Persona ficticia" });
+  assert.equal(logged.status, 201);
+  assert.equal((await f.change(logged.id, "correctSession", { previous_time: "12:00", to_day: day, to_time: "11:30" })).status, 200);
+  await f.settle();
+  assert.equal(f.sent.length, 3);
+});
+
 test("Calendar matrix: pending and blocks skipped, confirmation once, rename persists replacement, terminal history retains IDs", async () => {
   let event = 0;
   const f = fixture(p => response(p.action === "delete" ? { ok: true, deleted: true }

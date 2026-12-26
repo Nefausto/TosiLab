@@ -19,6 +19,7 @@ Sincronización unidireccional TosiLab → Google Calendar. SQLite decide horari
 | Fecha u hora modificadas | No hay edición de fecha u hora en esta versión; no se agregó |
 | Confirmado → cancelado / ausente | DELETE con ID; conserva el ID en el historial |
 | Confirmado → completado | UPDATE con ID para reflejar el estado; no se elimina |
+| Sesión completada con fecha u hora corregida | UPDATE solo si ya tenía ID |
 | Completado sin ID / pendiente cancelado sin ID | Ninguna |
 | Bloquear, liberar bloqueo o limpiar historial | Ninguna |
 | Error externo | Conserva el cambio local y registra una incidencia sanitizada |

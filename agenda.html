@@ -783,6 +783,17 @@
         </form>
         <p class="dialog-status" role="status" data-dialog-status></p>
       </dialog>
+      <dialog class="panel-dialog panel-dialog-compact" id="correct-session" aria-labelledby="correct-session-title">
+        <div class="dialog-heading"><h2 id="correct-session-title">Corregir fecha y hora</h2></div>
+        <form class="catalog-editor reschedule-form" data-correct-session>
+          <p class="wide reschedule-summary" data-correction-summary></p>
+          <label>Fecha <input name="to_day" type="date" required></label>
+          <label>Hora <input name="to_time" type="time" step="300" required></label>
+          <p class="wide reschedule-hint">Se conservan el importe y los pagos. El cambio queda registrado.</p>
+          <div class="wide dialog-actions"><button type="button" data-close-dialog>Cancelar</button><button class="primary" type="submit">Guardar corrección</button></div>
+        </form>
+        <p class="dialog-status" role="status" data-dialog-status></p>
+      </dialog>
       <dialog class="panel-dialog panel-dialog-compact" id="confirm-admin-action" aria-labelledby="confirm-admin-title" aria-describedby="confirm-admin-copy">
         <div class="dialog-heading"><h2 id="confirm-admin-title">Confirmar acción</h2></div>
         <form method="dialog" class="confirm-action">
