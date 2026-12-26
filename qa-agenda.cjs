@@ -93,7 +93,7 @@ async function verify(cli, browserType) {
   const key = randomBytes(24).toString("hex");
   const hmac = randomBytes(32).toString("hex");
   console.log("QA artifacts:", dir);
-  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "agenda-funnel.js", "agenda-planning.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
+  for (const file of ["cloudflare-worker.mjs", "agenda.js", "agenda-statistics.js", "agenda-calendar.js", "agenda-clients.js", "agenda-attribution.js", "agenda-finance.js", "agenda-finance-agreements.js", "agenda-finance-corrections.js", "agenda-finance-report.js", "agenda-vouchers.js", "agenda-voucher-report.js", "agenda-followups.js", "agenda-funnel.js", "agenda-planning.js", "origin-context.js", "wrangler.jsonc", "reorganizar.cjs"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));

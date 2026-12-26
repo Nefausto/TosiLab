@@ -64,7 +64,7 @@ for (const revision of ["764608f", "358f1f7"]) {
       assert.equal(db.prepare("SELECT status FROM appointment_history WHERE id = 'qa-3'").get().status, "expired");
       for (const mark of ["catalog-v2", "interval-v3", "states-v4"]) assert.equal(marks(db).filter(item => item === mark).length, 1);
       for (const mark of ["calendar-event-v5", "clients-v6", "client-links-v7", "attribution-v8", "finance-v9",
-        "finance-agreements-v10", "vouchers-v11", "followups-v12", "planning-v14"]) {
+        "finance-agreements-v10", "vouchers-v11", "followups-v12", "planning-v14", "history-undone-v16", "finance-revisions-v17"]) {
         assert.equal(marks(db).filter(item => item === mark).length, 1, mark);
       }
       assert.equal(marks(db).includes("local-funnel-v13"), false);

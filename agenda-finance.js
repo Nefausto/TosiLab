@@ -1,5 +1,6 @@
 const { createHash } = require("node:crypto");
 const { createFinanceAgreements, migrateFinanceAgreements } = require("./agenda-finance-agreements.js");
+const { createFinanceCorrections, migrateFinanceCorrections } = require("./agenda-finance-corrections.js");
 const { readFinanceReport } = require("./agenda-finance-report.js");
 const { createVouchers, migrateVouchers } = require("./agenda-vouchers.js");
 
@@ -63,12 +64,18 @@ function migrateFinance(database, transact, now) {
   });
   migrateFinanceAgreements(database, transact, now);
   migrateVouchers(database, transact, now);
+  migrateFinanceCorrections(database, transact, now);
 }
 
 function createFinance(database, transact) {
   const columns = "id, day, kind, amount_minor, method, booking_id, client_id, voucher_id, category, expense_class, campaign_id, parent_id, reference, created_at";
-  const get = database.prepare(`SELECT ${columns} FROM agenda_finance_movements WHERE id = ?`);
-  const original = database.prepare("SELECT request_hash FROM agenda_finance_movements WHERE id = ?");
+  const listed = `${columns}, (SELECT COUNT(*) FROM agenda_finance_revisions v
+    WHERE v.movement_id = agenda_finance_movements.id) AS revision`;
+  const get = database.prepare(`SELECT ${listed} FROM agenda_finance_movements WHERE id = ?`);
+  // Un movimiento borrado conserva su identificador ocupado: un reintento tardío no puede volver a crearlo.
+  const original = database.prepare(`WITH wanted(id) AS (SELECT ?)
+    SELECT m.request_hash FROM agenda_finance_movements m JOIN wanted w ON m.id = w.id
+    UNION ALL SELECT 'deleted' FROM agenda_finance_revisions v JOIN wanted w ON v.movement_id = w.id WHERE v.action = 'delete'`);
   const insert = database.prepare(`INSERT INTO agenda_finance_movements(${columns}, request_hash)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const accountRow = database.prepare("SELECT * FROM agenda_finance_accounts WHERE booking_id = ?");
@@ -153,9 +160,14 @@ function createFinance(database, transact) {
   const vouchers = createVouchers(database, transact, {
     operationId, opaqueId, amount, day, bookingRow, historical, bookingState, original, insert, insertAccount, get, subTotal, methods
   });
+  const corrections = createFinanceCorrections(database, transact, {
+    operationId, opaqueId, amount, day, reference, methods, usesMethod: kind => Boolean(operations[kind]?.includes("method")),
+    get, original, bookingState, expenseBalance
+  });
   function write(input, now, today) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return invalid;
     if (typeof input.action === "string" && input.action.startsWith("agreement_")) return agreements.write(input, now, today);
+    if (typeof input.action === "string" && input.action.startsWith("movement_")) return corrections.write(input, now, today);
     if (input.action !== "record" ||
         typeof input.kind !== "string" || !Object.hasOwn(operations, input.kind)) return invalid;
     const { id, kind, day: when, amount_minor: minor, method, booking_id, client_id, category, expense_class,
@@ -219,9 +231,10 @@ function createFinance(database, transact) {
 
   function read(params, clock, retentionMs) {
     const today = clock.day;
-    if ([...params.keys()].some(key => !["booking", "agreements", "expense", "options", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
+    if ([...params.keys()].some(key => !["booking", "agreements", "expense", "options", "changes", "from", "to"].includes(key) || params.getAll(key).length > 1)) return invalid;
     if (params.has("options")) return params.size === 1 && params.get("options") === "1"
       ? success({ today, methods, categories, expense_classes: expenseClasses }) : invalid;
+    if (params.has("changes")) return params.size === 1 && params.get("changes") === "1" ? corrections.read() : invalid;
     if (params.has("agreements")) return params.size === 1 ? agreements.read(params.get("agreements")) : invalid;
     if (params.has("expense")) {
       const expenseId = params.get("expense");
@@ -229,7 +242,7 @@ function createFinance(database, transact) {
       const expense = get.all(expenseId)[0];
       if (!expense || expense.kind !== "expense") return missing;
       return success({ expense, remaining_minor: expenseBalance(expense), agreement: agreements.expense(expenseId),
-        movements: database.prepare(`SELECT ${columns} FROM agenda_finance_movements
+        movements: database.prepare(`SELECT ${listed} FROM agenda_finance_movements
           WHERE parent_id = ? OR parent_id IN (SELECT id FROM agenda_finance_movements WHERE parent_id = ?)
           ORDER BY day DESC, id`).all(expenseId, expenseId) });
     }
@@ -239,12 +252,12 @@ function createFinance(database, transact) {
       const row = bookingRow.all(id, id)[0], account = bookingState(id);
       if (!row && !account) return missing;
       return success({ account, historical_minor: account ? account.historical_minor : historical(row),
-        movements: database.prepare(`SELECT ${columns} FROM agenda_finance_movements WHERE booking_id = ? ORDER BY day DESC, id`).all(id) });
+        movements: database.prepare(`SELECT ${listed} FROM agenda_finance_movements WHERE booking_id = ? ORDER BY day DESC, id`).all(id) });
     }
     const from = params.get("from") ?? today.slice(0, 7) + "-01";
     const to = params.get("to") ?? today;
     if (!day(from) || !day(to) || from > to || to > today || (Date.parse(to) - Date.parse(from)) / 86400000 > 730) return invalid;
-    const rows = database.prepare(`SELECT ${columns} FROM agenda_finance_movements
+    const rows = database.prepare(`SELECT ${listed} FROM agenda_finance_movements
       WHERE day BETWEEN ? AND ? ORDER BY day DESC, id LIMIT 20001`).all(from, to);
     if (rows.length > 20000) return { status: 422, body: { error: "finance_range_too_large" } };
     const sums = { received_minor: 0, refunded_minor: 0, registered_expenses_minor: 0, paid_expenses_minor: 0, expense_refunds_minor: 0,

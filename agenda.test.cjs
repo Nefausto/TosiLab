@@ -3123,3 +3123,151 @@ test("admin can correct a completed session, keeping its price, payments and a t
   const active = await call("admin", { ...mondayBooking, day: "2026-12-23", time: "10:00" }, true);
   assert.equal((await call("admin", { ...fix, id: active.id, day: "2026-12-23", previous_time: "10:00", expected_updated_at: undefined }, true)).error, "session_not_editable");
 });
+
+function correctionFixture() {
+  const fixture = financeFixture();
+  let sequence = 0;
+  const operation = () => `00000000-0000-4000-9000-${String(++sequence).padStart(12, "0")}`;
+  const send = (body, auth = true) => fixture.call("admin/finance", body, auth);
+  return { ...fixture, send,
+    edit: (move, changes = {}) => ({ action: "movement_edit", id: operation(), movement_id: move.id, revision: 0, day: move.day,
+      amount_minor: move.amount_minor, ...(move.method ? { method: move.method } : {}), ...changes }),
+    remove: (move, revision = 0) => ({ action: "movement_delete", id: operation(), movement_id: move.id, revision }),
+    balance: async id => (await fixture.call("admin/finance?booking=" + id, null, true)).account?.remaining_minor ?? null };
+}
+
+test("payments can be edited within the balance, keeping every previous value", async () => {
+  const { add, next, submit, send, edit, balance, call, db } = correctionFixture();
+  add({ id: "edited", service_price_snapshot: 45000 });
+  const payment = next("payment", { booking_id: "edited", amount_minor: 4500000, method: "cash" });
+  assert.equal((await submit(payment)).status, 201);
+  const change = edit(payment, { amount_minor: 4000000, method: "transfer", reference: "corregido" });
+  assert.equal((await send(change, false)).status, 401);
+  assert.equal((await send({ ...change, amount_minor: 4500001 })).error, "finance_balance_conflict");
+  assert.equal((await send({ ...change, amount_minor: 0 })).status, 400);
+  assert.equal((await send({ ...change, day: "2099-01-01" })).status, 400);
+  assert.equal((await send({ ...change, method: undefined })).status, 400);
+  assert.equal((await send({ ...change, kind: "deposit" })).status, 400);
+  const saved = await send(change);
+  assert.equal(saved.status, 200);
+  assert.deepEqual([saved.movement.kind, saved.movement.amount_minor, saved.movement.method, saved.movement.reference, saved.movement.revision],
+    ["partial_payment", 4000000, "transfer", "corregido", 1]);
+  assert.equal(await balance("edited"), 500000);
+  assert.equal((await send(change)).movement.revision, 1);
+  assert.equal((await send({ ...change, amount_minor: 1 })).status, 409);
+  assert.equal((await send(edit(payment))).error, "finance_movement_stale");
+  assert.equal((await call("admin/finance", null, true)).totals.cash_minor, 4000000);
+  const { changes } = await call("admin/finance?changes=1", null, true);
+  assert.equal((await call("admin/finance?changes=1")).status, 401);
+  assert.equal(changes.length, 1);
+  assert.deepEqual([changes[0].previous.amount_minor, changes[0].previous.method, changes[0].next.amount_minor], [4500000, "cash", 4000000]);
+  const refund = next("refund", { parent_id: payment.id, amount_minor: 1000000, method: "cash" });
+  assert.equal((await submit(refund)).status, 201);
+  assert.equal((await send(edit(payment, { revision: 1, amount_minor: 999999 }))).error, "finance_balance_conflict");
+  assert.equal((await send(edit(refund, { amount_minor: 4000001 }))).error, "finance_balance_conflict");
+  assert.equal((await send(edit(refund, { day: "2026-01-01" }))).error, "finance_date_conflict");
+  assert.equal((await send(edit(refund, { amount_minor: 500000 }))).status, 200);
+  assert.equal(await balance("edited"), 1000000);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("deleting payments restores the booking and never lets a late retry recreate them", async () => {
+  const { add, next, submit, send, remove, balance, call, db } = correctionFixture();
+  add({ id: "deleted", service_price_snapshot: 45000 });
+  const payment = next("payment", { booking_id: "deleted", amount_minor: 4500000, method: "cash" });
+  await submit(payment);
+  const refund = next("refund", { parent_id: payment.id, amount_minor: 4500000, method: "cash" });
+  await submit(refund);
+  assert.equal((await send(remove(payment))).error, "finance_has_children");
+  const again = next("balance_payment", { booking_id: "deleted", amount_minor: 4500000, method: "cash" });
+  assert.equal((await submit(again)).status, 201);
+  assert.equal((await send(remove(refund))).error, "finance_balance_conflict");
+  assert.equal((await send(remove(again))).status, 200);
+  assert.equal((await send(remove(refund))).status, 200);
+  assert.equal(await balance("deleted"), 0);
+  const removal = remove(payment);
+  const gone = await send(removal);
+  assert.deepEqual([gone.status, gone.deleted, gone.account], [200, true, null]);
+  assert.equal((await send(removal)).status, 200);
+  assert.equal((await submit(payment)).status, 409);
+  assert.equal((await send(remove(payment))).status, 404);
+  assert.equal((await call("admin/finance", null, true)).totals.cash_minor, 0);
+  const stored = JSON.parse(db.prepare("SELECT previous FROM agenda_finance_revisions WHERE movement_id = ?").get(payment.id).previous);
+  assert.equal(stored.amount_minor, 4500000);
+  assert.equal(stored.account.amount_minor, 4500000);
+  assert.equal((await submit(next("payment", { booking_id: "deleted", amount_minor: 4500000, method: "transfer" }))).status, 201);
+});
+
+test("agreed amounts, expenses and voucher movements keep their own limits when corrected", async () => {
+  const { add, next, submit, send, edit, remove, balance, call, db } = correctionFixture();
+  add({ id: "charged", service_price_snapshot: null, service_price_mode_snapshot: "quote" });
+  const charge = next("charge", { booking_id: "charged", amount_minor: 3000000 });
+  assert.equal((await submit(charge)).status, 201);
+  const deposit = next("deposit", { booking_id: "charged", amount_minor: 1000000, method: "cash" });
+  await submit(deposit);
+  assert.equal((await send(edit(charge, { amount_minor: 999999 }))).error, "finance_balance_conflict");
+  assert.equal((await send(edit(charge, { amount_minor: 2500000 }))).status, 200);
+  assert.equal(await balance("charged"), 1500000);
+  assert.equal((await send(remove(charge, 1))).error, "finance_has_children");
+  assert.equal((await send(remove(deposit))).status, 200);
+  assert.equal((await send(remove(charge, 1))).status, 200);
+  assert.equal(await balance("charged"), null);
+
+  const expense = next("expense", { category: "supplies", expense_class: "variable", amount_minor: 10000 });
+  await submit(expense);
+  const paid = next("expense_payment", { parent_id: expense.id, amount_minor: 6000, method: "cash" });
+  await submit(paid);
+  const returned = next("expense_refund", { parent_id: paid.id, amount_minor: 1000, method: "cash" });
+  await submit(returned);
+  assert.equal((await send(edit(expense, { amount_minor: 4999 }))).error, "finance_balance_conflict");
+  assert.equal((await send(edit(expense, { amount_minor: 5000 }))).status, 200);
+  assert.equal((await send(remove(returned))).error, "finance_balance_conflict");
+  assert.equal((await send(edit(paid, { amount_minor: 6001 }))).error, "finance_balance_conflict");
+  assert.equal((await send(remove(paid))).error, "finance_has_children");
+  assert.equal((await send(remove(expense, 1))).error, "finance_has_children");
+  assert.equal((await send(edit(expense, { revision: 1, amount_minor: 10000 }))).status, 200);
+  for (const [move, revision] of [[returned, 0], [paid, 0], [expense, 2]]) assert.equal((await send(remove(move, revision))).status, 200);
+  assert.equal((await call("admin/finance", null, true)).movements.length, 0);
+
+  const id = suffix => `00000000-0000-4000-a000-00000000000${suffix}`;
+  const { voucher } = await call("admin/vouchers", { action: "issue", id: id(1), day: charge.day, kind: "amount", face_minor: 200000,
+    buyer_name: "Compra QA", beneficiary_name: "Beneficio QA" }, true);
+  assert.equal((await call("admin/vouchers", { action: "payment", id: id(2), day: charge.day, voucher_id: voucher.id,
+    amount_minor: 200000, method: "cash" }, true)).status, 201);
+  const [sale] = (await call("admin/finance", null, true)).movements;
+  assert.equal((await send(remove(sale))).error, "finance_voucher_movement");
+  assert.equal((await send(edit(sale, { amount_minor: 1 }))).error, "finance_voucher_movement");
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("deleting an agreement expense allows applying the agreement again", async () => {
+  const { next, send, remove, db } = correctionFixture();
+  const id = suffix => `00000000-0000-4000-b000-00000000000${suffix}`;
+  const day = next("other_income", {}).day;
+  assert.ok((await send({ action: "agreement_create", id: id(1), name: "Alquiler QA", kind: "monthly_rental", amount_minor: 900000 })).status < 300);
+  const apply = suffix => send({ action: "agreement_apply", id: id(suffix), agreement_id: id(1), revision: 1, day });
+  assert.equal((await apply(2)).status, 201);
+  assert.equal((await apply(3)).status, 409);
+  assert.equal((await send(remove({ id: id(2) }))).status, 200);
+  assert.equal((await apply(2)).status, 409);
+  assert.equal((await apply(3)).status, 201);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("the corrections migration is additive, atomic and preserves existing movements", async () => {
+  const { add, next, submit, db } = correctionFixture();
+  add({ id: "kept", service_price_snapshot: 45000 });
+  await submit(next("payment", { booking_id: "kept", amount_minor: 4500000, method: "cash" }));
+  const snapshot = () => ["agenda_finance_movements", "agenda_finance_accounts"].map(table => db.prepare("SELECT * FROM " + table).all());
+  const before = snapshot();
+  db.exec("DROP TABLE agenda_finance_revisions; DELETE FROM schema_migrations WHERE version = 'finance-revisions-v17'");
+  db.exec(`CREATE TRIGGER interrupt_v17 BEFORE INSERT ON schema_migrations WHEN NEW.version = 'finance-revisions-v17'
+    BEGIN SELECT RAISE(ABORT, 'interrupted'); END`);
+  assert.throws(() => createAgenda(db, key), /interrupted/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'agenda_finance_revisions'").get().n, 0);
+  assert.deepEqual(snapshot(), before);
+  db.exec("DROP TRIGGER interrupt_v17");
+  for (let start = 0; start < 2; start++) createAgenda(db, key);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version = 'finance-revisions-v17'").get().n, 1);
+  assert.deepEqual(snapshot(), before);
+});

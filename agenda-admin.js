@@ -380,6 +380,10 @@ async function run(task, success, options = {}) {
       : error.message === "attribution_conflict" ? "La revisión cambió o ya se usaron esos datos UTM. Recargá la sección y revisá los valores."
       : error.message === "attribution_target_not_found" ? "No se encontró el registro de captación."
       : error.message === "finance_balance_conflict" ? "El importe no coincide con el saldo disponible o el movimiento ya cambió. Revisá los datos."
+      : error.message === "finance_movement_stale" ? "El movimiento cambió en otra edición. Volvé a abrirlo antes de corregirlo."
+      : error.message === "finance_has_children" ? "Tiene movimientos asociados. Borrá primero sus reembolsos, pagos o reintegros."
+      : error.message === "finance_date_conflict" ? "La fecha no puede quedar antes del movimiento original ni después de sus reembolsos, pagos o reintegros."
+      : error.message === "finance_voucher_movement" ? "Los movimientos de vouchers se corrigen desde Vouchers."
       : error.message === "finance_agreement_conflict" ? "El acuerdo cambió, fue archivado o ya se aplicó a este registro."
       : error.message === "finance_agreement_base_unknown" ? "Falta el importe acordado del turno para calcular la comisión."
       : error.message === "finance_target_not_found" ? "No se encontró el turno, cliente o movimiento."
@@ -1561,7 +1565,7 @@ function newOperationId() {
 
 function financeUI() {
   if (financeView) return Promise.resolve(financeView);
-  financeModule ??= import("/agenda-finance-ui.js?v=6").then(module =>
+  financeModule ??= import("/agenda-finance-ui.js?v=7").then(module =>
     financeView = module.mountFinance({ request, run, element, openDialog, confirmAction, showStatus, newOperationId })
   ).catch(error => { financeModule = null; throw error; });
   return financeModule;
