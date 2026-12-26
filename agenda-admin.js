@@ -79,6 +79,9 @@ const rescheduleDialog = rescheduleForm.closest("dialog");
 let rescheduleTarget = null;
 let rescheduleModes = [];
 let rescheduleClient;
+const correctionForm = document.querySelector("[data-correct-session]");
+const correctionDialog = correctionForm.closest("dialog");
+let correctionTarget = null;
 const rescheduleSubmit = rescheduleForm.querySelector('button[type="submit"]');
 const reschedulePicker = rescheduleForm.querySelector("[data-reschedule-picker]");
 const rescheduleProtected = rescheduleForm.querySelector("[data-reschedule-protected]");
@@ -309,6 +312,22 @@ function confirmAction(title, message, confirmLabel) {
     () => resolve(confirmDialog.returnValue === "confirm"), { once: true }));
 }
 
+/** Reintenta fuera del horario de atención solo si la persona lo confirma. */
+async function runWithHours(task, success) {
+  let outside = false;
+  const control = document.activeElement.closest("form")?.querySelector('button[type="submit"]');
+  const attempt = confirmed => run(async () => {
+    try { await task(confirmed ? { outside_hours: true } : {}); }
+    catch (error) {
+      outside = error.message === "outside_hours";
+      throw error;
+    }
+  }, success, { control });
+  if (await attempt(false)) return true;
+  if (!outside || !await confirmAction("Fuera de horario", "Está fuera de tu horario de atención. ¿Guardar igual?", "Guardar igual")) return false;
+  return attempt(true);
+}
+
 async function run(task, success, options = {}) {
   if (busy) return false;
   busy = true;
@@ -373,6 +392,9 @@ async function run(task, success, options = {}) {
       : error.message === "voucher_expired" ? "El voucher venció. Para canjearlo, registrá una excepción explícita."
       : ["service_unavailable", "inquiry_only", "duration_missing"].includes(error.message) ? "Elegí un servicio activo, disponible para turnos y con duración configurada."
       : error.message === "slot" ? "Revisá el día y la hora. Elegí un horario futuro en múltiplos de 5 minutos."
+      : error.message === "booking_time" ? "Ese horario no corresponde al estado. Si la sesión está en curso, elegí Confirmado; si ya terminó, Sesión ya realizada."
+      : error.message === "outside_hours" ? "Está fuera de tu horario de atención."
+      : error.message === "session_not_editable" ? "La sesión cambió o ya no figura como realizada. Actualizá el historial."
       : error.message === "unavailable" ? "Ese horario no está libre o queda fuera de la atención. Elegí otro."
       : error.status === 409 ? "El turno cambió. La agenda muestra su estado actual."
       : error.status === 429 ? "Realizaste varios intentos de acceso. Esperá unos minutos antes de volver a intentar."
@@ -654,6 +676,18 @@ function openReschedule(day, slot) {
     history.closest("details").hidden = !history.childElementCount;
     rescheduleSubmit.disabled = false;
   }, "", { control: rescheduleSubmit });
+}
+
+function openCorrection(row) {
+  if (busy || correctionDialog.open) return;
+  correctionTarget = { day: row.day, id: row.id, previous_time: row.time, expected_updated_at: row.updated_at };
+  correctionForm.querySelector("[data-correction-summary]").textContent =
+    [row.client_name || "Sin nombre registrado", row.service_name_snapshot || "Servicio sin dato histórico",
+      dateFormat.format(asDate(row.day)), row.time].join(" · ");
+  correctionForm.elements.to_day.value = row.day;
+  correctionForm.elements.to_day.max = dayFormat.format(new Date());
+  correctionForm.elements.to_time.value = row.time;
+  openDialog(correctionDialog);
 }
 
 async function loadRescheduleModes(serviceId, original) {
@@ -1786,6 +1820,13 @@ async function loadHistory() {
         association.className = "client-association";
         association.append(bookingClientButton(row, loadHistory), attributionButton("Atribución del turno", "booking", row.id),
           financeButton("Finanzas del turno", "booking", row.id, row.status));
+        if (row.status === "completed") {
+          const correct = element("button", "Corregir fecha y hora");
+          correct.type = "button";
+          correct.setAttribute("aria-haspopup", "dialog");
+          correct.addEventListener("click", () => openCorrection(row));
+          association.append(correct);
+        }
         if (["pending", "confirmed", "completed"].includes(row.status)) association.append(voucherButton("Canjear voucher", "booking", row.id));
         cell.append(association);
       }
@@ -2167,9 +2208,9 @@ bookingForm.addEventListener("submit", async event => {
     if (await withVoucherUI("issue", { buyer: bookingClient, buyerName: client_name.trim() })) bookingDialog.close();
     return;
   }
-  run(async () => {
+  runWithHours(async hours => {
     const historical = status === "completed";
-    const saved = await request("", { action: historical ? "logSession" : "createBooking", day, time, service, status, client_name,
+    const saved = await request("", { action: historical ? "logSession" : "createBooking", day, time, service, status, client_name, ...hours,
       ...(rule ? { modality_id, modality_revision: rule.modality_revision, rule_revision: rule.revision,
         ...(agreed_price === "" ? {} : { agreed_price: Number(agreed_price) }) } : {}),
       ...(bookingClient ? { client_id: bookingClient.id } : {}) });
@@ -2239,8 +2280,8 @@ rescheduleForm.addEventListener("submit", event => {
   const { to_day, to_time, to_service, to_modality, client_name, admin_note } = Object.fromEntries(new FormData(rescheduleForm));
   const { originalName, originalModality, originalService, pack: isPack, ...target } = rescheduleTarget;
   const mode = rescheduleModes.find(item => item.modality_id === to_modality);
-  run(async () => {
-    await request("", { action: "rescheduleBooking", ...target, to_day, to_time, admin_note,
+  runWithHours(async hours => {
+    await request("", { action: "rescheduleBooking", ...target, to_day, to_time, admin_note, ...hours,
       ...(!isPack ? {
         ...(client_name !== originalName ? { client_name } : {}),
         ...(to_service ? { to_service } : {}),
@@ -2255,7 +2296,25 @@ rescheduleForm.addEventListener("submit", event => {
     selectDay(to_day, target.id);
   }, "Turno reprogramado.");
 });
-for (const dialog of [blockDialog, catalogDialog, modalitiesDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, rescheduleDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
+correctionDialog.addEventListener("close", () => {
+  correctionTarget = null;
+  correctionForm.reset();
+});
+correctionForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!correctionTarget) return;
+  const target = correctionTarget;
+  const { to_day, to_time } = Object.fromEntries(new FormData(correctionForm));
+  runWithHours(async hours => {
+    await request("", { action: "correctSession", ...target, to_day, to_time, ...hours });
+    const { from, to } = historyFilters.elements;
+    if (from.value && to_day < from.value) from.value = to_day;
+    if (to.value && to_day > to.value) to.value = to_day;
+    correctionDialog.close();
+    await loadHistory();
+  }, "Fecha y hora corregidas.");
+});
+for (const dialog of [correctionDialog, blockDialog, catalogDialog, modalitiesDialog, quickCatalogDialog, bookingDialog, editCatalogDialog, renameDialog, rescheduleDialog, clientEditor, clientPicker, campaignEditor, attributionEditor, financeEditor, voucherEditor]) {
   dialog.addEventListener("click", event => {
     if (!busy && event.target.closest("[data-close-dialog]")) dialog.close();
   });

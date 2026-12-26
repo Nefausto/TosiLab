@@ -3044,3 +3044,82 @@ test("history-undone-v16 migration preserves existing history rows when upgradin
   db.prepare("INSERT INTO appointment_history (id, day, time, status, record_type) VALUES ('u-1', '2026-12-20', '12:00', 'undone', 'booking')").run();
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });
+
+const mondayAt = time => Date.parse("2026-12-21T" + time + ":00-03:00");
+const mondayBooking = { action: "createBooking", day: "2026-12-21", service: "cuerpo-completo", status: "confirmed", client_name: "Persona ficticia" };
+
+test("admin can book a session in progress as confirmed, but not as pending, completed or already finished", async () => {
+  const call = client(new DatabaseSync(":memory:"), { now: () => mondayAt("14:10") });
+  const current = { ...mondayBooking, time: "14:00" };
+  assert.equal((await call("admin", { ...current, status: "pending" }, true)).error, "booking_time");
+  assert.equal((await call("admin", { ...current, action: "logSession" }, true)).error, "booking_time");
+  assert.equal((await call("admin", { ...current, time: "13:10" }, true)).error, "booking_time");
+  assert.equal((await call("admin", current)).status, 401);
+  assert.equal((await call("hold", { day: current.day, time: "14:00", service: current.service })).error, "unavailable");
+  const saved = await call("admin", current, true);
+  assert.equal(saved.status, 201);
+  assert.equal((await call("admin", { ...current, time: "13:55" }, true)).error, "unavailable");
+  assert.equal((await call("admin", { action: "rescheduleBooking", id: saved.id, day: current.day, previous_time: "14:00",
+    to_day: current.day, to_time: "13:50" }, true)).status, 200);
+});
+
+test("admin needs an explicit confirmation outside business hours while the public flow never offers them", async () => {
+  let now = mondayAt("18:00");
+  const call = client(new DatabaseSync(":memory:"), { now: () => now });
+  const late = { ...mondayBooking, time: "19:00" };
+  assert.equal((await call("admin", late, true)).error, "outside_hours");
+  assert.equal((await call("admin", { ...late, outside_hours: "true" }, true)).error, "outside_hours");
+  const saved = await call("admin", { ...late, outside_hours: true }, true);
+  assert.equal(saved.status, 201);
+  assert.equal((await call("admin", { ...late, time: "19:30", outside_hours: true }, true)).error, "unavailable");
+  assert.equal((await call("admin", { ...late, time: "23:30", outside_hours: true }, true)).error, "unavailable");
+  assert.equal((await call("hold", { day: late.day, time: "20:00", service: late.service, outside_hours: true })).error, "unavailable");
+  assert.deepEqual((await call("availability?day=" + late.day)).available, []);
+  const move = { action: "rescheduleBooking", id: saved.id, day: late.day, previous_time: "19:00", to_day: late.day, to_time: "20:00" };
+  assert.equal((await call("admin", move, true)).error, "outside_hours");
+  assert.equal((await call("admin", { ...move, outside_hours: true }, true)).status, 200);
+  // Domingo cerrado y sesión ya realizada fuera de hora.
+  assert.equal((await call("admin", { ...late, day: "2026-12-27", time: "10:00" }, true)).error, "outside_hours");
+  assert.equal((await call("admin", { ...late, day: "2026-12-27", time: "10:00", outside_hours: true }, true)).status, 201);
+  now = mondayAt("23:00");
+  const logged = { ...late, action: "logSession", time: "17:00" };
+  assert.equal((await call("admin", logged, true)).error, "outside_hours");
+  assert.equal((await call("admin", { ...logged, outside_hours: true }, true)).status, 201);
+});
+
+test("admin can correct a completed session, keeping its price, payments and a trace of the change", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => Date.parse("2026-12-22T14:00:00-03:00") });
+  const log = (time, day = "2026-12-22") => call("admin", { ...mondayBooking, action: "logSession", day, time }, true);
+  const wrong = await log("09:00");
+  await log("11:00");
+  assert.equal(wrong.status, 201);
+  assert.equal((await call("admin/finance", { action: "record", kind: "payment", id: "00000000-0000-4000-8000-000000000033",
+    day: "2026-12-22", booking_id: wrong.id, amount_minor: 4500000, method: "cash" }, true)).status, 201);
+  const read = () => db.prepare("SELECT * FROM appointment_history WHERE id = ?").get(wrong.id);
+  const before = read(), payment = db.prepare("SELECT * FROM agenda_finance_movements").all();
+  const fix = { action: "correctSession", id: wrong.id, day: "2026-12-22", previous_time: "09:00",
+    expected_updated_at: before.updated_at, to_day: "2026-12-21", to_time: "19:00" };
+  assert.equal((await call("admin", fix)).status, 401);
+  assert.equal((await call("admin", fix, true)).error, "outside_hours");
+  assert.equal((await call("admin", { ...fix, expected_updated_at: 1 }, true)).error, "booking_stale");
+  assert.equal((await call("admin", { ...fix, to_day: "2026-12-22", to_time: "13:30" }, true)).error, "booking_time");
+  assert.equal((await call("admin", { ...fix, to_day: "2026-12-22", to_time: "11:30" }, true)).error, "unavailable");
+  assert.equal((await call("admin", { ...fix, to_time: "19:03" }, true)).status, 400);
+  assert.deepEqual(read(), before);
+  assert.equal((await call("admin", { ...fix, outside_hours: true }, true)).status, 200);
+  const after = read();
+  assert.deepEqual([after.day, after.time, after.start_at_ms, after.end_at_ms],
+    ["2026-12-21", "19:00", mondayAt("19:00"), mondayAt("20:00")]);
+  assert.deepEqual([after.status, after.service_price_snapshot, after.client_name, after.created_at],
+    [before.status, before.service_price_snapshot, before.client_name, before.created_at]);
+  assert.deepEqual(db.prepare("SELECT * FROM agenda_finance_movements").all(), payment);
+  const { changes } = await call("admin?day=2026-12-21&booking_edits=" + wrong.id, null, true);
+  assert.deepEqual([changes.length, changes[0].previous_day, changes[0].previous_time, changes[0].next_day, changes[0].next_time],
+    [1, "2026-12-22", "09:00", "2026-12-21", "19:00"]);
+  const completed = async date => (await call("admin?week=2026-12-21", null, true)).days.find(item => item.day === date).summary.completed;
+  assert.deepEqual([await completed("2026-12-21"), await completed("2026-12-22")], [1, 1]);
+  assert.equal((await call("admin", { ...fix, outside_hours: true }, true)).error, "session_not_editable");
+  const active = await call("admin", { ...mondayBooking, day: "2026-12-23", time: "10:00" }, true);
+  assert.equal((await call("admin", { ...fix, id: active.id, day: "2026-12-23", previous_time: "10:00", expected_updated_at: undefined }, true)).error, "session_not_editable");
+});

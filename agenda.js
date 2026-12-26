@@ -552,6 +552,9 @@ function createAgenda(database, adminKey, options = {}) {
     start_at_ms, end_at_ms, prep_minutes_snapshot, client_name, client_id,
     (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointments.id) AS travel_before_minutes
     FROM appointments WHERE day = ? ORDER BY time`);
+  const completedSessions = database.prepare(`SELECT id, day, time, start_at_ms, end_at_ms, prep_minutes_snapshot,
+    (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointment_history.id) AS travel_before_minutes
+    FROM appointment_history WHERE day = ? AND record_type = 'booking' AND status = 'completed'`);
   const insert = database.prepare(`INSERT OR IGNORE INTO appointments
     (id, day, time, status, expires, origin_key, record_type, created_at, updated_at, service_id, service_name_snapshot,
      service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
@@ -619,6 +622,12 @@ function createAgenda(database, adminKey, options = {}) {
     const weekday = new Date(day + "T00:00:00Z").getUTCDay();
     const range = mode.hours.find(item => item.weekday === weekday);
     return Boolean(range && minute - before >= range.open_minute && minute + duration + prep <= range.close_minute);
+  }
+  /** Con confirmación explícita, el panel puede agendar fuera de hora si todo el intervalo cabe en el día. */
+  function adminFit(day, minute, duration, prep, before, mode, outsideHours) {
+    if (bookingFits(day, minute, duration, prep, before, mode)) return null;
+    if (minute - before < 0 || minute + duration + prep > 1440) return "unavailable";
+    return outsideHours === true ? null : "outside_hours";
   }
   function publicSlots(day, service, at, settings = agendaSettings()) {
     if (!service || service.booking_mode !== "appointment" || !Number.isInteger(service.duration_minutes)) {
@@ -1218,10 +1227,11 @@ function createAgenda(database, adminKey, options = {}) {
         let start = row.start_at_ms, end = row.end_at_ms;
         if (changeInterval) {
           if (!Number.isInteger(duration) || duration <= 0) return { error: "duration_missing" };
-          if (!bookingFits(targetDay, minute, duration, prep, before, targetRule)) return { error: "unavailable" };
+          const misfit = adminFit(targetDay, minute, duration, prep, before, targetRule, input.outside_hours);
+          if (misfit) return { error: misfit };
           start = localTimeToEpoch(targetDay, minute, settings.timezone);
           end = localTimeToEpoch(targetDay, minute + duration, settings.timezone);
-          if (start == null || end == null || start <= requestNow ||
+          if (start == null || end == null || (row.status === "confirmed" ? end : start) <= requestNow ||
               partsAt(end - 1, settings.timezone).day !== targetDay ||
               overlapsAny({ start, end, prep, before }, activeRows(targetDay, requestNow).filter(entry => entry.id !== id))) {
             return { error: "unavailable" };
@@ -1259,6 +1269,42 @@ function createAgenda(database, adminKey, options = {}) {
       const { calendarChanged, ...body } = result;
       if (calendarChanged) syncCalendar?.(id, "changed");
       return json(response, body.ok ? 200 : 409, body);
+    }
+
+    if (admin && action === "correctSession") {
+      const { to_day: targetDay, to_time: targetTime, previous_time: previousTime, expected_updated_at: expectedUpdate } = input;
+      const minute = timeToMinutes(targetTime);
+      if (typeof id !== "string" || !validDay(targetDay) || timeToMinutes(previousTime) == null ||
+          minute == null || minute % 5) return json(response, 400, { error: "slot" });
+      if (packs?.visit.get(id)) return json(response, 409, { error: "pack_session" });
+      const result = transactionSync(database, () => {
+        const row = database.prepare(`SELECT * FROM appointment_history WHERE id = ? AND day = ? AND time = ?
+          AND record_type = 'booking' AND status = 'completed'`).all(id, day, previousTime)[0];
+        if (!row) return { error: "session_not_editable" };
+        if (expectedUpdate !== undefined && expectedUpdate !== row.updated_at) return { error: "booking_stale" };
+        if (day === targetDay && previousTime === targetTime) return { ok: true, id, changed: false };
+        const interval = intervalFromRow(row);
+        const duration = row.service_duration_snapshot ?? (interval.end - interval.start) / 60000;
+        if (!Number.isInteger(duration) || duration <= 0) return { error: "duration_missing" };
+        const before = modalities.snapshot(id)?.travel_minutes ?? 0;
+        const prep = row.prep_minutes_snapshot;
+        const misfit = adminFit(targetDay, minute, duration, prep, before, null, input.outside_hours);
+        if (misfit) return { error: misfit };
+        const start = localTimeToEpoch(targetDay, minute, settings.timezone);
+        const end = localTimeToEpoch(targetDay, minute + duration, settings.timezone);
+        if (start == null || end == null || partsAt(end - 1, settings.timezone).day !== targetDay) return { error: "unavailable" };
+        if (end > requestNow || end <= requestNow - historyRetentionMs) return { error: "booking_time" };
+        const occupied = [...activeRows(targetDay, requestNow), ...completedSessions.all(targetDay)].filter(entry => entry.id !== id);
+        if (overlapsAny({ start, end, prep, before }, occupied)) return { error: "unavailable" };
+        database.prepare(`UPDATE appointment_history SET day = ?, time = ?, start_at_ms = ?, end_at_ms = ?, updated_at = ? WHERE id = ?`)
+          .run(targetDay, targetTime, start, end, Math.max(requestNow, (row.updated_at ?? 0) + 1), id);
+        database.prepare(`INSERT INTO appointment_schedule_history
+          (appointment_id, previous_day, previous_time, next_day, next_time, changed_at, changes)
+          VALUES (?, ?, ?, ?, ?, ?, '{}')`).run(id, day, previousTime, targetDay, targetTime, requestNow);
+        return { ok: true, id, changed: true };
+      });
+      if (result.changed) syncCalendar?.(id, "changed");
+      return json(response, result.ok ? 200 : 409, result);
     }
 
     if (admin && action === "renameBooking") {
@@ -1411,7 +1457,10 @@ function createAgenda(database, adminKey, options = {}) {
       const range = hoursFor(day);
       const before = mode?.travel_minutes ?? 0;
       const prep = booking ? settings.preparation_minutes + (mode?.extra_minutes ?? 0) + before : 0;
-      if (booking && !bookingFits(day, startMinute, duration, prep, before, mode, range)) return { unavailable: true };
+      if (manualBooking && !packSchedule) {
+        const misfit = adminFit(day, startMinute, duration, prep, before, mode, input.outside_hours);
+        if (misfit) return misfit === "outside_hours" ? { outsideHours: true } : { unavailable: true };
+      } else if (booking && !bookingFits(day, startMinute, duration, prep, before, mode, range)) return { unavailable: true };
       if (hold) {
         const offered = publicSlots(day, service, requestNow, settings).slots.some(slot => slot.time === time);
         if (!offered) return { unavailable: true };
@@ -1420,12 +1469,10 @@ function createAgenda(database, adminKey, options = {}) {
       const end = localTimeToEpoch(day, startMinute + duration, settings.timezone);
       if (start == null || end == null || partsAt(end - 1, settings.timezone).day !== day) return { invalidSlot: true };
       if (retrospective ? end > requestNow || end <= requestNow - historyRetentionMs
-        : manualBooking && start <= requestNow) return { invalidSlot: true };
+        : manualBooking && (input.status === "confirmed" && !packSchedule ? end : start) <= requestNow) return { invalidTime: true };
       const candidate = { start, end, prep, before };
       const rows = activeRows(day, requestNow);
-      if (retrospective) rows.push(...database.prepare(`SELECT day, time, start_at_ms, end_at_ms, prep_minutes_snapshot,
-        (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointment_history.id) AS travel_before_minutes
-        FROM appointment_history WHERE day = ? AND record_type = 'booking' AND status = 'completed'`).all(day));
+      if (retrospective) rows.push(...completedSessions.all(day));
       if (overlapsAny(candidate, rows)) return { conflict: true };
       if (hold) {
         const recent = attemptRows.all("hold", originKey, requestNow - limits.holdWindowMs);
@@ -1470,6 +1517,8 @@ function createAgenda(database, adminKey, options = {}) {
     if (outcome.durationMissing) return json(response, 409, { error: "duration_missing" });
     if (outcome.retryAt) return rateLimited(response, outcome.retryAt, requestNow);
     if (outcome.conflict || outcome.unavailable) return json(response, 409, { error: "unavailable" });
+    if (outcome.outsideHours) return json(response, 409, { error: "outside_hours" });
+    if (outcome.invalidTime) return json(response, 400, { error: packSchedule ? "slot" : "booking_time" });
     if (outcome.invalidSlot) return json(response, 400, { error: "slot" });
     if (hold && localFunnel && !outcome.recovered) {
       try { localFunnel.hold(bookingId, input.funnel_session, requestNow); }

@@ -11,5 +11,6 @@ En **Servicios y packs → Lugares y tarifas**, usar **Modalidades** para crear,
 
 - **Agenda → Reprogramar** permite mover el mismo turno o cambiar su modalidad. El turno no cambia de ID, importe acordado ni estado. Si cambia el lugar, se toma su duración y sus márgenes vigentes; la auditoría conserva el snapshot anterior. Si se conserva el lugar, se respetan la duración y los márgenes históricos y se comprueba la franja vigente. Una modalidad desactivada no borra ni cambia las reservas anteriores.
 - **Nuevo turno → Estado → Sesión ya realizada** guarda una sesión finalizada en Historial, no en las reservas activas. Solo admite horas ya finalizadas y evita duplicar una sesión con solapamientos. No crea cobros ni eventos nuevos en Calendar. Las reprogramaciones conservan el evento de Calendar existente cuando cambia su horario o duración; no se envía el lugar a Google.
+- Una sesión en curso se carga como **Confirmado**. Fuera del horario de atención, el panel pide una confirmación. En Historial, **Corregir fecha y hora** cambia una sesión realizada sin tocar importe ni pagos y deja registro (TOSI-033).
 
 **Pendiente:** integrar materiales y sesiones de ejercicios con Rutinas, packs multisesión, gastos reales y estadísticas por modalidad. No se habilitan fichas sensibles ni direcciones. No desplegar sin respaldo productivo y recuperación verificada.
