@@ -27,6 +27,7 @@ const movementNames = {
 };
 const canCharge = new Set(["pending", "confirmed", "completed"]);
 const formatDay = day => day.split("-").reverse().join("/");
+const changeFormat = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" });
 const decimal = minor => (BigInt(minor) / 100n).toString() + "," + (BigInt(minor) % 100n).toString().padStart(2, "0");
 
 export function mountFinance({ request, run, element, openDialog, confirmAction, showStatus, newOperationId }) {
@@ -184,6 +185,57 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
     });
     display(label(kind), form);
   }
+  function correctionEditor(move, back) {
+    const fields = [dateField(), amountField("amount", "Importe (ARS)", move.amount_minor)];
+    fields[0].querySelector("input").value = move.day;
+    const method = withMethod.has(move.kind);
+    if (method) {
+      const picker = select("method", config.methods);
+      picker.required = true;
+      picker.value = move.method;
+      fields.push(field("Medio de pago", picker));
+    }
+    const ref = input("reference", "text", move.reference ?? "");
+    ref.maxLength = 40;
+    ref.pattern = "[a-zA-Z][a-zA-Z0-9_\\-]{0,39}";
+    fields.push(field("Código de referencia (opcional)", ref));
+    const form = formFor("Guardar corrección", fields, back, (values, form) => {
+      const amount = setAmount(form, "amount", values.amount);
+      if (amount === null) return null;
+      return { action: "movement_edit", movement_id: move.id, revision: move.revision, day: values.day, amount_minor: amount,
+        ...(method ? { method: values.method } : {}), ...(values.reference ? { reference: values.reference } : {}) };
+    }, () => refresh(back));
+    display("Editar: " + (movementNames[move.kind] ?? label(move.kind)), form);
+  }
+  async function refresh(back) {
+    if (back) await back();
+    else if (dialog.open) dialog.close();
+    if (!view.hidden) await load();
+  }
+  /** Los movimientos de vouchers se corrigen desde Vouchers, porque cambian su saldo. */
+  function corrections(move, back, afterDelete = back) {
+    if (move.voucher_id) return [];
+    const caption = movementNames[move.kind] ?? label(move.kind);
+    let operation;
+    return [
+      button("Editar", back ? inside(() => correctionEditor(move, back)) : () => start(() => correctionEditor(move))),
+      button("Borrar", async control => {
+        if (!await confirmAction("Borrar movimiento", `${caption} · ${formatDay(move.day)} · ${money(move.amount_minor)}. Deja de contar en caja y saldos. Queda registrado en Correcciones.`, "Borrar")) return;
+        operation ??= newOperationId();
+        await run(async () => {
+          await request(path, { action: "movement_delete", id: operation, movement_id: move.id, revision: move.revision });
+          await refresh(afterDelete);
+        }, "Movimiento borrado.", { control });
+      }, "action-danger")
+    ];
+  }
+  async function showChanges() {
+    const { changes } = await request(path + "?changes=1");
+    const describe = move => [formatDay(move.day), money(move.amount_minor), move.method && label(move.method), move.reference].filter(Boolean).join(" · ");
+    const rows = element("ul");
+    rows.append(...changes.map(item => element("li", `${changeFormat.format(new Date(item.changed_at))} · ${movementNames[item.previous.kind] ?? item.previous.kind}: ${describe(item.previous)} → ${item.next ? describe(item.next) : "Borrado"}`)));
+    display("Correcciones de movimientos", changes.length ? rows : element("p", "No hay movimientos corregidos."));
+  }
   function movementTable(rows, actions = () => []) {
     if (!rows.length) return element("p", "No hay movimientos para mostrar.");
     const scroll = element("div");
@@ -263,9 +315,9 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
     }
     if (status === "completed") actions.append(button("Aplicar acuerdo", inside(() => applyEditor(null, id, back))));
     actions.append(register("expense"));
-    const movements = movementTable(result.movements, row => incoming.has(row.kind) ? [
+    const movements = movementTable(result.movements, row => [...(incoming.has(row.kind) ? [
       button("Reembolsar", inside(() => movementEditor("refund", { parent: row.id, back })))
-    ] : []);
+    ] : []), ...corrections(row, back)]);
     display("Finanzas del turno", summary, actions, element("h3", "Movimientos del turno"), movements);
   }
   async function showExpense(id) {
@@ -275,11 +327,12 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
     actions.className = "client-profile-actions";
     if (result.remaining_minor > 0) for (const kind of ["expense_payment", "expense_void"]) actions.append(
       button(label(kind), inside(() => movementEditor(kind, { parent: id, preferred: result.remaining_minor, back }))));
+    actions.append(...corrections(result.expense, back, () => dialog.close()));
     const facts = [label(result.expense.category), "Registrado: " + money(result.expense.amount_minor),
       "Saldo por pagar: " + money(result.remaining_minor)];
     if (result.agreement) facts.push(result.agreement.name + " · revisión " + result.agreement.revision);
-    display("Detalle del gasto", element("p", facts.join(" · ")), actions, movementTable(result.movements, row => row.kind === "expense_payment"
-      ? [button("Registrar reintegro", inside(() => movementEditor("expense_refund", { parent: row.id, back })))] : []));
+    display("Detalle del gasto", element("p", facts.join(" · ")), actions, movementTable(result.movements, row => [...(row.kind === "expense_payment"
+      ? [button("Registrar reintegro", inside(() => movementEditor("expense_refund", { parent: row.id, back })))] : []), ...corrections(row, back)]));
   }
   async function applyEditor(chosen, booking, back) {
     const { agreements } = await request(path + "?agreements=1");
@@ -380,15 +433,16 @@ export function mountFinance({ request, run, element, openDialog, confirmAction,
       item.append(element("dt", title), element("dd", money(value)));
       return item;
     }));
-    list.replaceChildren(movementTable(data.movements, row => row.kind === "expense"
+    list.replaceChildren(movementTable(data.movements, row => [...(row.kind === "expense"
       ? [button("Ver gasto", () => start(() => showExpense(row.id)))]
-      : row.kind === "other_income" ? [button("Reembolsar", () => start(() => movementEditor("refund", { parent: row.id })))] : []));
+      : row.kind === "other_income" ? [button("Reembolsar", () => start(() => movementEditor("refund", { parent: row.id })))] : []), ...corrections(row)]));
     drawAgreements();
     report.replaceChildren(financeReportView(data.report));
   }
   view.querySelector("[data-finance-expense]").addEventListener("click", () => start(() => movementEditor("expense")));
   view.querySelector("[data-finance-income]").addEventListener("click", () => start(() => movementEditor("other_income")));
   view.querySelector("[data-finance-agreement]").addEventListener("click", () => start(() => agreementEditor()));
+  view.querySelector("[data-finance-changes]").addEventListener("click", () => start(showChanges));
   filters.addEventListener("submit", event => { event.preventDefault(); run(load); });
   dialog.addEventListener("close", () => content.replaceChildren());
   return { load, booking: (id, status) => start(() => showBooking(id, status)),

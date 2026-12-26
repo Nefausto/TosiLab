@@ -11,8 +11,9 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-034 — Edición y borrado de pagos
 - Pedido de Fausto (22/12/2026): poder editar y borrar cobros y gastos ya registrados, conservando siempre el valor anterior.
-- Límites propuestos: quedan afuera los movimientos de vouchers y un cobro con reembolso no se borra hasta quitar el reembolso. Requiere una migración aditiva y sus pruebas.
-- Estado: pendiente.
+- Límites: quedan afuera los movimientos de vouchers y un cobro con reembolso no se borra hasta quitar el reembolso. Se editan fecha, importe, medio y referencia; para cambiar la categoría de un gasto hay que borrarlo y volver a cargarlo.
+- La migración aditiva `finance-revisions-v17` agrega la tabla de correcciones y no modifica datos existentes.
+- Estado: implementado localmente; publicación pendiente.
 
 ### TOSI-032 — Emisión de vouchers en la vista LAN
 - Reproducido sin `crypto.randomUUID`: el formulario fallaba antes de emitir la solicitud. La interfaz ahora genera un UUID v4 con aleatoriedad criptográfica y conserva el ID al reintentar.

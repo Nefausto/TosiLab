@@ -2,6 +2,14 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-034 · Edición y borrado de pagos
+- Cobros, reembolsos, descuentos, importes acordados, otros ingresos y gastos se pueden editar (fecha, importe, medio y referencia) o borrar desde «Finanzas del turno» y Finanzas. Caja, saldos e informes toman el valor corregido.
+- «Ver correcciones» muestra las últimas 100, con el valor anterior y el nuevo. Un movimiento borrado no se puede recrear por un reintento tardío.
+- No se admiten saldos negativos, y un movimiento con reembolsos, pagos o reintegros asociados no se borra antes que ellos. Los movimientos de vouchers quedan afuera.
+- Al borrar el último movimiento de un turno, el turno recupera su precio histórico y se puede deshacer.
+- Migración aditiva `finance-revisions-v17`: agrega una tabla y no modifica datos existentes.
+- Suite Node: 160/160; `qa-migrations.cjs`: 3/3; `qa-agenda.cjs` con Wrangler 4.171.0 y Chrome aprobado; edición y borrado comprobados en workerd local y en el panel a 1280 y 390 px con datos ficticios. Sin despliegue.
+
 ## TOSI-033 · Alta y corrección de turnos desde el panel
 - El panel acepta como «Confirmado» una sesión empezada y no terminada. Antes no se podía cargar con ningún estado. Una pendiente sigue exigiendo un inicio futuro y una realizada, haber terminado; el mensaje de error ahora indica qué estado elegir.
 - Altas, sesiones realizadas y reprogramaciones fuera del horario de atención piden confirmación en vez de rechazarse. El intervalo debe caber en el mismo día y los solapamientos se siguen rechazando. La turnera pública no cambia.

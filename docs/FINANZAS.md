@@ -8,8 +8,17 @@ Estado: en implementación local. Es un registro interno en ARS, no un sistema c
 - `GET /api/agenda/admin/finance` acepta `from` y `to` inclusivos y devuelve totales de caja y movimientos del período (predeterminado, mes hasta hoy). `?booking=<id>` devuelve la cuenta del turno cuando existe, su precio histórico y los movimientos vinculados. Registrar, cancelar o completar una sesión no crea movimientos.
 - `POST /api/agenda/admin/finance` recibe `{action:"record", id, kind, day, amount_minor, ...}`. `id` es un UUID de operación que se conserva al reintentar. El mismo ID y contenido es un único movimiento; reutilizarlo con contenido diferente devuelve 409. La fecha es civil de Buenos Aires y no puede ser futura. Los métodos registrables son efectivo, transferencia, Mercado Pago y otro. La referencia opcional es un código administrativo corto, no un dato bancario.
 - `charge` fija el importe acordado de un turno sin cobrar. El primer cobro de un turno con precio fijo conocido puede iniciar su cuenta con el histórico; un presupuesto desconocido requiere un cargo explícito. `payment`, `partial_payment`, `deposit` y `balance_payment` consumen saldo. `discount` reduce el importe pendiente, no caja. `refund` requiere el ID de un cobro y no puede superar lo cobrado a través de ese movimiento.
-- `expense` registra una obligación, clasificada como fija, variable, extraordinaria o recurrente, en una categoría autorizada. Un gasto de publicidad puede referir a una campaña existente. `expense_payment` descuenta caja y liquida total o parcialmente un gasto; `expense_refund` corrige un pago con un reintegro; `expense_void` corrige solo la parte impaga. Los originales no se editan ni se eliminan.
+- `expense` registra una obligación, clasificada como fija, variable, extraordinaria o recurrente, en una categoría autorizada. Un gasto de publicidad puede referir a una campaña existente. `expense_payment` descuenta caja y liquida total o parcialmente un gasto; `expense_refund` corrige un pago con un reintegro; `expense_void` corrige solo la parte impaga. Desde TOSI-034 los movimientos se pueden corregir o borrar como se indica abajo.
 - Los totales de caja son cobros menos reembolsos y pagos de gastos más reintegros de gastos. El saldo de turno es acordado menos cobros y descuentos más reembolsos. El gasto registrado nunca se cuenta como pagado por haber sido creado. Atribuir un gasto a campaña no autoriza gasto ni pago.
+
+## Correcciones (TOSI-034)
+
+- `movement_edit` cambia fecha, importe, medio y referencia. `movement_delete` quita el movimiento de caja, saldos e informes. Ambos exigen UUID de operación, para reintentar sin repetir, y la revisión vigente, para no pisar otra edición.
+- `finance-revisions-v17` agrega `agenda_finance_revisions`, que guarda el movimiento anterior completo. `GET ?changes=1` devuelve las últimas 100 correcciones; el panel las muestra en Finanzas → «Ver correcciones». El identificador de un movimiento borrado no se puede reutilizar.
+- Un importe no puede dejar saldos negativos ni quedar por debajo de lo reembolsado, y las fechas deben respetar el orden entre un movimiento y sus reembolsos, pagos o reintegros. Un movimiento con otros asociados no se borra antes que ellos.
+- Al borrar el último movimiento de un turno se quita también su cuenta: vuelve a regir el precio histórico y el turno se puede deshacer. Al borrar un gasto generado por un acuerdo, el acuerdo se puede volver a aplicar.
+- Los movimientos de vouchers no se corrigen por esta vía, porque cambiarían su saldo.
+- Volver a un código anterior conserva los valores corregidos, pero no muestra las correcciones ni impide reutilizar un identificador borrado.
 
 ## Acuerdos de alquiler y comisión
 
