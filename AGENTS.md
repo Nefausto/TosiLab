@@ -1,71 +1,53 @@
 # AGENTS.md — TosiLab
 
-## Contexto y propósito
-TosiLab brinda masajes en La Plata. El sitio informa sobre servicios y packs, comparte enlaces de contacto y permite consultar disponibilidad para coordinar turnos por WhatsApp. El panel privado permite administrar disponibilidad y catálogo. No presentes el servicio como atención kinésica profesional: el contenido actual identifica a Fausto como estudiante de tercer año de Kinesiología.
+Reglas para agentes y colaboradores. Acá va solo lo que no se deduce leyendo el código. Para entender el proyecto (qué es, cómo fluye un turno, mapa de archivos, cómo levantarlo) leé [docs/GUIA.md](docs/GUIA.md).
 
-- Consultar [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md) para distinguir el candidato local `candidate/cierre-integral`, el checkpoint histórico de revisión, las ramas experimentales y lo publicado.
-- Cambiar la dirección comercial solo en `business-location.cjs` y generar el HTML estático con `node business-location.cjs --write`. Nunca reutilizar el domicilio particular ni un domicilio de cliente como dirección comercial.
-- Para la vista integral usar la configuración local aislada de [docs/CIERRE-PUBLICACION.md](docs/CIERRE-PUBLICACION.md). No copiar credenciales ni bases de producción; planes, restauraciones reales y publicaciones requieren autorización específica.
-- El repositorio es público. Revisar archivos e historial antes de subir; no versionar bases, adjuntos privados, trazas, datos clínicos ni credenciales. No recuperar el Design Lab.
-- No publicar Mini Tosi en Enlaces hasta la validación explícita en Safari de iPhone. El diagnóstico y su servidor solo se ejecutan en local y no se empaquetan para publicación.
+## En una línea
+Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos, sin framework ni npm. En producción corre en un Cloudflare Worker con un Durable Object SQLite; en local, con `serve-tosilab.js` (Node 22.13 o posterior, `node:sqlite`).
 
-## Arquitectura actual
-- Sitio de HTML, CSS y JavaScript nativos; no se identificó framework ni manifiesto de dependencias npm.
-- Cloudflare Worker en cloudflare-worker.mjs, Durable Object SQLite para agenda y recursos estáticos definidos en wrangler.jsonc.
-- Desarrollo local con Node.js 22.13 o posterior y node:sqlite en serve-tosilab.js.
-- La agenda usa duraciones configuradas en catálogo, una grilla de 5 minutos e intervalos públicos configurables. Las solicitudes pendientes vencen a los 30 minutos; la coordinación final se realiza por WhatsApp, no es confirmación automática.
-- Zona horaria: America/Argentina/Buenos_Aires.
+## Cuándo un cambio está hecho
+- `bash scripts/check.sh` pasa. Corre todos los `*.test.cjs` en unos 4 s. El Stop hook lo ejecuta solo al terminar cada turno si hay cambios de código; si falla, seguí hasta arreglarlo.
+- Reportá el resultado real (cantidad de tests y estado). Si una verificación necesaria no se corrió, decilo y no lo des por terminado.
+- Si cambia disponibilidad, catálogo, precios o selección de servicio, probá también los tres puntos de entrada: turnera de Masajes, formulario de Enlaces y panel. Comparten el catálogo y se desincronizan con facilidad.
+- Según el alcance, cubrí: conflicto de horarios, error de red, horario pasado, servicio inactivo y clave ausente.
+- Si tocás UI, probá teclado, móvil y escritorio. No afirmes accesibilidad ni rendimiento sin medirlos.
 
-## Responsabilidad de módulos
-- index.html / enlaces.html: página de enlaces y acceso a la turnera desplegable.
-- masajes.html: información pública de masajes, packs, turnos, reseñas y ubicación.
-- styles.css: estilos y componentes compartidos del sitio y del panel.
-- script.js: navegación, contenido de página y formulario público de turnos.
-- agenda.html y agenda-admin.js: interfaz privada de agenda y administración.
-- agenda.js: API, reglas de disponibilidad, bloqueos, solicitudes y catálogo.
-- cloudflare-worker.mjs y wrangler.jsonc: Worker, bindings, assets y Durable Object de Cloudflare.
-- serve-tosilab.js: servidor HTTP de desarrollo local.
-- agenda.test.cjs: pruebas automatizadas de reglas de agenda.
-- AGENDA.md: instrucciones operativas del panel y entorno local.
-- AUDITORIA.md, ROADMAP.md, CHANGELOG.md y README.md: auditoría, trabajo futuro, hechos/versiones registrables y entrada a la documentación.
+## Reglas del dominio
+1. No presentes el servicio como atención kinésica profesional. Fausto es estudiante de tercer año de Kinesiología y el sitio no puede atribuirle una habilitación que no tiene.
+2. Una solicitud pendiente es una retención que vence (`holdMinutes` en `agenda.js`), no un turno confirmado. La confirmación se coordina por WhatsApp. Textos y lógica no pueden tratarla como confirmada, porque el cliente creería tener un turno que no existe.
+3. La dirección comercial vive solo en `business-location.cjs`; el HTML se regenera con `node business-location.cjs --write`. Nunca uses el domicilio particular ni el de un cliente, porque el sitio es público.
+4. La zona horaria es `America/Argentina/Buenos_Aires`. Calculá fechas en esa zona y no en la del servidor, porque el Worker corre en UTC.
+5. SQLite es la fuente de verdad; Google Calendar es un espejo vía webhook. Ante una diferencia, manda SQLite.
+6. Las migraciones son de aplicación (tabla `schema_migrations`, se aplican al inicializar el objeto). No cambies el tag `v1` de Wrangler. Cambiar esquema, datos o reglas de reserva requiere autorización y pruebas de migración, porque revertir el código no revierte SQLite.
+
+## Privacidad y publicación
+- El repositorio de GitHub es público. No versiones bases SQLite, `.env`/`.dev.vars`, adjuntos, logs, salidas de despliegue ni datos de clientes o de salud. Antes de proponer un commit, revisá el diff con eso en mente.
+- Usá siempre datos ficticios. Preferí SQLite `:memory:` y claves desechables. Nunca escribas en producción ni crees turnos reales.
+- No muestres el valor de `TOSILAB_AGENDA_KEY` ni de `TOSILAB_RATE_LIMIT_HMAC_KEY`; leelas solo de variables de entorno.
+- Desplegar, cargar secretos o tocar recursos de Cloudflare requiere autorización para esa acción concreta. Las deny rules de `.claude/settings.json` lo bloquean igual. Cada despliegue queda asociado al SHA exacto del commit.
+- Mini Tosi no se publica en Enlaces hasta validarlo en Safari de un iPhone físico. Su diagnóstico es solo local.
+- Anamnesis y adjuntos, Pacientes y Rutinas y Packs multisesión no forman parte del paquete operativo. No los integres sin pedido, y no recuperes el Design Lab.
 
 ## Identidad visual
-Conservar la identidad y composición existentes. No rediseñar automáticamente, cambiar fotografías, tipografías, animaciones ni textos visibles sin aprobación. Colores extraídos del código:
-- Azul noche: #081724.
-- Azul secundario / tarjetas: #10283B.
-- Turquesa: #35C7BA.
-- Turquesa oscuro: #107A74.
-- Dorado: #D8AA62.
-- Arena: #AA8C6B.
-- Papel claro: #F5F8F6.
-La página de enlaces usa además bordes y tonos derivados definidos inline. Si un cambio visual aprobado requiere otros tonos, explicarlo y documentarlo.
+La identidad visual es un requisito funcional: no cambies diseño, fotos, tipografías, animaciones ni textos visibles sin aprobación.
 
-## Convenciones y alcance
-- Seguir HTML, CSS y JavaScript nativos y los patrones existentes; no introducir dependencias innecesarias.
-- Mantener cambios acotados al alcance aprobado. No implementar tareas fuera de la solicitud vigente ni hacer refactors colaterales.
-- Antes de modificar, inspeccionar estado de Git y leer los archivos afectados. Nunca descartar ni sobrescribir cambios del usuario.
-- Conservar las funciones públicas y administrativas existentes. Toda modificación de catálogo o agenda debe verificar que el formulario público, la página de enlaces y el panel administrativo sigan sincronizados.
-- No cambiar esquema, datos, disponibilidad ni comportamiento de reservas sin autorización explícita y pruebas de migración pertinentes.
-- Informar cualquier decisión técnica que no haya sido autorizada y sus consecuencias antes de adoptarla.
-- No desplegar, publicar, hacer push, crear commits ni alterar recursos de Cloudflare sin autorización expresa para esa acción.
-- La identidad visual es un requisito funcional: no rediseñar la página automáticamente.
-- Toda tarea debe tener un identificador TOSI-### en ROADMAP.md o AUDITORIA.md; no implementar trabajo fuera del alcance aprobado.
-- Toda mejora funcional debe incorporar pruebas pertinentes; todo cambio debe quedar registrado en Git.
-- Cada despliegue futuro debe quedar relacionado con el SHA exacto del commit fuente y describir el proceso de build/empaquetado.
+| Color | Hex |
+| --- | --- |
+| Azul noche | `#081724` |
+| Azul de tarjetas | `#10283B` |
+| Turquesa | `#35C7BA` |
+| Turquesa oscuro | `#107A74` |
+| Dorado | `#D8AA62` |
+| Arena | `#AA8C6B` |
+| Papel claro | `#F5F8F6` |
 
-## Credenciales, privacidad y pruebas
-- Nunca incluir, imprimir, copiar a documentación, subir a Git o exponer claves, tokens, cookies o valores secretos. No mostrar el valor de TOSILAB_AGENDA_KEY.
-- Leer secretos solo desde variables de entorno o el almacén seguro aprobado. No crear archivos con credenciales reales.
-- No versionar archivos .env, bases SQLite, volcados, datos de clientes, logs privados, salidas generadas de despliegue ni archivos de sesión.
-- Usar únicamente datos ficticios. Para pruebas de agenda, preferir SQLite en memoria (:memory:) y claves de prueba desechables.
-- No generar turnos reales ni escribir en la base de producción. Consultas de prueba a servicios externos solo con aprobación y permisos suficientes.
-- La base local .tosilab-agenda.sqlite* y los directorios .wrangler/ y .cloudflare-public/ deben continuar ignorados por Git.
+Si un cambio aprobado necesita otro tono, documentalo acá.
 
-## Verificación y prevención de regresiones
-- Ejecutar node --test agenda.test.cjs después de cambios que toquen agenda/API y registrar el resultado real.
-- Probar tanto el flujo público de Masajes como el formulario de Enlaces y el panel cuando cambie disponibilidad, catálogo, precios o selección de servicio.
-- Verificar casos de conflicto, error de red, horarios pasados, servicio inactivo y clave ausente según el alcance del cambio.
-- Si se altera UI, probar teclado y tamaños móvil/escritorio pertinentes; no afirmar accesibilidad, rendimiento o paridad de despliegue sin medirlos.
-- Actualizar README.md, AUDITORIA.md o ROADMAP.md según corresponda y añadir a CHANGELOG.md una entrada factual por cada modificación relevante. Registrar comandos, cantidad de pruebas y resultado, sin inventar verificaciones.
-- No declarar un cambio completado si hay una regresión conocida o una verificación necesaria que no se ejecutó; explicar las limitaciones.
-- No desplegar sin autorización expresa. Tras cada cambio relevante, actualizar la documentación y registrar comandos y resultados reales de prueba.
+## Forma de trabajo
+- Cada tarea tiene un ID `TOSI-###` en `ROADMAP.md` o `AUDITORIA.md`. Si no existe, preguntá antes de implementar.
+- Cambios acotados al alcance aprobado: sin refactors colaterales ni dependencias nuevas, siguiendo los patrones del módulo que tocás.
+- Mirá `git status` antes de editar. Puede haber cambios del usuario sin commitear y no se pisan.
+- Toda mejora funcional lleva tests.
+- Después de un cambio relevante, agregá una entrada factual a `CHANGELOG.md` (qué cambió, comandos y resultados reales) y actualizá `README.md`, `AUDITORIA.md` o `ROADMAP.md` si corresponde.
+- Si tomás una decisión técnica que no se pidió, explicala con sus consecuencias antes de aplicarla.
+- Para saber qué rama es candidata, cuál es experimental y qué está publicado: [docs/ESTADO-PROYECTO.md](docs/ESTADO-PROYECTO.md).
