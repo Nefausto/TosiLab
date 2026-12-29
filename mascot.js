@@ -69,6 +69,7 @@
   try { enabled = localStorage.getItem(settings.storageKey) !== "off"; } catch {}
   document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
   let manifest, form, observer, field, roaming;
+  let visitPlayed = false;
   let openGreet = false, bookingStage = "", guideActive = false, guideKey = "", guideOwnsSpace = false;
   const touchVisible = new Set();
   const touchPlayed = new WeakSet();
@@ -427,6 +428,7 @@
     Promise.all([loadFrames(), sheet("walk"), sheet("push")]).then(resources => {
       if (roaming !== scene) return;
       if (!resources.every(Boolean) || !contactVisible(anchor) || reduced.matches) { rest(); return; }
+      if (name === "visit") visitPlayed = true;
       canvas.hidden = false;
       walk(away, "none", () => play("push", {
         onFrame(index) {
@@ -447,6 +449,7 @@
   function react(target, name) {
     if (!enabled || document.hidden || guideOwnsSpace || reduced.matches || !name) return false;
     if (roaming?.target === target) return false;
+    if (name === "visit" && visitPlayed) return false;
     if (name === "push" || name === "visit") return playContact(target, name);
     if (name === "massage") {
       const bookingLink = target.querySelector(":scope > [data-booking-service-id]");

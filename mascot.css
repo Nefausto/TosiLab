@@ -20,17 +20,18 @@
 [data-mini-tosi-hidden] .mini-tosi-massage-scene { display: none; }
 [data-mini-tosi-guide-visible] .mini-tosi-dock { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
-  .mini-tosi-massage-scene { animation: mini-tosi-massage-scene 2000ms step-end infinite; }
+  .mini-tosi-massage-scene { animation: mini-tosi-massage-scene 2440ms step-end infinite; }
 }
+/* Eight frames at the GIF speed (180 ms each), then a one-second pause. */
 @keyframes mini-tosi-massage-scene {
   0% { background-position: 0 0; }
-  4.8% { background-position: 33.333333% 0; }
-  9.6% { background-position: 66.666667% 0; }
-  14.4% { background-position: 100% 0; }
-  19.2% { background-position: 0 100%; }
-  24% { background-position: 33.333333% 100%; }
-  28.8% { background-position: 66.666667% 100%; }
-  33.6%, 100% { background-position: 100% 100%; }
+  7.377% { background-position: 33.333333% 0; }
+  14.7541% { background-position: 66.666667% 0; }
+  22.1311% { background-position: 100% 0; }
+  29.5082% { background-position: 0 100%; }
+  36.8852% { background-position: 33.333333% 100%; }
+  44.2623% { background-position: 66.666667% 100%; }
+  51.6393%, 100% { background-position: 100% 100%; }
 }
 [data-mascot-social] > a, [data-mascot-review] { position: relative; padding-inline-end: 86px; }
 [data-mascot-review] { padding-inline-end: 104px; min-height: 86px; }
