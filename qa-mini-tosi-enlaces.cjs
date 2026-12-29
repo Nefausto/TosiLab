@@ -77,7 +77,7 @@ async function check(browser, origin, route, width, reducedMotion) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     const map = page.locator("[data-business-map]");
     const postal = map.locator(".location-preview");
-    assert(await postal.isVisible(), "The postal should be visible without waiting for its animation");
+    assert.equal(await postal.isVisible(), false, "The map should stay hidden until its card is active");
     assert.match(await postal.evaluate(node => getComputedStyle(node).backgroundImage), /plaza-moreno-preview\.webp/);
     for (const [anchor, link, label, destination, gap] of [
       ['a[href^="https://wa.me/"] > .icon', 'a[href^="https://wa.me/"]', 'strong', 'https://wa.me/', 0],
@@ -155,6 +155,7 @@ async function check(browser, origin, route, width, reducedMotion) {
     if (reducedMotion === "no-preference") {
       await page.waitForFunction(() => document.querySelector(".location-preview").getAnimations().length > 0);
     }
+    await postal.waitFor({ state: "visible" });
     assert.equal(await postal.textContent(), "");
     assert.equal(await postal.evaluate(node => node.getAnimations().length > 0), reducedMotion === "no-preference");
     assert(await map.evaluate(node => node.querySelector("small").getBoundingClientRect().right <=

@@ -249,9 +249,6 @@ function initBookingForm(bookingForm) {
 
   const { service: bookingService, date: bookingDate, time: bookingTime } = bookingForm.elements;
   const categorySummary = bookingForm.querySelector("[data-booking-categories]");
-  const bookingSearch = bookingForm.querySelector("[data-booking-search]");
-  const searchField = bookingForm.querySelector("[data-booking-search-field]");
-  const searchText = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-AR");
   const bookingNote = bookingForm.querySelector("[data-booking-note]");
   const bookingSubmit = bookingForm.querySelector("button[type=submit]");
   const signalHold = phase => bookingForm.dispatchEvent(new CustomEvent("tosilab:hold", {
@@ -312,27 +309,22 @@ function initBookingForm(bookingForm) {
   }
 
   function showServiceChoices(selected = "") {
-    const terms = searchText(bookingSearch.value).trim().split(/\s+/u).filter(Boolean);
     const groups = [];
     const ids = new Set();
     for (const [category, items] of servicesByCategory) {
-      const options = items.filter(item => {
-        const label = searchText(item.name + " " + category);
-        return terms.every(term => label.includes(term));
-      }).map(item => {
+      const options = items.map(item => {
         const labels = [item.name];
         if (item.duration_minutes && !serviceNameIncludesDuration(item)) labels.push(`${item.duration_minutes} min`);
         labels.push(catalogPriceLabel(item));
         ids.add(item.id);
         return new Option(labels.join(" · "), item.id);
       });
-      if (!options.length) continue;
       const group = document.createElement("optgroup");
       group.label = category;
       group.append(...options);
       groups.push(group);
     }
-    const placeholder = new Option(ids.size ? "Elegí una opción" : terms.length ? "No encontramos servicios" : "No hay servicios disponibles", "", true, true);
+    const placeholder = new Option(ids.size ? "Elegí una opción" : "No hay servicios disponibles", "", true, true);
     placeholder.disabled = true;
     // Polling should not close an unchanged native menu.
     const next = [placeholder, ...groups.flatMap(group => [...group.children])];
@@ -345,7 +337,6 @@ function initBookingForm(bookingForm) {
     const value = ids.has(selected) ? selected : "";
     if (bookingService.value !== value) bookingService.value = value;
     bookingService.disabled = !ids.size;
-    return ids.size;
   }
 
   async function loadCatalog() {
@@ -367,13 +358,12 @@ function initBookingForm(bookingForm) {
       }
       const categories = [...servicesByCategory.keys()];
       categorySummary.textContent = "Opciones: " + categories.join(" · ");
-      categorySummary.hidden = searchField.hidden = !categories.length;
-      const matches = showServiceChoices(selected);
+      categorySummary.hidden = !categories.length;
+      showServiceChoices(selected);
       const service = servicesById.get(bookingService.value);
       renderPublicCatalog(services);
       catalogLoaded = true;
       syncBookingFields();
-      if (!matches && bookingSearch.value.trim()) bookingNote.textContent = "No encontramos servicios con esa búsqueda.";
       if (requestedServiceId && !service) {
         bookingNote.textContent = "Este servicio ya no está disponible para reservar. Elegí una opción activa.";
       }
@@ -382,7 +372,7 @@ function initBookingForm(bookingForm) {
     } catch {
       servicesById.clear();
       servicesByCategory.clear();
-      categorySummary.hidden = searchField.hidden = true;
+      categorySummary.hidden = true;
       bookingService.replaceChildren(new Option("Catálogo no disponible", "", true, true));
       bookingService.disabled = true;
       bookingDate.disabled = true;
@@ -444,19 +434,6 @@ function initBookingForm(bookingForm) {
     bookingTime.addEventListener("change", () => { if (bookingTime.value && !bookingTime.disabled) recordFunnel("slot_select"); });
     bookingForm.addEventListener("focusin", () => recordFunnel("booking_open"), { once: true });
   }
-  bookingSearch.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      if (!bookingService.disabled) bookingService.focus();
-    }
-  });
-  bookingSearch.addEventListener("input", () => {
-    const previous = bookingService.value;
-    const matches = showServiceChoices(previous);
-    if (previous !== bookingService.value) bookingService.dispatchEvent(new Event("change", { bubbles: true }));
-    else syncBookingFields();
-    if (!matches) bookingNote.textContent = "No encontramos servicios con esa búsqueda.";
-  });
   bookingService.addEventListener("change", () => {
     if (bookingService.value) recordFunnel("service_select");
     if (!applyingRequestedService) requestedServiceId = "";
@@ -610,7 +587,6 @@ function initBookingForm(bookingForm) {
     const isAvailable = Boolean(selected);
     requestedServiceId = serviceId;
     applyingRequestedService = true;
-    bookingSearch.value = "";
     showServiceChoices(isAvailable ? serviceId : "");
     bookingService.dispatchEvent(new Event("change", { bubbles: true }));
     applyingRequestedService = false;
