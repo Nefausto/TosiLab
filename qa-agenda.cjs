@@ -13,6 +13,10 @@ const fixtureCatalog = [
   { name: "Sesion ficticia QA", service_type: "massage", price_mode: "fixed", price: 12345, duration_minutes: 35, booking_mode: "appointment" },
   { name: "Consulta ficticia QA", service_type: "consultation", price_mode: "quote", price: null, duration_minutes: null, booking_mode: "inquiry" }
 ];
+async function openHistoryActions(results) {
+  const toggle = results.getByRole("button", { name: /^Acciones del turno/ });
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+}
 const expectedWhatsApp = "https://wa.me/5492216324432";
 
 function assertWhatsApp(request, lines) {
@@ -665,9 +669,10 @@ async function verify(cli, browserType) {
     await libraryPage.close();
     const modalityPage = await context.newPage();
     modalityPage.on("pageerror", error => errors.push(error.message));
-    await modalityPage.goto(base + "/agenda#modalidades");
+    await modalityPage.goto(base + "/agenda");
     await modalityPage.locator("#agenda-key").fill(key);
     await modalityPage.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await modalityPage.getByRole("button", { name: "Lugares y tarifas", exact: true }).click();
     const modalityDialog = modalityPage.getByRole("dialog", { name: "Lugares y tarifas" });
     const baseForm = modalityDialog.locator("[data-modality-form]");
     await baseForm.locator('[name="id"]').selectOption("gabinete");
@@ -1003,6 +1008,7 @@ async function verify(cli, browserType) {
     assert.equal(bookingSource.current.campaign.evidence, "technical_utm");
     assert.equal(bookingSource.current.campaign.campaign_name, "Campaña ficticia QA");
     assert.equal(bookingSource.history.length, 2);
+    await openHistoryActions(results);
     await results.getByRole("button", { name: "Atribución del turno", exact: true }).click();
     const sourceEditor = admin.locator("#attribution-editor");
     await sourceEditor.locator("[name=dimension]").selectOption("campaign");
@@ -1127,12 +1133,14 @@ async function verify(cli, browserType) {
     }
     await admin.setViewportSize(mobileViewport);
     await admin.getByRole("link", { name: "Historial de turnos", exact: true }).click();
+    await openHistoryActions(results);
     await results.getByRole("button", { name: "Cambiar ficha", exact: true }).click();
     await picker.locator("[name=q]").fill("555-0198");
     await picker.getByRole("button", { name: "Buscar", exact: true }).click();
     await picker.locator('button[type="submit"][data-pending]').waitFor({ state: "detached" });
     await picker.getByRole("button", { name: /Persona UI Ficticia/ }).click();
     await picker.waitFor({ state: "hidden" });
+    await openHistoryActions(results);
     await results.getByRole("button", { name: "Cambiar ficha", exact: true }).waitFor();
     const related = await api("admin/clients?id=" + uiClientId + "&profile=1", { admin: true });
     assert.equal(related.history[0].id, id);
@@ -1271,7 +1279,7 @@ async function verify(cli, browserType) {
     const visibleText = (await sheet.locator("svg text:visible").allTextContents()).join(" ").replace(/\s+/g, " ");
     assert.match(visibleText, /\bBeneficiaria de prueba\b/);
     assert.doesNotMatch(visibleText, /\bComprador solo de prueba\b/);
-    assert.equal(await sheet.getByText(code, { exact: true }).count(), 1);
+    assert.equal(await sheet.getByText("Código: " + code, { exact: true }).count(), 1);
     await admin.emulateMedia({ media: "print" });
     await admin.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     assert.equal(await admin.locator("aside").isVisible(), false);
@@ -1292,6 +1300,7 @@ async function verify(cli, browserType) {
     await admin.keyboard.press("Escape");
     await voucherDialog.waitFor({ state: "hidden" });
     await admin.getByRole("link", { name: "Historial de turnos", exact: true }).click();
+    await openHistoryActions(results);
     await results.getByRole("button", { name: "Canjear voucher", exact: true }).click();
     await voucherDialog.getByLabel("Código del voucher").fill(code);
     await voucherDialog.getByRole("button", { name: "Buscar voucher" }).click();

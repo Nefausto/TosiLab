@@ -81,7 +81,7 @@ function createFinance(database, transact) {
   const accountRow = database.prepare("SELECT * FROM agenda_finance_accounts WHERE booking_id = ?");
   const balanceRows = database.prepare(`SELECT ${bookedBalance} FROM agenda_finance_movements m WHERE m.booking_id = ?`);
   const clientBalances = database.prepare(`WITH linked AS (
-    SELECT h.id, h.status FROM appointment_history h WHERE h.client_id = ? AND h.record_type = 'booking'
+    SELECT h.id, h.status FROM appointment_history_visible h WHERE h.client_id = ? AND h.record_type = 'booking'
     UNION ALL
     SELECT a.id, a.status FROM appointments a WHERE a.client_id = ? AND a.record_type = 'booking'
       AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
@@ -109,7 +109,7 @@ function createFinance(database, transact) {
   SELECT SUM(m.amount_minor) AS amount FROM agenda_finance_movements m
   WHERE m.kind = 'other_income' AND m.booking_id IS NULL AND m.client_id IN (SELECT id FROM family)`);
   const bookingFields = "day AS session_day, client_id, service_id, service_name_snapshot AS service_name, service_duration_snapshot AS duration_minutes, service_price_snapshot, service_price_mode_snapshot, status";
-  const bookingRow = database.prepare(`SELECT ${bookingFields} FROM appointment_history WHERE id = ? AND record_type = 'booking'
+  const bookingRow = database.prepare(`SELECT ${bookingFields} FROM appointment_history_visible WHERE id = ? AND record_type = 'booking'
     UNION ALL SELECT ${bookingFields} FROM appointments WHERE id = ? AND record_type = 'booking' LIMIT 1`);
   const putAccount = database.prepare(`INSERT INTO agenda_finance_accounts
     (booking_id, client_id, session_day, service_id, service_name, duration_minutes, historical_minor, amount_minor, recorded_at)

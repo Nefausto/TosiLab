@@ -230,7 +230,7 @@ async function accessibility(browser, base, tools, out) {
           await page.locator("dialog[open]").waitFor({ state: "hidden" });
         }
         const openModalities = page.locator("[data-open-modalities]");
-        if (route === "#servicios" && await openModalities.isVisible()) {
+        if (route === "#horarios" && await openModalities.isVisible()) {
           await openModalities.press("Enter");
           const dialog = page.locator("#catalog-modalities");
           await dialog.waitFor();

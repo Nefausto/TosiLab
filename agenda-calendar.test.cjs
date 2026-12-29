@@ -181,6 +181,22 @@ test("correcting a completed session updates its existing event and never create
   assert.equal(f.sent.length, 3);
 });
 
+test("deleting a completed session from the history deletes its linked event once", async () => {
+  const f = fixture();
+  const booking = await f.booking("09:00");
+  await f.settle();
+  f.setNow(Date.parse(day + "T14:00:00-03:00"));
+  assert.equal((await f.change(booking.id, "complete")).status, 200);
+  await f.settle();
+  const { google_calendar_event_id: eventId, updated_at } = f.record(booking.id, true);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal((await f.change(booking.id, "deleteHistory", { expected_updated_at: updated_at })).status, 200);
+    await f.settle();
+  }
+  assert.deepEqual(f.sent.map(payload => payload.action), ["create", "update", "delete"]);
+  assert.equal(f.sent[2].eventId, eventId);
+});
+
 test("Calendar matrix: pending and blocks skipped, confirmation once, rename persists replacement, terminal history retains IDs", async () => {
   let event = 0;
   const f = fixture(p => response(p.action === "delete" ? { ok: true, deleted: true }

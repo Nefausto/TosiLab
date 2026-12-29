@@ -1,6 +1,6 @@
 # TOSI-031: Modalidades de atención
 
-En **Servicios y packs → Lugares y tarifas**, usar **Modalidades** para crear, cambiar o desactivar una modalidad y **Por servicio** para guardar sus reglas. Casa inicia en $30.000 y A domicilio en $45.000. Gabinete aparece sin tarifa: elegir $35.000 o $40.000 antes de usarla en Agenda.
+En **Agenda → Lugares y tarifas**, usar **Modalidades** para crear, cambiar o desactivar una modalidad y **Por servicio** para guardar sus reglas. Casa inicia en $30.000 y A domicilio en $45.000. Gabinete aparece sin tarifa: elegir $35.000 o $40.000 antes de usarla en Agenda.
 
 - Un servicio puede vincularse con varias modalidades. Una tarifa específica vacía hereda la base y una duración vacía hereda la del catálogo. Cero es un valor explícito. En **Agenda → Nuevo turno**, al seleccionar la modalidad se muestran el precio sugerido y la duración; el importe acordado se puede modificar sin cambiar el catálogo. No se guarda una modalidad sin tarifa.
 - Gasto directo, costo del espacio y comisión son previsiones; no son movimientos de caja. Las franjas por modalidad se cruzan con horarios y excepciones de Agenda. Una lista de franjas específicas vacía deja cerrados todos los días para esa combinación. El traslado se reserva antes y después; se suma a la preparación posterior y se valida contra todas las reservas de la agenda, aun cuando se crearon sin modalidad.

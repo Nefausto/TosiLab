@@ -57,14 +57,17 @@ function ornaments(art, birthday) {
     art.append(sprig(1005,207,-63,5), sprig(1284,518,155,5),
       path("M798 0C857 190 1115 135 1238 304Q1266 404 1400 488V0Z", "none",ink),
       path("M898 0Q931 92 1088 137Q1232 168 1282 291Q1311 408 1400 439V396Q1348 364 1320 278Q1262 136 1107 103Q1001 77 977 0Z","none",gold),
-      path("M977 0Q1001 77 1107 103Q1262 136 1320 278Q1348 364 1400 396V376Q1364 350 1340 271Q1283 122 1112 86Q1038 66 1007 0Z","none",teal),
+      path("M977 0Q1001 77 1107 103Q1262 136 1320 278Q1348 364 1400 396V376Q1364 350 1340 271Q1283 122 1112 86Q1038 66 1007 0Z","none",teal));
+    const candle = element("g",{transform:"translate(978 438) scale(1.16) translate(-872 -421)"});
+    candle.append(
       path("M762 511V411a110 110 0 0 1 220 0v100M774 500V411a98 98 0 0 1 196 0v89",gold),
       path("M855 498v-85q15 -11 33 0v85z",gold,teal), path("M871 413v-16m0 0q-32 -15 4 -58q25 43 -4 58z",gold,gold),
       path("M820 495q53 13 105 0q-3 28 -45 36l13 13h-42l12 -13q-39 -8 -43 -36z",gold,gold));
     for(let i=0;i<13;i++) {
       const a=(190+i*14)*Math.PI/180;
-      art.append(path(`M${872+46*Math.cos(a)} ${371+46*Math.sin(a)}L${872+61*Math.cos(a)} ${371+61*Math.sin(a)}`,gold,"none",1.5));
+      candle.append(path(`M${872+46*Math.cos(a)} ${371+46*Math.sin(a)}L${872+61*Math.cos(a)} ${371+61*Math.sin(a)}`,gold,"none",1.5));
     }
+    art.append(candle);
   } else {
     art.append(sprig(1001,604,-17,8),sprig(1160,604,14,11),sprig(1218,641,53,6));
     for (const [cx,cy,rx,ry,r] of [[1076,581,123,42,-6],[1071,518,99,37,8],[1051,461,69,29,13],[1172,626,57,28,-17]]) {
@@ -80,20 +83,23 @@ function ornaments(art, birthday) {
 export function voucherArt(voucher, options = {}) {
   const birthday = options.template === "birthday";
   const color = birthday ? ink : bone, accent = birthday ? teal : aqua;
-  const svg = element("svg", { width: 1400, height: 1050, viewBox: "0 0 1400 1050", role: "img", "aria-label": "Vista previa del voucher" });
+  const svg = element("svg", { width: 1600, height: 900, viewBox: "0 0 1600 900", role: "img", "aria-label": "Vista previa del voucher" });
   const art=element("g", { "aria-hidden": "true" });
-  art.append(box(0,0,1400,1050,birthday?bone:ink));
+  art.append(box(0,0,1600,900,birthday?bone:ink));
   const defs = element("defs", {});
   const pattern = element("pattern", { id:"voucher-paper", width:67,height:59,patternUnits:"userSpaceOnUse" });
   for(let i=0;i<35;i++) pattern.append(element("circle",{cx:(i*17.3)%67,cy:(i*i*4.7)%59,r:i%4===0?1:.65,fill:birthday?ink:bone,opacity:birthday?.055:.09}));
   defs.append(pattern);
-  art.append(defs,box(0,0,1400,1050,"url(#voucher-paper)"));
-  ornaments(art,birthday);
-  art.append(box(44,44,1312,962,"none",birthday?ink:teal),path("M72 32H1328Q1328 60 1368 72V978Q1328 987 1328 1018H72Q72 987 32 978V72Q72 60 72 32Z",gold,"none",3),
-    path("M111 853H666L700 835L734 853H1289M111 863H666L700 881L734 863H1289",gold,"none",2),
-    path("M700 849l9 9 -9 9 -9 -9z",teal,teal));
-  const logo = element("image", { x:birthday?111:1170, y:birthday?106:880, width:birthday?119:108, height:birthday?103:67, href:options.logo || "/assets/logo-tosilab.webp" });
-  if (!birthday) art.append(box(1166,879,116,69,bone));
+  art.append(defs,box(0,0,1600,900,"url(#voucher-paper)"));
+  const decoration = element("g", {transform:birthday?"translate(430 0) scale(.836)":"translate(437 32) scale(.74)"});
+  ornaments(decoration,birthday);
+  art.append(decoration,box(42,42,1516,816,"none",birthday?ink:teal),
+    path("M65 30H1535Q1535 53 1570 65V835Q1535 847 1535 870H65Q65 847 30 835V65Q65 53 65 30Z",gold,"none",3),
+    path("M96 704H917L931 690L945 704H1018M96 712H917L931 726L945 712H1018",gold,"none",2),
+    path("M931 699l9 9 -9 9 -9 -9z",teal,teal));
+  const contactCenter = 1248;
+  const logo = element("image", { x:contactCenter-44, y:603, width:88, height:88, href:options.logo || "/assets/tosilab-monograma.webp" });
+  art.append(element("rect", { x:contactCenter-44,y:603,width:88,height:88,rx:7,fill:bone,stroke:gold }));
   art.append(logo);
   svg.append(art);
   const words = element("g", {}), ctx=document.createElement("canvas").getContext("2d");
@@ -105,18 +111,34 @@ export function voucherArt(voucher, options = {}) {
     overflow ||= fitted.overflow;
     fitted.lines.forEach((line,i)=>add(line,x,y+i*Math.ceil(fitted.size*1.14),fitted.size,font,c,style));
   }
-  add(birthday?"VOUCHER DE CUMPLEAÑOS":"VOUCHER DE REGALO",birthday?260:111,157,25,sans,birthday?teal:gold);
-  add(birthday?"¡Feliz":"El arte",106,birthday?390:320,birthday?122:125);
-  add(birthday?"cumple!":"de la pausa.",106,birthday?521:447,birthday?122:125);
-  if (birthday) add("Pedí un deseo",744,583,39);
-  fit(options.recipient || voucher.beneficiary_name || "Nombre del destinatario",111,birthday?614:545,birthday?590:668,2,64,32);
-  fit(voucher.service_name || (voucher.kind === "amount" ? "Voucher de regalo" : "Servicio"),birthday?744:111,birthday?674:663,birthday?510:680,2,39,23);
-  if (voucher.service_duration_minutes) add(`${voucher.service_duration_minutes} minutos`,birthday?744:111,birthday?769:754,29,sans,accent);
-  if (options.dedication) fit(options.dedication,111,birthday?730:793,birthday?600:695,birthday?4:3,birthday?28:23,birthday?18:16,serif,color,"italic");
+  const type = text(birthday?"Voucher de cumpleaños":"Voucher de regalo",96,133,31,sans,birthday?"#0a5e55":gold);
+  type.setAttribute("font-weight","700");
+  words.append(type);
+  add(birthday?"¡Feliz cumple!":"El arte de la pausa.",93,259,101);
+  fit(options.recipient || voucher.beneficiary_name || "Nombre del destinatario",96,373,900,2,63,44,sans);
+  fit(voucher.service_name || (voucher.kind === "amount" ? "Voucher de regalo" : "Servicio"),96,509,900,2,45,33,sans);
+  if (voucher.service_duration_minutes) add(`${voucher.service_duration_minutes} minutos`,96,619,34,sans,accent);
+  if (options.dedication) fit(options.dedication,96,660,910,2,27,22,sans);
   const date = iso => iso?.split("-").reverse().join("/");
-  [["EMISIÓN",date(voucher.issued_on),111,178],["VENCIMIENTO",date(voucher.expires_on)||"Sin vencimiento",326,220],["CÓDIGO",voucher.code||"Al emitir",574,380]]
-    .forEach(([label,value,x,width])=>{ add(label,x,919,19,sans,birthday?"#74532F":gold); fit(value||"—",x,959,width,1,27,19,sans); });
-  fit(options.contact ?? contact,978,982,311,1,20,13,sans);
+  [["Emisión",date(voucher.issued_on),96,250],["Vencimiento",date(voucher.expires_on)||"Sin vencimiento",402,320]]
+    .forEach(([label,value,x,width])=>{ add(label,x,757,24,sans,birthday?"#74532F":gold); fit(value||"—",x,799,width,1,36,29,sans); });
+  fit("Código: " + (voucher.code || "Al emitir"),96,837,650,1,18,15,sans,birthday?"#41535d":"#a3b4bc");
+  const contactAt = (label,y,size,weight,fill,maxLines=1) => {
+    if (!label) return;
+    const measured = (line,px) => { ctx.font = `${weight} ${px}px ${sans}`; return ctx.measureText(line).width; };
+    const fitted = fitVoucherText(label,measured,414,maxLines,size,22);
+    overflow ||= fitted.overflow;
+    fitted.lines.forEach((line,index) => words.append(element("text",{
+      x:contactCenter,y:y+index*32,"text-anchor":"middle","font-family":sans,"font-size":fitted.size,"font-weight":weight,fill
+    },line)));
+  };
+  const parts = String(options.contact ?? contact).split("·").map(part=>part.trim()).filter(Boolean);
+  const isPhone = part => /^\+?[\d ()-]{7,}$/.test(part);
+  const phone = parts.find(isPhone);
+  const other = parts.filter(part=>part!==phone).join(" · ");
+  if (parts.length) contactAt(phone?"WhatsApp":"Contacto",738,23,700,birthday?"#0a5e55":gold);
+  if (phone) contactAt(phone,787,40,700,color);
+  contactAt(other,phone?830:783,28,400,color,phone?1:2);
   svg.append(words);
   return { svg, overflow };
 }

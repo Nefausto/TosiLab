@@ -2438,6 +2438,16 @@ test("weekly totals are complete beyond the history page limit and isolated at y
     ["2030-01-04", 0], ["2030-01-05", 0], ["2030-01-06", 1]
   ]);
   assert.equal((await call("admin/history?from=2029-12-31&to=2030-01-06", null, true)).rows.length, 200);
+  const paged = number => call("admin/history?from=2029-12-31&to=2030-01-06&page=" + number, null, true);
+  const first = await paged(1), seen = [...first.rows];
+  assert.equal(first.rows.length, 20);
+  assert.equal(first.pages, Math.ceil(first.total / 20));
+  assert.equal(Object.values(first.counts).reduce((sum, count) => sum + count, 0), first.total);
+  for (let number = 2; number <= first.pages; number++) seen.push(...(await paged(number)).rows);
+  assert.equal(new Set(seen.map(row => row.id)).size, first.total);
+  assert.equal(seen.length, first.total);
+  assert.equal((await paged(9999)).page, first.pages);
+  for (const bad of ["0", "-1", "1.5", "x", ""]) assert.equal((await paged(bad)).status, 400);
   assert.deepEqual((await call("admin?week=2030-01-07", null, true)).days.map(day => day.summary.completed), [1, 0, 0, 0, 0, 0, 0]);
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });
@@ -3030,9 +3040,10 @@ test("history-undone-v16 migration preserves existing history rows when upgradin
     INSERT INTO appointment_history_old (id, day, time, status, record_type, updated_at, client_name, google_calendar_event_id)
       VALUES ('existing-session-1', '2026-12-18', '10:00', 'completed', 'booking', ${now - 86400000}, 'Sesion Preso 1', 'ev-1'),
              ('existing-session-2', '2026-12-19', '11:00', 'completed', 'booking', ${now - 43200000}, 'Sesion Preso 2', 'ev-2');
+    DROP VIEW appointment_history_visible;
     DROP TABLE appointment_history;
     ALTER TABLE appointment_history_old RENAME TO appointment_history;
-    DELETE FROM schema_migrations WHERE version = 'history-undone-v16';
+    DELETE FROM schema_migrations WHERE version IN ('history-undone-v16', 'history-deleted-v18');
   `);
   createAgenda(db, "Bearer secret-key", { now: () => now });
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version = 'history-undone-v16'").get().count, 1);
@@ -3122,6 +3133,53 @@ test("admin can correct a completed session, keeping its price, payments and a t
   assert.equal((await call("admin", { ...fix, outside_hours: true }, true)).error, "session_not_editable");
   const active = await call("admin", { ...mondayBooking, day: "2026-12-23", time: "10:00" }, true);
   assert.equal((await call("admin", { ...fix, id: active.id, day: "2026-12-23", previous_time: "10:00", expected_updated_at: undefined }, true)).error, "session_not_editable");
+});
+
+test("admin hides a past session from every reading without losing its row, unless it has payments", async () => {
+  const db = new DatabaseSync(":memory:");
+  const call = client(db, { now: () => Date.parse("2026-12-22T14:00:00-03:00") });
+  const log = async time => (await call("admin", { ...mondayBooking, action: "logSession", day: "2026-12-22", time }, true)).id;
+  const wrong = await log("09:00"), paid = await log("11:00");
+  const person = await call("admin/clients", { action: "create", first_name: "Persona", last_name: "Ficticia", communication_consent: false }, true);
+  assert.equal(person.status, 201);
+  db.prepare("UPDATE appointment_history SET client_id = ?").run(person.client.id);
+  assert.equal((await call("admin/finance", { action: "record", kind: "payment", id: "00000000-0000-4000-8000-000000000034",
+    day: "2026-12-22", booking_id: paid, amount_minor: 4500000, method: "cash" }, true)).status, 201);
+  const read = id => db.prepare("SELECT * FROM appointment_history WHERE id = ?").get(id);
+  const before = read(wrong);
+  const remove = { action: "deleteHistory", id: wrong, day: "2026-12-22", expected_updated_at: before.updated_at };
+  assert.equal((await call("admin", remove)).status, 401);
+  assert.equal((await call("admin", { ...remove, expected_updated_at: 1 }, true)).error, "booking_stale");
+  assert.equal((await call("admin", { ...remove, day: "2026-12-21" }, true)).error, "history_not_found");
+  assert.equal((await call("admin", { ...remove, id: paid, expected_updated_at: read(paid).updated_at }, true)).error, "history_has_financial_activity");
+  const active = await call("admin", { ...mondayBooking, day: "2026-12-23", time: "10:00" }, true);
+  assert.equal((await call("admin", { ...remove, id: active.id, day: "2026-12-23" }, true)).error, "history_not_found");
+  assert.deepEqual([read(wrong).deleted_at, read(paid).deleted_at], [null, null]);
+
+  assert.equal((await call("admin", remove, true)).changed, true);
+  assert.equal((await call("admin", remove, true)).changed, false);
+  const { deleted_at: deletedAt, ...kept } = read(wrong), { deleted_at: none, ...original } = before;
+  assert.equal(none, null);
+  assert.ok(deletedAt > 0);
+  assert.deepEqual(kept, original);
+  const history = await call("admin/history", null, true);
+  assert.deepEqual(history.rows.map(row => row.id).sort(), [paid, active.id].sort());
+  const week = await call("admin?week=2026-12-21", null, true);
+  assert.equal(week.days.find(item => item.day === "2026-12-22").summary.completed, 1);
+  for (const route of ["admin/clients?id=" + person.client.id, "admin/statistics?period=custom&from=2026-12-22&to=2026-12-22",
+    "admin/finance?from=2026-12-22&to=2026-12-22"]) {
+    const result = await call(route, null, true);
+    assert.equal(result.status, 200, route);
+    assert.doesNotMatch(JSON.stringify(result), new RegExp(wrong), route);
+  }
+  const { report } = await call("admin/finance?from=2026-12-22&to=2026-12-22", null, true);
+  if (report?.sessions !== undefined) assert.equal(report.sessions, 1);
+  assert.equal((await call("admin/finance", { action: "record", kind: "payment", id: "00000000-0000-4000-8000-000000000035",
+    day: "2026-12-22", booking_id: wrong, amount_minor: 100000, method: "cash" }, true)).error, "finance_target_not_found");
+  assert.equal((await call("admin", { action: "correctSession", id: wrong, day: "2026-12-22", previous_time: "09:00",
+    to_day: "2026-12-22", to_time: "10:00" }, true)).error, "session_not_editable");
+  // El horario queda libre para cargar la sesión correcta.
+  assert.ok(await log("09:00"));
 });
 
 function correctionFixture() {

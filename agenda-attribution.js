@@ -68,7 +68,7 @@ function createAttribution(database, transact) {
     WHERE subject_type = ? AND subject_id = ? AND dimension = ? ORDER BY revision DESC LIMIT 1`);
   const clientExists = database.prepare("SELECT 1 FROM agenda_clients WHERE id = ?");
   const bookingExists = database.prepare(`SELECT 1 FROM appointments WHERE id = ? AND record_type = 'booking'
-    UNION ALL SELECT 1 FROM appointment_history WHERE id = ? AND record_type = 'booking' LIMIT 1`);
+    UNION ALL SELECT 1 FROM appointment_history_visible WHERE id = ? AND record_type = 'booking' LIMIT 1`);
 
   function readCampaignResults(id, includeLocalVisits) {
     if (!targetId(id)) return invalid;
@@ -81,7 +81,7 @@ function createAttribution(database, transact) {
     ), bookings AS (
       SELECT b.id, b.status FROM matching m JOIN appointments b ON b.id = m.subject_id AND b.record_type = 'booking'
       UNION ALL
-      SELECT h.id, h.status FROM matching m JOIN appointment_history h ON h.id = m.subject_id AND h.record_type = 'booking'
+      SELECT h.id, h.status FROM matching m JOIN appointment_history_visible h ON h.id = m.subject_id AND h.record_type = 'booking'
       WHERE NOT EXISTS (SELECT 1 FROM appointments b WHERE b.id = h.id)
     ) SELECT COUNT(CASE WHEN EXISTS (SELECT 1 FROM agenda_attributions a WHERE a.subject_type = 'booking'
       AND a.subject_id = bookings.id AND a.dimension = 'booking_channel' AND a.revision = 1 AND a.evidence = 'web_turnera') THEN 1 END) AS requests,
