@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Mini Tosi: ritmo del masaje y botón «Visitar TosiLab»
+- La escena de masaje de Inicio y Enlaces respeta la velocidad del GIF original (1,44 s) y descansa 1 segundo entre ciclos. Antes corría al doble de velocidad y quedaba congelada 1,3 s.
+- En «Visitar TosiLab» el personaje aparece una sola vez por carga de página, aunque se vuelva a pasar por la tarjeta.
+- Suite Node: 160/160. Comprobado en Chrome a 1280 px con mouse y 390 px táctil. Sin despliegue.
+
 ## TOSI-034 · Edición y borrado de pagos
 - Cobros, reembolsos, descuentos, importes acordados, otros ingresos y gastos se pueden editar (fecha, importe, medio y referencia) o borrar desde «Finanzas del turno» y Finanzas. Caja, saldos e informes toman el valor corregido.
 - «Ver correcciones» muestra las últimas 100, con el valor anterior y el nuevo. Un movimiento borrado no se puede recrear por un reintento tardío.

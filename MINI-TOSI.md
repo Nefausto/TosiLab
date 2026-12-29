@@ -10,7 +10,7 @@ En el bloque inferior de redes de Inicio y Enlaces, Mini Tosi con el hueso y el 
 
 «Experiencias de quienes vinieron» muestra a la derecha al personaje asomándose y levantando el pulgar entre estrellas. La reacción dura 3 segundos y se retira sola. No reemplaza ningún enlace. Para regenerar solo esta hoja WebP transparente: `node prepare-mascot.cjs --review "<GIF original>"` con Sharp disponible.
 
-En Inicio y Enlaces, la escena de masaje permanece visible sobre «Reservá tu sesión» aunque se active la guía o el personaje lateral. Se reproduce con pausas y respeta «Ocultar personaje». En escritorio, «Cómo llegar» conserva el gesto de asomarse por el borde superior; no muestra una imagen de la ubicación anterior. La reseña de Google conserva las cinco estrellas decorativas.
+En Inicio y Enlaces, la escena de masaje permanece visible sobre «Reservá tu sesión» aunque se active la guía o el personaje lateral. Se reproduce a la velocidad del GIF original, con una pausa de 1 segundo entre ciclos, y respeta «Ocultar personaje». En escritorio, «Cómo llegar» conserva el gesto de asomarse por el borde superior; no muestra una imagen de la ubicación anterior. La reseña de Google conserva las cinco estrellas decorativas.
 
 La dirección y el enlace de «Cómo llegar» se mantienen en `business-location.cjs`. WhatsApp y «Visitar TosiLab» reutilizan la geometría y la detección del viewport de la corrección `290ba9a`, validada en iPhone antes de su publicación selectiva.
 
@@ -18,7 +18,7 @@ La dirección y el enlace de «Cómo llegar» se mantienen en `business-location
 
 Con la turnera cerrada, pasar el mouse por «Reservá tu sesión» no cambia la escena de masaje. Los gestos de señalar se usan en la guía una vez abierto el formulario.
 
-En WhatsApp, el personaje se acerca al borde del control real, simula presionarlo y se retira. En «Visitar TosiLab», pasar por la foto o por cualquier parte de la tarjeta dispara el mismo gesto, anclado al botón. En pantallas táctiles reacciona cuando el botón entra en pantalla. Los gestos nunca activan los enlaces.
+En WhatsApp, el personaje se acerca al borde del control real, simula presionarlo y se retira. En «Visitar TosiLab», pasar por la foto o por cualquier parte de la tarjeta dispara el mismo gesto, anclado al botón. En pantallas táctiles reacciona cuando el botón entra en pantalla. En «Visitar TosiLab» aparece una sola vez por carga de página. Los gestos nunca activan los enlaces.
 
 La mascota está habilitada en Inicio, Enlaces y Masajes, no en el panel privado. Abrí Enlaces para ver el saludo y las reacciones; desplegá «Reservá tu sesión» para probar la guía. Al pie, «Ocultar personaje» o «Mostrar personaje» cambia y recuerda solo esa preferencia. Con movimiento reducido, se usa un fotograma estático. Para una prueba local con Node, usar las instrucciones de AGENDA.md y una base ficticia (por ejemplo, `$env:TOSILAB_AGENDA_DB = ':memory:'`).
 
