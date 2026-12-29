@@ -252,7 +252,7 @@
       h1 { font-size:28px; }
     }
   </style>
-  <link rel="stylesheet" href="/agenda-panel.css?v=mobile-header-2">
+  <link rel="stylesheet" href="/agenda-panel.css?v=lugares-1">
 </head>
 <body>
   <div class="layout">
@@ -271,7 +271,6 @@
         <a href="#ejercicios"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 7v10m12-10v10M3 9v6m18-6v6M6 12h12M3 12h3m12 0h3"/></svg>Biblioteca de ejercicios</a>
         <a href="#planillas"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16m-10-5v10"/></svg><span class="panel-nav-item">Planillas de ejercicios<small>En desarrollo</small></span></a>
         <a href="#servicios"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 14h6"/></svg>Servicios y packs</a>
-        <a href="#modalidades"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2"/></svg>Modalidades de atención</a>
         <a href="#configuracion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6m8 4v6"/></svg>Horarios y disponibilidad</a>
         </div>
         <div class="panel-nav-group" role="group" aria-label="Comercial">
@@ -436,36 +435,9 @@
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
-        <label class="agenda-modality-filter">Modalidad <select data-agenda-modality><option value="">Todas</option><option value="unspecified">Sin especificar</option></select></label>
-        <div class="days" data-agenda-list></div>
-        <details class="week-overview" data-week-overview hidden>
-          <summary>Actividad semanal</summary>
-          <figure class="week-chart" aria-labelledby="week-chart-title">
-            <figcaption><h3 id="week-chart-title">Turnos por día</h3></figcaption>
-            <ol class="week-bars" data-week-bars></ol>
-          </figure>
-        </details>
-      </section>
-      <section id="servicios" aria-label="Servicios y packs" hidden>
-        <dl class="panel-metrics" data-catalog-metrics aria-label="Resumen del catálogo"></dl>
-        <div class="catalog-panel">
-        <div class="catalog-tools">
-          <div class="catalog-tabs" data-catalog-tabs role="group" aria-label="Tipo de servicio">
-            <button type="button" data-kind="" aria-pressed="true">Todos</button>
-            <button type="button" data-kind="massage" aria-pressed="false">Masajes</button>
-            <button type="button" data-kind="pack" aria-pressed="false">Packs</button>
-            <button type="button" data-kind="other" aria-pressed="false">Otros</button>
-          </div>
-          <div class="catalog-filters">
-            <label>Categoría <select data-catalog-category><option value="">Todas</option></select></label>
-            <label>Estado <select data-catalog-state><option value="">Sin archivar</option><option value="visible">Visibles</option><option value="hidden">Ocultos</option><option value="archived">Archivados</option></select></label>
-          </div>
-          <button type="button" data-open-modalities aria-haspopup="dialog" aria-controls="catalog-modalities">Lugares y tarifas</button>
-        </div>
-        <div class="catalog-grid" data-catalog-list></div>
-        </div>
         <dialog class="panel-dialog" id="catalog-modalities" aria-labelledby="catalog-modalities-title">
           <div class="dialog-heading"><h2 id="catalog-modalities-title">Lugares y tarifas</h2></div>
+          <p class="panel-module-status">Primero cargá el lugar y su tarifa; después habilitalo en «Por servicio». Desde ahí lo elegís en «Nuevo turno» y lo ves en Agenda, Historial y la ficha del cliente.</p>
           <div class="modality-switch" role="group" aria-label="Configuración de lugares">
             <button type="button" data-modality-mode="modalities" aria-pressed="true">Modalidades</button>
             <button type="button" data-modality-mode="rules" aria-pressed="false">Por servicio</button>
@@ -508,6 +480,36 @@
           </form>
           <p class="dialog-status" role="status" data-dialog-status></p>
         </dialog>
+        <div class="agenda-modality-tools">
+          <label class="agenda-modality-filter">Modalidad <select data-agenda-modality><option value="">Todas</option><option value="unspecified">Sin especificar</option></select></label>
+          <button type="button" data-open-modalities aria-haspopup="dialog" aria-controls="catalog-modalities">Lugares y tarifas</button>
+        </div>
+        <div class="days" data-agenda-list></div>
+        <details class="week-overview" data-week-overview hidden>
+          <summary>Actividad semanal</summary>
+          <figure class="week-chart" aria-labelledby="week-chart-title">
+            <figcaption><h3 id="week-chart-title">Turnos por día</h3></figcaption>
+            <ol class="week-bars" data-week-bars></ol>
+          </figure>
+        </details>
+      </section>
+      <section id="servicios" aria-label="Servicios y packs" hidden>
+        <dl class="panel-metrics" data-catalog-metrics aria-label="Resumen del catálogo"></dl>
+        <div class="catalog-panel">
+        <div class="catalog-tools">
+          <div class="catalog-tabs" data-catalog-tabs role="group" aria-label="Tipo de servicio">
+            <button type="button" data-kind="" aria-pressed="true">Todos</button>
+            <button type="button" data-kind="massage" aria-pressed="false">Masajes</button>
+            <button type="button" data-kind="pack" aria-pressed="false">Packs</button>
+            <button type="button" data-kind="other" aria-pressed="false">Otros</button>
+          </div>
+          <div class="catalog-filters">
+            <label>Categoría <select data-catalog-category><option value="">Todas</option></select></label>
+            <label>Estado <select data-catalog-state><option value="">Sin archivar</option><option value="visible">Visibles</option><option value="hidden">Ocultos</option><option value="archived">Archivados</option></select></label>
+          </div>
+        </div>
+        <div class="catalog-grid" data-catalog-list></div>
+        </div>
         <dialog class="panel-dialog" id="advanced-catalog" aria-labelledby="catalog-dialog-title">
           <div class="dialog-heading"><h2 id="catalog-dialog-title">Crear servicio</h2><p>Se guarda como borrador oculto.</p></div>
           <form class="catalog-editor" data-catalog-create>
@@ -807,6 +809,6 @@
       </dialog>
     </main>
   </div>
-  <script src="/agenda-admin.js?v=entrega-2"></script>
+  <script src="/agenda-admin.js?v=entrega-3"></script>
 </body>
 </html>

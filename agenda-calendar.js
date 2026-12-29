@@ -150,7 +150,7 @@ function createCalendarSync(database, config = {}) {
   const fields = `id, day, time, status, record_type, client_name, service_name_snapshot,
     service_price_mode_snapshot, service_price_snapshot, service_duration_snapshot, start_at_ms, end_at_ms, ${eventColumn}`;
   const tables = ["appointments", "appointment_history"];
-  const read = tables.map((table, index) => database.prepare(`SELECT ${fields}, ${index} AS archived
+  const read = tables.map((table, index) => database.prepare(`SELECT ${fields}, ${index} AS archived, ${index ? "deleted_at" : "NULL"} AS deleted_at
     FROM ${table} WHERE id = ? AND record_type = 'booking'`));
   const write = tables.map(table => database.prepare(`UPDATE ${table} SET ${eventColumn} = ?
     WHERE id = ? AND record_type = 'booking' AND ${eventColumn} IS ? RETURNING id`));
@@ -176,7 +176,7 @@ function createCalendarSync(database, config = {}) {
         report(id, "sync", "GCAL_INVALID_EVENT_ID", false, true);
         continue;
       }
-      const remove = deletedStatuses.has(row.status);
+      const remove = row.deleted_at != null || deletedStatuses.has(row.status);
       const action = remove ? (existing && !deleted ? "delete" : null)
         : existing && ["confirmed", "completed"].includes(row.status) ? "update"
         : canCreate && row.status === "confirmed" ? "create" : null;
@@ -212,7 +212,7 @@ function createCalendarSync(database, config = {}) {
       }
       lastSent = signature;
       // The result may have arrived after cancellation, completion, or a newer edit.
-      if (latest.status !== row.status || latest.client_name !== row.client_name) job.dirty = true;
+      if (latest.status !== row.status || latest.deleted_at !== row.deleted_at || latest.client_name !== row.client_name) job.dirty = true;
     }
   }
 

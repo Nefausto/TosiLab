@@ -239,7 +239,7 @@ function summarizeClients(database, rows, previous, period, clock, retentionMs, 
     const ids = linkedIds.slice(offset, offset + 40);
     const slots = ids.map(() => "?").join(", ");
     const prior = database.prepare(`SELECT client_id, COUNT(*) AS visits FROM (
-      SELECT client_id, day, time FROM appointment_history WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
+      SELECT client_id, day, time FROM appointment_history_visible WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
         AND record_type = 'booking' AND (updated_at IS NULL OR updated_at > ?)
       UNION ALL SELECT client_id, day, time FROM appointments a WHERE client_id IN (${slots}) AND day < ? AND status = 'completed'
         AND record_type = 'booking' AND NOT EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id)
@@ -281,7 +281,7 @@ function clientInactivity(database, period, clock, retentionMs) {
   if (through < period.from) return null;
   const nextDay = through < clock.day ? clock.dayStart(add(through, 1)) : clock.now + 1;
   const [counts] = database.prepare(`WITH completed AS (
-    SELECT h.client_id, h.day, h.time, h.start_at_ms FROM appointment_history h
+    SELECT h.client_id, h.day, h.time, h.start_at_ms FROM appointment_history_visible h
       WHERE h.status = 'completed' AND h.record_type = 'booking' AND h.client_id IS NOT NULL AND h.day <= ?
         AND (h.updated_at IS NULL OR h.updated_at > ?)
     UNION ALL
@@ -364,7 +364,7 @@ function readStatistics(database, period, clock, retentionMs) {
   // Preserve the same raw row limit before materializing snapshots and attribution.
   const [size] = database.prepare(`SELECT COUNT(*) AS count FROM (
     SELECT 1 FROM appointments WHERE day BETWEEN ? AND ?
-    UNION ALL SELECT 1 FROM appointment_history WHERE day BETWEEN ? AND ? LIMIT ?)`).all(...scope);
+    UNION ALL SELECT 1 FROM appointment_history_visible WHERE day BETWEEN ? AND ? LIMIT ?)`).all(...scope);
   if (size.count > rowLimit) return null;
   const fields = `id, day, time, status, record_type, expires, created_at, updated_at, service_id,
     service_name_snapshot, service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot, start_at_ms, end_at_ms, client_id`;
@@ -373,7 +373,7 @@ function readStatistics(database, period, clock, retentionMs) {
       EXISTS (SELECT 1 FROM appointment_history h WHERE h.id = a.id) AS duplicate
       FROM appointments a WHERE day BETWEEN ? AND ?
     UNION ALL SELECT ${fields}, 1 AS archived, 0 AS duplicate
-      FROM appointment_history WHERE day BETWEEN ? AND ? LIMIT ?)
+      FROM appointment_history_visible WHERE day BETWEEN ? AND ? LIMIT ?)
     SELECT scoped.*,
       (SELECT channel FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id = scoped.id
        AND dimension = 'booking_channel' ORDER BY revision DESC LIMIT 1) AS booking_channel,

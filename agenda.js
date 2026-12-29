@@ -500,6 +500,14 @@ function createAgenda(database, adminKey, options = {}) {
     database.exec("CREATE INDEX IF NOT EXISTS appointment_history_by_client ON appointment_history(client_id, day, time, id) WHERE client_id IS NOT NULL");
     database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(version, now());
   });
+  transact(() => {
+    const version = "history-deleted-v18";
+    if (database.prepare("SELECT 1 FROM schema_migrations WHERE version = ?").all(version).length) return;
+    database.exec("ALTER TABLE appointment_history ADD COLUMN deleted_at INTEGER DEFAULT NULL");
+    // Every listing, report and lookup reads this view, so deleted sessions stay out of all of them.
+    database.exec("CREATE VIEW appointment_history_visible AS SELECT * FROM appointment_history WHERE deleted_at IS NULL");
+    database.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(version, now());
+  });
   migrateAttribution(database, transact, now());
   migrateFinance(database, transact, now());
   migrateFollowups(database, transact, now());
@@ -553,8 +561,8 @@ function createAgenda(database, adminKey, options = {}) {
     (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointments.id) AS travel_before_minutes
     FROM appointments WHERE day = ? ORDER BY time`);
   const completedSessions = database.prepare(`SELECT id, day, time, start_at_ms, end_at_ms, prep_minutes_snapshot,
-    (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointment_history.id) AS travel_before_minutes
-    FROM appointment_history WHERE day = ? AND record_type = 'booking' AND status = 'completed'`);
+    (SELECT travel_minutes FROM agenda_booking_modalities WHERE booking_id = appointment_history_visible.id) AS travel_before_minutes
+    FROM appointment_history_visible WHERE day = ? AND record_type = 'booking' AND status = 'completed'`);
   const insert = database.prepare(`INSERT OR IGNORE INTO appointments
     (id, day, time, status, expires, origin_key, record_type, created_at, updated_at, service_id, service_name_snapshot,
      service_price_snapshot, service_price_mode_snapshot, service_duration_snapshot,
@@ -573,7 +581,7 @@ function createAgenda(database, adminKey, options = {}) {
     service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
     service_duration_snapshot, start_at_ms, end_at_ms FROM appointments`);
   const completedByDay = database.prepare(`SELECT day, COUNT(*) AS total FROM (
-    SELECT day FROM appointment_history WHERE day BETWEEN ? AND ? AND status = 'completed' AND record_type = 'booking'
+    SELECT day FROM appointment_history_visible WHERE day BETWEEN ? AND ? AND status = 'completed' AND record_type = 'booking'
     UNION ALL
     SELECT day FROM appointments WHERE day BETWEEN ? AND ? AND status = 'completed' AND record_type = 'booking'
   ) GROUP BY day`);
@@ -896,9 +904,11 @@ function createAgenda(database, adminKey, options = {}) {
       const status = url.searchParams.get("status") || "";
       const mode = url.searchParams.get("modality") || "";
       const clientQuery = url.searchParams.get("client")?.trim() || "";
+      const requestedPage = url.searchParams.get("page");
       const allowedStatuses = ["pending", "confirmed", "blocked", "completed", "cancelled", "undone", "no_show", "expired"];
       if ((from && !validDay(from)) || (to && !validDay(to)) || (from && to && from > to) ||
           service.length > 128 || mode.length > 100 || clientQuery.length > 80 ||
+          (requestedPage !== null && !/^[1-9]\d{0,5}$/.test(requestedPage)) ||
           (status && !allowedStatuses.includes(status))) return json(response, 400, { error: "filter" });
       const clauses = [];
       const params = [];
@@ -917,7 +927,7 @@ function createAgenda(database, adminKey, options = {}) {
           UNION ALL
           SELECT id, day, time, status, record_type, created_at, updated_at, service_id,
             service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
-            service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id, expires FROM appointment_history
+            service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id, expires FROM appointment_history_visible
         )`;
       const { day: today, time: currentTime } = partsAt(requestNow);
       const values = database.prepare(`WITH classified AS (
@@ -934,10 +944,17 @@ function createAgenda(database, adminKey, options = {}) {
       FROM classified WHERE bucket IS NOT NULL GROUP BY bucket`).all(requestNow, requestNow, today, currentTime, ...params);
       const summary = { completed: { total: 0, unpriced: 0 }, potential: { total: 0, unpriced: 0 } };
       for (const { bucket, total, unpriced } of values) summary[bucket] = { total, unpriced };
+      const counts = Object.fromEntries(database.prepare(`SELECT status, COUNT(*) AS count FROM ${historySource} ${where}
+        GROUP BY status`).all(...params).map(({ status: state, count }) => [state, count]));
+      const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+      const limit = requestedPage === null ? 200 : 20;
+      const pages = Math.max(1, Math.ceil(total / limit));
+      // Deleting the last row of the last page lands on the previous one.
+      const page = Math.min(Number(requestedPage ?? 1), pages);
       const rows = database.prepare(`SELECT id, day, time, status, record_type, created_at, updated_at,
         service_id, service_name_snapshot, service_price_snapshot, service_price_mode_snapshot,
         service_duration_snapshot, start_at_ms, end_at_ms, client_name, client_id FROM ${historySource} ${where}
-        ORDER BY day DESC, time DESC, id DESC LIMIT 200`).all(...params).map(row => {
+        ORDER BY day DESC, time DESC, id DESC LIMIT ? OFFSET ?`).all(...params, limit, (page - 1) * limit).map(row => {
           const interval = intervalFromRow(row);
           const duration = row.service_duration_snapshot ?? (row.start_at_ms != null && row.end_at_ms != null
             ? Math.round((Number(row.end_at_ms) - Number(row.start_at_ms)) / 60000) : null);
@@ -947,10 +964,10 @@ function createAgenda(database, adminKey, options = {}) {
         });
       const services = database.prepare(`SELECT service_id AS id, service_name_snapshot AS name FROM (
         SELECT service_id, service_name_snapshot FROM appointments
-        UNION ALL SELECT service_id, service_name_snapshot FROM appointment_history
+        UNION ALL SELECT service_id, service_name_snapshot FROM appointment_history_visible
       ) WHERE service_id IS NOT NULL GROUP BY service_id, service_name_snapshot ORDER BY name`).all();
       return json(response, 200, { rows, services, modalities: modalities.read(new URLSearchParams()).body.modalities,
-        limit: 200, summary });
+        limit, total, counts, page, pages, summary });
     }
     if (adminSettings) {
       if (get) return json(response, 200, { settings: agendaSettings(), weekly_hours: weeklyHours(), exceptions: exceptions() });
@@ -1082,7 +1099,7 @@ function createAgenda(database, adminKey, options = {}) {
     if (admin && get && url.searchParams.has("booking_edits")) {
       const bookingId = url.searchParams.get("booking_edits");
       const found = database.prepare(`SELECT 1 FROM appointments WHERE id = ? AND day = ? AND record_type = 'booking'
-        UNION ALL SELECT 1 FROM appointment_history WHERE id = ? AND day = ? AND record_type = 'booking' LIMIT 1`)
+        UNION ALL SELECT 1 FROM appointment_history_visible WHERE id = ? AND day = ? AND record_type = 'booking' LIMIT 1`)
         .all(bookingId, day, bookingId, day)[0];
       if (!found) return json(response, 404, { error: "client_not_found" });
       return json(response, 200, {
@@ -1278,7 +1295,7 @@ function createAgenda(database, adminKey, options = {}) {
           minute == null || minute % 5) return json(response, 400, { error: "slot" });
       if (packs?.visit.get(id)) return json(response, 409, { error: "pack_session" });
       const result = transactionSync(database, () => {
-        const row = database.prepare(`SELECT * FROM appointment_history WHERE id = ? AND day = ? AND time = ?
+        const row = database.prepare(`SELECT * FROM appointment_history_visible WHERE id = ? AND day = ? AND time = ?
           AND record_type = 'booking' AND status = 'completed'`).all(id, day, previousTime)[0];
         if (!row) return { error: "session_not_editable" };
         if (expectedUpdate !== undefined && expectedUpdate !== row.updated_at) return { error: "booking_stale" };
@@ -1305,6 +1322,24 @@ function createAgenda(database, adminKey, options = {}) {
       });
       if (result.changed) syncCalendar?.(id, "changed");
       return json(response, result.ok ? 200 : 409, result);
+    }
+
+    if (admin && action === "deleteHistory") {
+      if (typeof id !== "string" || !Number.isSafeInteger(input.expected_updated_at ?? 0)) return json(response, 400, { error: "input" });
+      if (packs?.visit.get(id)) return json(response, 409, { error: "pack_session" });
+      const result = transactionSync(database, () => {
+        const row = database.prepare(`SELECT status, updated_at, deleted_at FROM appointment_history
+          WHERE id = ? AND day = ? AND record_type = 'booking'`).all(id, day)[0];
+        if (!row) return { error: "history_not_found" };
+        if (row.deleted_at != null) return { ok: true, id, changed: false };
+        if ((input.expected_updated_at ?? null) !== row.updated_at) return { error: "booking_stale" };
+        if (bookingHasLedger.all(id, id, id)[0]) return { error: "history_has_financial_activity" };
+        // The row keeps its last change date: the usual retention period still removes it for good.
+        database.prepare("UPDATE appointment_history SET deleted_at = ? WHERE id = ?").run(requestNow, id);
+        return { ok: true, id, changed: true, completed: row.status === "completed" };
+      });
+      if (result.completed) syncCalendar?.(id, "changed");
+      return json(response, result.ok ? 200 : 409, result.ok ? { ok: true, id, changed: result.changed } : result);
     }
 
     if (admin && action === "renameBooking") {

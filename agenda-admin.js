@@ -324,7 +324,10 @@ async function runWithHours(task, success) {
     }
   }, success, { control });
   if (await attempt(false)) return true;
-  if (!outside || !await confirmAction("Fuera de horario", "Está fuera de tu horario de atención. ¿Guardar igual?", "Guardar igual")) return false;
+  if (!outside || !await confirmAction("Fuera de horario", "Está fuera de tu horario de atención. ¿Guardar igual?", "Guardar igual")) {
+    if (outside) showStatus("No se guardó: está fuera de tu horario de atención. Cambiá la hora o volvé a guardar y elegí «Guardar igual».", "error");
+    return false;
+  }
   return attempt(true);
 }
 
@@ -359,7 +362,7 @@ async function run(task, success, options = {}) {
       : error.message === "modality_input" ? "Revisá importes y horarios. El cierre debe ser posterior a la apertura y los minutos, múltiplos de cinco."
       : error.message === "modality_conflict" ? "El nombre ya existe o la configuración cambió. Volvé a abrir el formulario."
       : error.message === "modality_not_found" ? "La modalidad o el servicio ya no está disponible."
-      : error.message === "modality_price" ? "Definí la tarifa de esta modalidad en Servicios y packs."
+      : error.message === "modality_price" ? "Definí la tarifa de esta modalidad en Agenda → Lugares y tarifas."
       : error.message === "modality_agreement_missing" ? "El turno no tiene un importe histórico acordado para conservar."
       : error.message === "price" ? "Ingresá un precio en pesos enteros o dejalo vacío."
       : error.message === "hours" || error.message === "settings" ? "Revisá intervalos y horarios. Usá múltiplos de 5 minutos y un cierre posterior a la apertura."
@@ -369,6 +372,8 @@ async function run(task, success, options = {}) {
       : error.message === "booking_not_editable" ? "Este turno ya no está pendiente ni confirmado. Volvé a cargar la agenda."
       : error.message === "booking_stale" ? "El turno cambió en otra edición. Cerrá el formulario y volvé a abrirlo."
       : error.message === "booking_ledger_link" ? "El turno tiene movimientos registrados. Conservá su servicio y ficha para guardar."
+      : error.message === "history_has_financial_activity" ? "El turno tiene pagos o vouchers registrados. Borrá primero sus movimientos desde «Finanzas del turno»."
+      : error.message === "history_not_found" ? "El turno ya no está en el historial. Actualizá los datos."
       : error.message === "undo_has_financial_activity" ? "El turno tiene pagos o vouchers registrados y no se puede deshacer. Usá Cancelar turno."
       : error.message === "admin_note" ? "Revisá la observación administrativa. El máximo es de 500 caracteres."
       : error.message === "client_conflict" ? "La ficha o el vínculo cambió. Volvé a abrir los datos antes de guardar."
@@ -765,6 +770,7 @@ function updateManualBookingAction() {
   submit.formNoValidate = voucher;
   bookingForm.querySelector("[data-manual-service-note]").textContent = voucher
     ? "Definí su vencimiento en el siguiente paso. No ocupa un horario."
+    : bookingForm.elements.service.selectedOptions[0]?.dataset.duration ? ""
     : "Configurá la duración de los servicios sin duración en Servicios y packs.";
   if (bookingForm.elements.service.options.length > 1) submit.disabled = false;
 }
@@ -793,7 +799,7 @@ function updateBookingQuote() {
   bookingForm.querySelector("[data-booking-agreement]").hidden = !editable;
   fields.agreed_price.disabled = !editable;
   fields.agreed_price.value = editable ? price : "";
-  if (choice) quote.textContent = price === null ? "Modalidad sin tarifa. Definila en Servicios y packs."
+  if (choice) quote.textContent = price === null ? "Modalidad sin tarifa. Definila en Agenda → Lugares y tarifas."
     : duration ? bookingPrice.format(price) + " sugeridos · " + duration + " min" : "Configurá la duración del servicio.";
   bookingForm.querySelector('button[type="submit"]').disabled = choice ? !editable
     : Boolean(fields.service.value && !isVoucherSelection() && !duration);
@@ -1573,7 +1579,7 @@ function financeUI() {
 
 function voucherUI() {
   if (voucherView) return Promise.resolve(voucherView);
-  voucherModule ??= import("/agenda-vouchers-ui.js?v=8").then(module =>
+  voucherModule ??= import("/agenda-vouchers-ui.js?v=9").then(module =>
     voucherView = module.mountVouchers({ request, run, element, openDialog, showStatus, newOperationId,
       onIssued: () => document.querySelector("#horarios").hidden ? undefined : loadWeek(),
       pickClient: options => withClientUI(ui => ui.pick(options)) })
@@ -1690,8 +1696,7 @@ async function withClientUI(action) {
 }
 
 async function showSection(hash) {
-  const modalities = hash === "#modalidades";
-  const catalog = hash === "#servicios" || modalities;
+  const catalog = hash === "#servicios";
   const configuration = hash === "#configuracion";
   const history = hash === "#historial";
   const stats = hash === "#estadisticas";
@@ -1729,10 +1734,10 @@ async function showSection(hash) {
   document.querySelector("#captacion").hidden = !acquisition;
   document.querySelector("#finanzas").hidden = !finance;
   document.querySelector("#vouchers").hidden = !vouchers;
-  document.querySelector("[data-title]").textContent = deliveryTitle || (modalities ? "Modalidades de atención" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes");
+  document.querySelector("[data-title]").textContent = deliveryTitle || (vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial de turnos" : stats ? "Estadísticas" : configuration ? "Horarios y disponibilidad" : "Agenda de masajes");
   document.querySelector("[data-panel-crumb]").hidden = exercises;
   document.querySelector("[data-panel-subtitle]").hidden = exercises;
-  document.querySelector("[data-panel-location]").textContent = deliveryTitle || (modalities ? "Modalidades" : vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda");
+  document.querySelector("[data-panel-location]").textContent = deliveryTitle || (vouchers ? "Vouchers" : finance ? "Finanzas" : acquisition ? "Captación" : clients ? "Clientes" : catalog ? "Servicios y packs" : history ? "Historial" : stats ? "Estadísticas" : configuration ? "Disponibilidad" : "Agenda");
   panelTopline.hidden = false;
   refreshPanelClock();
   openBlock.hidden = outsideAgenda;
@@ -1748,6 +1753,14 @@ async function showSection(hash) {
   if (stats && login.hidden) await loadStatistics();
 }
 
+async function deleteHistory(row) {
+  if (!await confirmAction("Eliminar turno", `${row.client_name || "Sin nombre registrado"}, ${dateFormat.format(asDate(row.day))}, ${row.start_time || row.time}. Dejará de aparecer en el historial, la ficha del cliente y las estadísticas. No se puede recuperar desde el panel.`, "Eliminar")) return;
+  await run(async () => {
+    await request("", { action: "deleteHistory", id: row.id, day: row.day, expected_updated_at: row.updated_at });
+    await loadHistory();
+  }, "Turno eliminado.");
+}
+
 function historyDate(value) {
   return value ? timestampFormat.format(new Date(Number(value))) : "No disponible";
 }
@@ -1758,12 +1771,91 @@ function historyPrice(row) {
   return row.service_price_snapshot == null ? "Sin dato histórico" : bookingPrice.format(row.service_price_snapshot);
 }
 
+let historyPage = 1;
+
+function historyActions(row) {
+  const actions = element("div");
+  actions.className = "client-association history-actions";
+  actions.append(bookingClientButton(row, loadHistory), attributionButton("Atribución del turno", "booking", row.id),
+    financeButton("Finanzas del turno", "booking", row.id, row.status));
+  if (["pending", "confirmed", "completed"].includes(row.status)) actions.append(voucherButton("Canjear voucher", "booking", row.id));
+  if (row.status === "completed") {
+    const correct = element("button", "Corregir fecha y hora");
+    correct.type = "button";
+    correct.setAttribute("aria-haspopup", "dialog");
+    correct.addEventListener("click", () => openCorrection(row));
+    actions.append(correct);
+  }
+  for (const control of actions.children) control.className = "";
+  if (["completed", "cancelled", "no_show", "expired", "undone"].includes(row.status)) {
+    const remove = element("button", "Eliminar");
+    remove.type = "button";
+    remove.className = "action-danger";
+    remove.setAttribute("aria-label", `Eliminar turno de ${row.client_name || "cliente sin nombre"} del ${dateFormat.format(asDate(row.day))}, ${row.start_time || row.time}`);
+    remove.addEventListener("click", () => deleteHistory(row));
+    actions.append(remove);
+  }
+  return actions;
+}
+
+/** Abre las acciones en una fila propia, una por vez, para que la tabla quede compacta. */
+function historyActionsToggle(row, tr) {
+  const toggle = element("button", "Acciones");
+  toggle.type = "button";
+  toggle.className = "history-toggle";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-label", `Acciones del turno de ${row.client_name || "cliente sin nombre"}, ${dateFormat.format(asDate(row.day))}, ${row.start_time || row.time}`);
+  toggle.addEventListener("click", () => {
+    const opening = toggle.getAttribute("aria-expanded") === "false";
+    const open = tr.parentElement.querySelector(".history-actions-row");
+    open?.previousElementSibling.querySelector(".history-toggle").setAttribute("aria-expanded", "false");
+    open?.remove();
+    if (!opening) return;
+    const extra = element("tr");
+    extra.className = "history-actions-row";
+    const cell = element("td");
+    cell.colSpan = tr.children.length;
+    cell.append(historyActions(row));
+    extra.append(cell);
+    tr.after(extra);
+    toggle.setAttribute("aria-expanded", "true");
+  });
+  return toggle;
+}
+
+function historyPager({ page, pages, limit, total, rows }) {
+  const pager = element("div");
+  pager.className = "history-pager";
+  const first = (page - 1) * limit + 1;
+  pager.append(element("p", `${first}–${first + rows.length - 1} de ${total} ${total === 1 ? "turno" : "turnos"}`));
+  if (pages === 1) return pager;
+  const go = (label, target) => {
+    const control = element("button", label);
+    control.type = "button";
+    control.disabled = target < 1 || target > pages;
+    control.addEventListener("click", async () => {
+      const previous = historyPage;
+      historyPage = target;
+      if (!await run(loadHistory, "", { quiet: true })) { historyPage = previous; return; }
+      historyResults.scrollIntoView({ block: "start" });
+      historyResults.querySelector(".history-scroll")?.focus({ preventScroll: true });
+    });
+    return control;
+  };
+  const steps = element("div");
+  steps.append(go("Anterior", page - 1), element("span", `Página ${page} de ${pages}`), go("Siguiente", page + 1));
+  pager.append(steps);
+  return pager;
+}
+
 async function loadHistory() {
   const selected = historyFilters.elements.service.value;
   const services = historyFilters.elements.service;
   const params = new URLSearchParams(new FormData(historyFilters));
   const hasFilters = [...params.values()].some(Boolean);
+  params.set("page", historyPage);
   const result = await request("/history?" + params.toString());
+  historyPage = result.page;
   setModalityOptions(historyFilters.elements.modality, result.modalities || []);
   const formatValue = ({ total }) => total == null ? "Sin importe" : bookingPrice.format(total);
   const withoutPrice = ({ unpriced }) => unpriced === 1 ? "1 turno sin precio fijo"
@@ -1778,10 +1870,10 @@ async function loadHistory() {
     ]);
   }
   renderMetrics(document.querySelector("[data-history-metrics]"), [
-    ["history", "Resultados", result.rows.length],
-    ["confirmed", "Completados", result.rows.filter(row => row.status === "completed").length],
-    ["pending", "Pendientes", result.rows.filter(row => row.status === "pending").length],
-    ["blocked", "Cancelados", result.rows.filter(row => row.status === "cancelled").length]
+    ["history", "Resultados", result.total],
+    ["confirmed", "Completados", result.counts.completed ?? 0],
+    ["pending", "Pendientes", result.counts.pending ?? 0],
+    ["blocked", "Cancelados", result.counts.cancelled ?? 0]
   ]);
   const unique = new Map(result.services.map(item => [item.id, item.name || "Servicio sin nombre guardado"]));
   services.replaceChildren(new Option("Todos", ""), ...[...unique].map(([id, name]) => new Option(name, id)));
@@ -1820,19 +1912,7 @@ async function loadHistory() {
         cell.append(reference);
       }
       if (index === 2 && row.record_type === "booking") {
-        const association = element("div");
-        association.className = "client-association";
-        association.append(bookingClientButton(row, loadHistory), attributionButton("Atribución del turno", "booking", row.id),
-          financeButton("Finanzas del turno", "booking", row.id, row.status));
-        if (row.status === "completed") {
-          const correct = element("button", "Corregir fecha y hora");
-          correct.type = "button";
-          correct.setAttribute("aria-haspopup", "dialog");
-          correct.addEventListener("click", () => openCorrection(row));
-          association.append(correct);
-        }
-        if (["pending", "confirmed", "completed"].includes(row.status)) association.append(voucherButton("Canjear voucher", "booking", row.id));
-        cell.append(association);
+        cell.append(historyActionsToggle(row, tr));
       }
       tr.append(cell);
     });
@@ -1850,7 +1930,7 @@ async function loadHistory() {
   scroll.append(table);
   const hint = element("p", "Deslizá la tabla para ver todas las columnas.");
   hint.className = "history-scroll-hint";
-  historyResults.replaceChildren(hint, scroll, element("p", `Mostrando ${result.rows.length} registros (máximo 200).`));
+  historyResults.replaceChildren(hint, scroll, historyPager(result));
 }
 
 function inputField(labelText, name, type, value, attributes = {}) {
@@ -1988,8 +2068,6 @@ login.addEventListener("submit", event => {
     login.hidden = true;
     signOutButton.hidden = navigation.hidden = false;
     document.querySelector("[data-title]").focus();
-  }).then(ok => {
-    if (ok && location.hash === "#modalidades") openModalities();
   });
 });
 
@@ -2005,15 +2083,10 @@ navigation.addEventListener("click", event => {
   if (!link) return;
   event.preventDefault();
   if (busy) return;
-  if (link.getAttribute("aria-current") === "page") {
-    if (link.hash === "#modalidades") openModalities();
-    return;
-  }
+  if (link.getAttribute("aria-current") === "page") return;
   run(async () => {
     await showSection(link.hash);
     history.replaceState(null, "", link.hash);
-  }).then(ok => {
-    if (ok && link.hash === "#modalidades") openModalities();
   });
 });
 
@@ -2028,6 +2101,7 @@ document.querySelector("#pacientes").addEventListener("click", event => {
 
 historyFilters.addEventListener("submit", event => {
   event.preventDefault();
+  historyPage = 1;
   run(loadHistory, "Historial actualizado.");
 });
 
@@ -2049,6 +2123,7 @@ historyFilters.addEventListener("reset", event => {
   event.preventDefault();
   if (busy) return;
   for (const field of ["from", "to", "service", "status", "client", "modality"]) historyFilters.elements[field].value = "";
+  historyPage = 1;
   run(loadHistory, "Filtros limpiados.");
 });
 
@@ -2131,9 +2206,10 @@ function openModalities() {
   for (const button of modalityModes) button.disabled = true;
   openDialog(modalitiesDialog);
   run(async () => {
-    modalityState = (await request("/modalities")).modalities;
+    const [{ modalities }, { services }] = await Promise.all([request("/modalities"), request("/catalog")]);
+    modalityState = modalities;
     fillModalityChoices();
-    modalityRules.elements.service_id.replaceChildren(...currentCatalog
+    modalityRules.elements.service_id.replaceChildren(...services
       .filter(service => !service.archived && service.service_type !== "gift_card")
       .map(service => new Option(service.name, service.id)));
     submit.disabled = false;
@@ -2164,6 +2240,7 @@ modalityForm.addEventListener("submit", event => {
       active: fields.active.checked, travel_minutes: Number(fields.travel_minutes.value) });
     modalityState = existing ? modalityState.map(item => item.id === modality.id ? modality : item) : [...modalityState, modality];
     fillModalityChoices(modality.id);
+    setModalityOptions(agendaModality, modalityState);
   }, "Modalidad guardada.");
 });
 modalityRules.addEventListener("submit", event => {
@@ -2222,6 +2299,7 @@ bookingForm.addEventListener("submit", async event => {
       for (const field of ["service", "client", "modality"]) historyFilters.elements[field].value = "";
       historyFilters.elements.from.value = historyFilters.elements.to.value = day;
       historyFilters.elements.status.value = "completed";
+      historyPage = 1;
       bookingDialog.close();
       await showSection("#historial");
       history.replaceState(null, "", "#historial");

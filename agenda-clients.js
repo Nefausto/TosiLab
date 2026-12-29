@@ -83,13 +83,13 @@ function createClients(database, transact, partsAt, validDay) {
   const sessions = `WITH sessions AS (
     SELECT ${sessionColumns} FROM appointments WHERE client_id = ? AND record_type = 'booking'
     UNION ALL
-    SELECT ${sessionColumns} FROM appointment_history h WHERE client_id = ? AND record_type = 'booking'
+    SELECT ${sessionColumns} FROM appointment_history_visible h WHERE client_id = ? AND record_type = 'booking'
       AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.id = h.id)
   )`;
   function frequency(id, now, from = null, to = null) {
     const clock = partsAt(now);
     const [summary] = database.prepare(`WITH completed AS (
-      SELECT day, time, id, start_at_ms FROM appointment_history
+      SELECT day, time, id, start_at_ms FROM appointment_history_visible
       WHERE client_id = ? AND status = 'completed' AND record_type = 'booking'
       UNION ALL
       SELECT day, time, id, start_at_ms FROM appointments a
@@ -170,7 +170,8 @@ function createClients(database, transact, partsAt, validDay) {
         (expected_client_id !== null && !isId(expected_client_id))) return invalid;
     if (client_id !== null && !active(client_id)) return conflict;
     for (const table of appointmentTables) {
-      const row = database.prepare(`SELECT client_id, record_type FROM ${table} WHERE id = ?`).all(id)[0];
+      const source = table === "appointment_history" ? "appointment_history_visible" : table;
+      const row = database.prepare(`SELECT client_id, record_type FROM ${source} WHERE id = ?`).all(id)[0];
       if (!row) continue;
       if (row.record_type !== "booking" || row.client_id !== expected_client_id) return conflict;
       database.prepare(`UPDATE ${table} SET client_id = ? WHERE id = ?`).run(client_id, id);

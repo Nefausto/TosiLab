@@ -34,7 +34,7 @@ html {
 
 body {
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Arial, Helvetica, sans-serif;
   color: var(--ink);
   background: var(--paper);
   line-height: 1.6;
@@ -238,12 +238,15 @@ img {
 .hero h1 {
   max-width: 710px;
   margin: 18px 0;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 58px;
+  font-size: clamp(20px, 6.9vw, 46px);
   font-weight: 400;
-  line-height: 1.06;
+  line-height: 1.12;
   overflow-wrap: anywhere;
   letter-spacing: 0;
+}
+
+.hero h1 span {
+  display: block;
 }
 
 .hero-copy {
@@ -1392,10 +1395,6 @@ details p {
     padding: 108px 0 34px;
   }
 
-  .hero h1 {
-    font-size: 44px;
-  }
-
   .hero-proof {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-top: 22px;
@@ -1468,10 +1467,6 @@ details p {
   .hero-actions,
   .hero-actions .btn {
     width: 100%;
-  }
-
-  .hero h1 {
-    font-size: 32px;
   }
 
   .section {

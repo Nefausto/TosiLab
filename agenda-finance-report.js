@@ -19,7 +19,7 @@ function readFinanceReport(database, from, to, clock, retentionMs) {
   const sessions = database.prepare(`WITH completed AS (
     SELECT id, day, time, client_id, service_id, service_name_snapshot, service_duration_snapshot,
       service_price_snapshot, service_price_mode_snapshot
-    FROM appointment_history WHERE status = 'completed' AND record_type = 'booking' AND day BETWEEN ? AND ?
+    FROM appointment_history_visible WHERE status = 'completed' AND record_type = 'booking' AND day BETWEEN ? AND ?
       AND (updated_at IS NULL OR updated_at > ?) AND (start_at_ms IS NULL OR start_at_ms <= ?)
       AND (day < ? OR time <= ?)
     LIMIT ?
@@ -34,7 +34,7 @@ function readFinanceReport(database, from, to, clock, retentionMs) {
     (SELECT campaign_id FROM agenda_attributions WHERE subject_type = 'booking' AND subject_id = s.id AND dimension = 'campaign'
       ORDER BY revision DESC LIMIT 1) AS campaign_id,
     (c.created_at >= ? AND c.created_at < ? AND c.merged_into IS NULL AND NOT EXISTS (
-      SELECT 1 FROM appointment_history old WHERE old.client_id = s.client_id AND old.status = 'completed' AND old.record_type = 'booking'
+      SELECT 1 FROM appointment_history_visible old WHERE old.client_id = s.client_id AND old.status = 'completed' AND old.record_type = 'booking'
         AND (old.updated_at IS NULL OR old.updated_at > ?) AND (old.day, old.time, old.id) < (s.day, s.time, s.id)
     )) AS first_linked
   FROM completed s LEFT JOIN agenda_finance_accounts a ON a.booking_id = s.id AND a.recorded_at < ?

@@ -2,6 +2,23 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Eliminar turnos del Historial y «Lugares y tarifas» en Agenda
+- Historial permite eliminar turnos terminados (completados, cancelados, ausentes, vencidos o deshechos), con confirmación. Es un borrado lógico: se guarda `deleted_at` y el turno deja de verse en Historial, Agenda, Clientes, Finanzas y Estadísticas. Si tenía un evento vinculado en Google Calendar, se pide borrarlo.
+- Un turno con pagos o vouchers no se puede eliminar. El panel no ofrece recuperarlo, y la retención de 365 días sigue borrando la fila definitivamente.
+- Migración `history-deleted-v18`: agrega una columna y la vista `appointment_history_visible`, sin modificar datos existentes.
+- «Modalidades de atención» sale del menú: abría la misma pantalla que Servicios y packs. «Lugares y tarifas» pasa a Agenda, junto al filtro de modalidad, y explica dónde se usa lo que se guarda.
+- Historial muestra 20 turnos por página, y sus totales cuentan todos los resultados del filtro; antes la tabla y los totales se cortaban en 200. Cada turno tiene un botón «Acciones» que abre sus opciones en una fila.
+- Si no se confirma guardar un turno fuera de horario, el aviso explica cómo seguir. La nota sobre servicios sin duración aparece solo cuando corresponde.
+- Suite Node: 162/162; `qa-migrations.cjs`: 3/3. Sin despliegue.
+
+## Vouchers en 16:9
+- Las plantillas Clásico y Cumpleaños pasan a 1600 × 900, con textos más grandes. PNG y JPG se descargan en 3200 × 1800, sin estirarse, y el PDF sale en una hoja A4 horizontal.
+- Una dedicatoria larga puede no caber en el diseño nuevo: Agenda pide acortarla antes de exportar. No cambian la emisión, los códigos, los vencimientos ni la base.
+
+## Masajes: Arial y título más chico
+- Toda la página de Masajes usa Arial y deja de cargar Inter desde Google Fonts.
+- El título principal es más chico y queda en dos renglones, «Masajes descontracturantes / y deportivos en La Plata», de 320 a 1920 px. El texto no cambia.
+
 ## Turnera con un solo selector, mapa al pasar el mouse y Mini Tosi en «Visitar TosiLab»
 - La turnera deja un único campo para elegir el servicio, «¿Qué te interesa?», con las opciones agrupadas. Se quita «Buscar servicio».
 - El mapa de «Cómo llegar» se muestra solo con el mouse o el foco sobre la tarjeta y desaparece al salir. En pantallas táctiles aparece al entrar en pantalla y se retira solo.

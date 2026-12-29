@@ -1,5 +1,5 @@
 import { money, parseMinor, voucherReportView } from "./agenda-finance-report-ui.js?v=3";
-import { contact, templates, voucherArt } from "./agenda-voucher-art.mjs?v=1";
+import { contact, templates, voucherArt } from "./agenda-voucher-art.mjs?v=2";
 
 const path = "/vouchers";
 const states = { issued: "Emitido", partially_used: "Parcialmente utilizado", used: "Utilizado", expired: "Vencido", cancelled: "Cancelado",
@@ -272,7 +272,7 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
     display("Editar diseño del voucher", form);
   }
   function loadLogo() {
-    logoPromise ??= fetch("/assets/logo-tosilab.webp").then(response => {
+    logoPromise ??= fetch("/assets/tosilab-monograma.webp").then(response => {
       if (!response.ok) throw new Error("No se pudo cargar el logo.");
       return response.blob();
     }).then(blob => new Promise((resolve, reject) => {
@@ -290,8 +290,9 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
     picture.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
     await picture.decode();
     const canvas = element("canvas");
-    canvas.width = 2800;
-    canvas.height = 2100;
+    const { width, height } = svg.viewBox.baseVal;
+    canvas.width = width * 2;
+    canvas.height = height * 2;
     canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
     const file = await new Promise(resolve => canvas.toBlob(resolve, type === "jpg" ? "image/jpeg" : "image/png", 0.94));
     if (!file) throw new Error("No se pudo exportar el voucher.");
@@ -315,8 +316,12 @@ export function mountVouchers({ request, run, element, openDialog, showStatus, p
     if (!overflow) actions.append(button("Descargar PNG", internal(() => downloadGraphic(voucher, "png"))),
       button("Descargar JPG", internal(() => downloadGraphic(voucher, "jpg"))), button("Imprimir o guardar PDF", () => {
       document.body.classList.add("printing-voucher");
+      // Named pages are ignored inside a modal dialog, so the page is landscape only while printing.
+      const page = element("style", "@page { size: A4 landscape; margin: 12mm; }");
+      document.head.append(page);
+      window.addEventListener("afterprint", () => page.remove(), { once: true });
       try { window.print(); }
-      catch (error) { document.body.classList.remove("printing-voucher"); throw error; }
+      catch (error) { document.body.classList.remove("printing-voucher"); page.remove(); throw error; }
     }, "primary"));
     display("Vista previa para imprimir", sheet, ...(overflow ? [element("p", "Editá el diseño para que todo el texto quepa.")] : []), actions);
   }
