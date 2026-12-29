@@ -69,11 +69,16 @@
   try { enabled = localStorage.getItem(settings.storageKey) !== "off"; } catch {}
   document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
   let manifest, form, observer, field, roaming;
-  let visitPlayed = false;
   let openGreet = false, bookingStage = "", guideActive = false, guideKey = "", guideOwnsSpace = false;
   const touchVisible = new Set();
   const touchPlayed = new WeakSet();
   const images = new Map();
+  const social = disclosure && document.querySelector("[data-mascot-social]");
+  const group = document.createElement("div");
+  group.className = "mini-tosi-group";
+  group.setAttribute("aria-hidden", "true");
+  group.innerHTML = '<span class="mini-tosi-group-label">¡Seguime!</span><span class="mini-tosi-group-sprite"></span>';
+  let groupPlayer, groupVisible = false, groupRunning = false;
 
   function bindTouchCards() {
     if (!disclosure || !("IntersectionObserver" in window)) return;
@@ -110,7 +115,7 @@
         touchVisible.delete(card);
         touchPlayed.delete(card);
         clear(card);
-        if (!touch.matches) continue;
+        if (!touch.matches || card.closest("[data-mascot-social]")) continue;
         visibility.observe(card.querySelector(".visit") || card);
       }
     }
@@ -166,7 +171,7 @@
       const data = await loadFrames();
       if (token !== request) return;
       if (!data) { done?.(); return; }
-      const selected = reduced.matches && name !== "massage" ? "idle" : name;
+      const selected = reduced.matches && !["massage", "social"].includes(name) ? "idle" : name;
       const img = await sheet(selected);
       if (token !== request) return;
       if (!img) { done?.(); return; }
@@ -192,6 +197,46 @@
       next(0);
     }
     return { canvas, play, stop, clock, track: animation => { motion = animation; } };
+  }
+
+  // On touch screens one Mini Tosi below the networks lights each card with his bone.
+  function pointAt(positions = []) {
+    social.querySelectorAll(":scope > a").forEach((card, position) =>
+      card.toggleAttribute("data-mini-tosi-pointed", positions.includes(position)));
+  }
+
+  // One swing of the bone per card, from the nearest up, and a last one for all three.
+  function loopGroup(swing = 0) {
+    const cards = [[2], [1], [0], [0, 1, 2]][swing];
+    groupPlayer.play("social", {
+      onFrame: index => pointAt(index >= 2 && index <= 7 ? cards : []),
+      done: () => swing < 3 ? loopGroup(swing + 1) : groupPlayer.clock(loopGroup, 1000)
+    });
+  }
+
+  function syncGroup() {
+    if (!groupPlayer) return;
+    const active = enabled && touch.matches;
+    social.toggleAttribute("data-mini-tosi-grouped", active);
+    group.hidden = !active;
+    group.toggleAttribute("data-visible", active && groupVisible);
+    const running = active && groupVisible && !document.hidden;
+    if (running === groupRunning) return;
+    groupRunning = running;
+    if (running) loopGroup();
+    else { groupPlayer.stop(); pointAt(); }
+  }
+
+  function bindGroup() {
+    if (!social || !("IntersectionObserver" in window)) return;
+    social.append(group);
+    groupPlayer = createPlayer(group.querySelector(".mini-tosi-group-sprite"), group);
+    new IntersectionObserver(([entry]) => {
+      groupVisible = entry.isIntersecting;
+      syncGroup();
+    }, { threshold: .5 }).observe(social);
+    touch.addEventListener("change", syncGroup);
+    reduced.addEventListener("change", () => { groupPlayer.stop(); groupRunning = false; pointAt(); });
   }
 
   function park(parent = home) {
@@ -278,6 +323,7 @@
     toggle.textContent = enabled ? "Ocultar personaje" : "Mostrar personaje";
     document.documentElement.toggleAttribute("data-mini-tosi-hidden", !enabled);
     syncGuide();
+    syncGroup();
     bubble.hidden = true;
     if (!enabled || document.hidden) {
       park();
@@ -428,7 +474,6 @@
     Promise.all([loadFrames(), sheet("walk"), sheet("push")]).then(resources => {
       if (roaming !== scene) return;
       if (!resources.every(Boolean) || !contactVisible(anchor) || reduced.matches) { rest(); return; }
-      if (name === "visit") visitPlayed = true;
       canvas.hidden = false;
       walk(away, "none", () => play("push", {
         onFrame(index) {
@@ -449,7 +494,7 @@
   function react(target, name) {
     if (!enabled || document.hidden || guideOwnsSpace || reduced.matches || !name) return false;
     if (roaming?.target === target) return false;
-    if (name === "visit" && visitPlayed) return false;
+    if (name === "social" && touch.matches) return false;
     if (name === "push" || name === "visit") return playContact(target, name);
     if (name === "massage") {
       const bookingLink = target.querySelector(":scope > [data-booking-service-id]");
@@ -516,5 +561,6 @@
   }
   bind(document.querySelector("[data-booking-form]"));
   bindTouchCards();
+  bindGroup();
   resume();
 })();

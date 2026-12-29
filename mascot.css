@@ -51,7 +51,9 @@
   border-radius: 5px;
   background: url("/assets/plaza-moreno-preview.webp") no-repeat 100% 100% / 400% 400%;
   pointer-events: none;
+  visibility: hidden;
 }
+.link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview { visibility: visible; }
 @media (prefers-reduced-motion: no-preference) {
   .link:is(:hover:not([data-touch-card]), :focus-visible, [data-mascot-in-view]) > .location-preview {
     animation: mini-tosi-columns 600ms steps(4, jump-none) 4 both,
@@ -162,6 +164,47 @@
 .footer-hours .mini-tosi-toggle { margin-inline: 0; }
 .mini-tosi-toggle:focus-visible { outline: 2px solid #35c7ba; outline-offset: 2px; }
 .mini-tosi-target { box-shadow: inset 0 0 0 2px #107a74; }
+[data-mini-tosi-grouped] > a { padding-inline-end: 16px; transition: border-color .15s, background-color .15s; }
+[data-mini-tosi-grouped] > a[data-mini-tosi-pointed] { border-color: var(--gold); background-color: #17364b; }
+/* Mini Tosi rises from the line below the cards, so he never covers them. */
+.mini-tosi-group {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  inline-size: 216px;
+  block-size: 92px;
+  margin-inline: auto;
+  overflow: hidden;
+  border-block-end: 1px solid var(--line);
+  pointer-events: none;
+}
+.mini-tosi-group[hidden] { display: none; }
+.mini-tosi-group-label {
+  position: relative;
+  flex: none;
+  margin: 26px 4px 0 0;
+  padding: 4px 6px;
+  border-radius: 3px;
+  color: #081724;
+  background: #f5f8f6;
+  font-size: .8125rem;
+  font-weight: 750;
+  line-height: 1.15;
+}
+.mini-tosi-group-label::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-start: 100%;
+  border: 5px solid transparent;
+  border-inline-start-color: #f5f8f6;
+}
+.mini-tosi-group-sprite { --mini-tosi-size: 108px; flex: none; margin-block-start: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mini-tosi-group > * { translate: 0 100px; transition: translate .35s ease-out; }
+  .mini-tosi-group[data-visible] > * { translate: 0 0; }
+  .mini-tosi-group[data-visible] > .mini-tosi-group-label { transition-delay: .2s; }
+}
 @media (max-width: 600px) {
   .mini-tosi-dock, .mini-tosi-guide { --mini-tosi-size: 56px; gap: 8px; }
   .mini-tosi-massage-scene { inline-size: 110px; }

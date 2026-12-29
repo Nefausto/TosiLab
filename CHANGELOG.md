@@ -2,6 +2,19 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Turnera con un solo selector, mapa al pasar el mouse y Mini Tosi en «Visitar TosiLab»
+- La turnera deja un único campo para elegir el servicio, «¿Qué te interesa?», con las opciones agrupadas. Se quita «Buscar servicio».
+- El mapa de «Cómo llegar» se muestra solo con el mouse o el foco sobre la tarjeta y desaparece al salir. En pantallas táctiles aparece al entrar en pantalla y se retira solo.
+- En pantallas táctiles, un solo Mini Tosi se asoma debajo de las tres redes y las ilumina al levantar el hueso, sin tapar los botones, en lugar de saltar de tarjeta en tarjeta. En escritorio no cambia.
+- El servidor local entrega la imagen del mapa, que antes daba 404 solo en la vista previa.
+- Mini Tosi vuelve a empujar «Visitar TosiLab» cada vez que se pasa por la tarjeta, igual que en WhatsApp.
+- Suite Node: 160/160; `qa-agenda.cjs` y la parte de Chromium de `qa-mini-tosi-enlaces.cjs` aprobadas con Chrome. WebKit no se ejecutó. Sin despliegue.
+
+## 2026-12-29 — Publicación de TOSI-033, TOSI-034 y Mini Tosi
+- Cloudflare: versión `9c219d06-2fdb-4312-bf42-3ef22df68a24`, al 100 %, construida desde `02d1074` con Wrangler 4.171.0. Versión de retorno: `5c516768-159b-4610-a21a-cc404d11b175`.
+- Copia privada verificada antes de publicar. Después constan 18 migraciones, y los turnos, el historial y el catálogo coinciden con la copia.
+- Google Calendar real sigue sin comprobarse.
+
 ## Mini Tosi: ritmo del masaje y botón «Visitar TosiLab»
 - La escena de masaje de Inicio y Enlaces respeta la velocidad del GIF original (1,44 s) y descansa 1 segundo entre ciclos. Antes corría al doble de velocidad y quedaba congelada 1,3 s.
 - En «Visitar TosiLab» el personaje aparece una sola vez por carga de página, aunque se vuelva a pasar por la tarjeta.
