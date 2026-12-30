@@ -1,12 +1,12 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
 const { test } = require("node:test");
 const { location, fullAddress, locationPages, renderBusinessLocation } = require("./business-location.cjs");
+const { pagePath } = require("./site-pages.cjs");
 
 for (const file of locationPages) {
   test(file + " renders the current public location without relying on JavaScript", () => {
-    const source = fs.readFileSync(path.join(__dirname, file), "utf8").replaceAll("\r\n", "\n");
+    const source = fs.readFileSync(pagePath(file), "utf8").replaceAll("\r\n", "\n");
     assert.equal(source, renderBusinessLocation(source), "Regenerate public location markup");
     if (["index.html", "enlaces.html"].includes(file)) {
       assert.match(source, /class="location location-address"/);

@@ -16,6 +16,8 @@ function local(command, args, directory, env) {
 }
 local("git", ["archive", "--format=tar", "--output=" + archive, "HEAD"], __dirname);
 local("tar", ["-xf", archive, "-C", cwd], cwd);
+// The public pages are generated from HEAD with the dependencies already installed here.
+fs.symlinkSync(path.join(__dirname, "node_modules"), path.join(cwd, "node_modules"), "junction");
 const configPath = path.join(cwd, "wrangler.staging.jsonc");
 const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
 assert.equal(config.name, "tosilab-staging");

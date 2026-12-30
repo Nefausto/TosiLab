@@ -141,7 +141,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Arquitectura
 
-- Frontend: HTML, CSS y JavaScript nativos; no se encontró framework ni paquete npm.
+- Frontend: HTML, CSS y JavaScript nativos. Las páginas públicas se están pasando a Astro, que genera HTML estático ([docs/ASTRO.md](docs/ASTRO.md)).
 - Backend: Cloudflare Worker en cloudflare-worker.mjs; servidor local en serve-tosilab.js.
 - Base: SQLite de Durable Object en Cloudflare o node:sqlite local.
 - Catálogo: `booking_catalog` conserva el campo `kind` heredado y añade tipo, categoría, modalidad de precio, duración, descripciones, imagen permitida, orden, archivo y visibilidad. Las nuevas solicitudes guardan snapshots del servicio; las reservas antiguas no reciben datos inventados.
@@ -175,7 +175,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Desarrollo local
 
-No requiere instalar dependencias npm. Requiere Node.js 22.13 o posterior.
+Requiere Node.js 22.23.4 o posterior y pnpm. Ejecuta `pnpm install` la primera vez.
 
     $env:TOSILAB_AGENDA_KEY = Read-Host 'Clave de la agenda' -MaskInput
     $env:TOSILAB_RATE_LIMIT_HMAC_KEY = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
