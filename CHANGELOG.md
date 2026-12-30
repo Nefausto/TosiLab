@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Astro: Inicio y Enlaces
+- Inicio y Enlaces se generan con Astro desde un componente compartido; solo cambian su título, descripción, URL e imagen para compartir. Se eliminan `index.html` y `enlaces.html` de la raíz.
+- La portada usa WebP con PNG de respaldo en las dos páginas; antes Enlaces descargaba siempre el PNG.
+- URLs, textos y diseño no cambian. Suite Node: 162/162. Sin despliegue.
+
 ## Astro: base de herramientas
 - Se agregan Astro 7.5.3, pnpm, la verificación de tipos y el CI de GitHub. Ninguna página pasa todavía a Astro y el paquete que se publica no cambia.
 - `site-pages.cjs` indica de dónde sale cada página: de `src/pages` si ya se migró, o del HTML de la raíz. Lo usan el empaquetado, el servidor local, los tests y los scripts de QA.
