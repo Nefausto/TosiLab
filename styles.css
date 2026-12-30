@@ -235,18 +235,48 @@ img {
   text-transform: uppercase;
 }
 
+.hero .eyebrow {
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--teal);
+  border-radius: 5px;
+  color: #f5f8f6;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .hero h1 {
-  max-width: 710px;
+  max-width: 790px;
   margin: 18px 0;
-  font-size: clamp(20px, 6.9vw, 46px);
-  font-weight: 400;
-  line-height: 1.12;
+  font-size: 2.75rem;
+  font-weight: 900;
+  line-height: 1.16;
   overflow-wrap: anywhere;
   letter-spacing: 0;
+  -webkit-text-stroke: .35px currentColor;
 }
 
 .hero h1 span {
   display: block;
+}
+
+@media (max-width: 760px) {
+  .hero h1 { font-size: 2.25rem; }
+}
+
+@media (max-width: 720px) {
+  .hero h1 { font-size: 1.375rem; }
+}
+
+@media (max-width: 385px) {
+  .hero h1 { font-size: 1.25rem; }
+}
+
+@media (max-width: 360px) {
+  .hero h1 { font-size: 1.125rem; }
 }
 
 .hero-copy {

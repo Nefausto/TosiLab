@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## TOSI-017 · Contraste y negrita en la portada de Masajes
+- «Atención personalizada en La Plata» en blanco cálido, con borde turquesa fino. Titular en negrita con la misma frase y dos renglones.
+- Alcance: estilos de la portada y referencia versionada de Masajes. Sin cambios en Agenda, catálogo, rutas, animaciones ni base de datos.
+- Verificación local: 162 pruebas Node aprobadas; empaquetado Wrangler 4.171.0 en seco; Chromium (Edge) en 11 anchos de 320 a 1920 px, sin desbordamiento y con foco de teclado.
+
 ## Eliminar turnos del Historial y «Lugares y tarifas» en Agenda
 - Historial permite eliminar turnos terminados (completados, cancelados, ausentes, vencidos o deshechos), con confirmación. Es un borrado lógico: se guarda `deleted_at` y el turno deja de verse en Historial, Agenda, Clientes, Finanzas y Estadísticas. Si tenía un evento vinculado en Google Calendar, se pide borrarlo.
 - Un turno con pagos o vouchers no se puede eliminar. El panel no ofrece recuperarlo, y la retención de 365 días sigue borrando la fila definitivamente.

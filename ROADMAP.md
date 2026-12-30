@@ -316,6 +316,8 @@ Las tareas están pendientes hasta que se implementen y verifiquen. No realizar 
 
 ### TOSI-017 — Pulido visual y de experiencia de usuario
 
+- Ajuste puntual en Masajes: frase de portada en blanco cálido con borde turquesa y título en negrita, en dos renglones. Sin cambios en el panel ni en la turnera.
+
 - Las seis mejoras aprobadas se implementaron y verificaron en local. TOSI-016 conserva sus métricas y endpoint; no hubo cambios de backend ni publicación.
 - Validación: cinco anchos hasta 320 px, flujos de error y recuperación, navegación por teclado, 56 regresiones Node, Wrangler y comparación de carga. Pendientes: Safari en dispositivo físico, teclado virtual real y lector de pantalla; Lighthouse del login no entregó una medición válida. Ver [UI-PULIDO.md](docs/UI-PULIDO.md).
 
