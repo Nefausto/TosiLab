@@ -4,6 +4,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { readFileSync } = require("node:fs");
 const mascotFrames = require("./assets/mascot/frames.json");
 const { createAgenda, cleanExpiredState, nextCleanupAt, rateLimitsFromEnv } = require("./agenda.js");
+const { pagePath } = require("./site-pages.cjs");
 const { createOriginKey, withTrustedOrigin, trustedOriginHeader } = require("./origin-context.js");
 
 const key = "Bearer agenda-test";
@@ -2120,10 +2121,10 @@ test("admin password visibility control is accessible and cannot submit the logi
 });
 
 test("service booking links use catalog IDs and shared Enlaces turnera uses Masajes form", async () => {
-  const page = readFileSync("masajes.html", "utf8");
+  const page = readFileSync(pagePath("masajes.html"), "utf8");
   const links = [...page.matchAll(/data-booking-service-id="([^"]+)"/g)].map(match => match[1]);
   const script = readFileSync("script.js", "utf8");
-  const enlaces = readFileSync("index.html", "utf8");
+  const enlaces = readFileSync(pagePath("index.html"), "utf8");
   assert.equal(links.length, 0);
 
   const { services } = await client()("catalog");
@@ -2188,7 +2189,7 @@ test("optimized monogram prefers WebP while retaining the transparent PNG fallba
   assert.match(build, /"assets\/tosilab-monograma\.webp"/);
   assert.match(localServer, /\["\/assets\/tosilab-monograma\.webp", \["assets\/tosilab-monograma\.webp", "image\/webp"\]\]/);
   for (const file of ["index.html", "enlaces.html", "masajes.html", "agenda.html"]) {
-    const markup = readFileSync(file, "utf8");
+    const markup = readFileSync(pagePath(file), "utf8");
     assert.match(markup, /<source srcset="\/assets\/tosilab-monograma\.webp" type="image\/webp">/);
     assert.match(markup, /src="\/assets\/tosilab-monograma\.png(?:\?v=2)?"/);
   }
@@ -2213,13 +2214,13 @@ test("remaining large photography and logos use compact WebP assets with public 
     assert.match(localServer, new RegExp(`\\[\\"/assets/tosilab-favicon\\.${extension}\\"`));
   }
   for (const file of ["index.html", "enlaces.html", "masajes.html", "agenda.html"]) {
-    assert.match(readFileSync(file, "utf8"), /href="\/assets\/tosilab-favicon\.webp"/);
+    assert.match(readFileSync(pagePath(file), "utf8"), /href="\/assets\/tosilab-favicon\.webp"/);
   }
-  assert.match(readFileSync("masajes.html", "utf8"), /<source srcset="\/assets\/logo-tosilab\.webp" type="image\/webp">/);
+  assert.match(readFileSync(pagePath("masajes.html"), "utf8"), /<source srcset="\/assets\/logo-tosilab\.webp" type="image\/webp">/);
 });
 
 test("public brand link includes its visible text in the accessible name and admin has a local favicon", () => {
-  assert.match(readFileSync("masajes.html", "utf8"), /aria-label="TosiLab La Plata, inicio"/);
+  assert.match(readFileSync(pagePath("masajes.html"), "utf8"), /aria-label="TosiLab La Plata, inicio"/);
   assert.match(readFileSync("agenda.html", "utf8"), /<link rel="icon" type="image\/webp" href="\/assets\/tosilab-favicon\.webp">/);
   assert.match(readFileSync("agenda.html", "utf8"), /<link rel="icon" type="image\/png" href="\/assets\/tosilab-favicon\.png">/);
 });

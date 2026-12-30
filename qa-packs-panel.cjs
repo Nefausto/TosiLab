@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const { once } = require("node:events");
 const { copyFileSync, existsSync, mkdirSync, mkdtempSync } = require("node:fs");
+const { publicPages } = require("./business-location.cjs");
+const { pagePath } = require("./site-pages.cjs");
 const { createServer } = require("node:net");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
@@ -36,6 +38,7 @@ function projection() {
     mkdirSync(path.dirname(destination), { recursive: true });
     copyFileSync(path.join(__dirname, file), destination);
   }
+  for (const file of publicPages) copyFileSync(pagePath(file), path.join(dir, file));
   return dir;
 }
 

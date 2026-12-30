@@ -5,6 +5,7 @@ const { createAgenda, json, rateLimitsFromEnv, cleanExpiredState } = require("./
 const { createOriginKey } = require("./origin-context");
 const { calendarOptions } = require("./agenda-calendar");
 const { DatabaseSync } = require("node:sqlite");
+const { ensurePages, pagePath } = require("./site-pages.cjs");
 const mascot = require("./assets/mascot/frames.json");
 const adminKey = process.env.TOSILAB_AGENDA_KEY;
 const limits = rateLimitsFromEnv(process.env);
@@ -23,6 +24,7 @@ if (reviewMode) {
     [path.join(__dirname, "reorganizar.cjs"), "--staging"], { stdio: "inherit" });
   if (build.status !== 0) throw new Error("No se puede iniciar la revisión sin los enlaces externos simulados.");
 }
+if (!reviewMode) ensurePages();
 const database = adminKey
   ? new DatabaseSync(agendaPath)
   : null;
@@ -157,7 +159,7 @@ http.createServer(async (request, response) => {
 
   try {
     const [filename, type] = file;
-    let content = await readFile(path.join(staticRoot, filename));
+    let content = await readFile(reviewMode ? path.join(staticRoot, filename) : pagePath(filename));
     if (reviewMode && route === "/agenda") {
       let html = content.toString().replace(/<!-- entrega-local:(pacientes|anamnesis|planillas) -->/g,
         (_, view) => '<p><a href="/ejercicios-demo.html?vista=' + view + '">Abrir revisión con datos ficticios</a></p>');

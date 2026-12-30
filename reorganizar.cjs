@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const mascot = require("./assets/mascot/frames.json");
 const { locationPages, renderBusinessLocation } = require("./business-location.cjs");
+const { pagePath } = require("./site-pages.cjs");
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || args[0] !== "--staging")) throw new Error("Expected --staging or no arguments");
@@ -55,7 +56,7 @@ function stagingText(file, code) {
 }
 
 const locationTexts = new Map(locationPages.map(file => [
-  file, renderBusinessLocation(fs.readFileSync(path.join(__dirname, file), "utf8"))
+  file, renderBusinessLocation(fs.readFileSync(pagePath(file), "utf8"))
 ]));
 const stagingTexts = new Map();
 if (staging) {
@@ -72,13 +73,12 @@ if (staging) {
 for (const file of files) {
   const destination = path.join(output, file);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
-  const source = path.join(__dirname, file);
   if (stagingTexts.has(file)) {
     fs.writeFileSync(destination, stagingTexts.get(file));
   } else if (locationTexts.has(file)) {
     fs.writeFileSync(destination, locationTexts.get(file));
   } else {
-    fs.copyFileSync(source, destination);
+    fs.copyFileSync(path.join(__dirname, file), destination);
   }
 }
 

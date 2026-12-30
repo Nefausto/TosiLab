@@ -2,6 +2,16 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Astro: base de herramientas
+- Se agregan Astro 7.5.3, pnpm, la verificación de tipos y el CI de GitHub. Ninguna página pasa todavía a Astro y el paquete que se publica no cambia.
+- `site-pages.cjs` indica de dónde sale cada página: de `src/pages` si ya se migró, o del HTML de la raíz. Lo usan el empaquetado, el servidor local, los tests y los scripts de QA.
+- Suite Node: 162/162. Sin despliegue.
+
+## 2026-12-29 — Publicación del borrado de Historial, vouchers 16:9 y Masajes en Arial
+- Cloudflare: versión `9c185fa0-fb06-41f6-a8f1-73689556ab00`, construida desde `b1c9a09` con Wrangler 4.171.0. Versión de retorno: `9c219d06-2fdb-4312-bf42-3ef22df68a24`.
+- Copia privada verificada antes de publicar. Después constan 19 migraciones, con los mismos datos de turnos, historial y catálogo.
+- Google Calendar no está agendando los turnos en producción. La causa no está identificada.
+
 ## Eliminar turnos del Historial y «Lugares y tarifas» en Agenda
 - Historial permite eliminar turnos terminados (completados, cancelados, ausentes, vencidos o deshechos), con confirmación. Es un borrado lógico: se guarda `deleted_at` y el turno deja de verse en Historial, Agenda, Clientes, Finanzas y Estadísticas. Si tenía un evento vinculado en Google Calendar, se pide borrarlo.
 - Un turno con pagos o vouchers no se puede eliminar. El panel no ofrece recuperarlo, y la retención de 365 días sigue borrando la fila definitivamente.
