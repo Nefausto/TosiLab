@@ -5,4 +5,4 @@ import type { Business } from "../types/business";
 // business-location.cjs is also used by the panel, the packaging step and the tests: it stays the only source.
 // Builds always run from the repository root.
 const require = createRequire(join(process.cwd(), "astro.config.mjs"));
-export const { location } = require("./business-location.cjs") as Business;
+export const { location, fullAddress, embedUrl } = require("./business-location.cjs") as Business;

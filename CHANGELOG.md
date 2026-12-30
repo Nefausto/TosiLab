@@ -2,6 +2,11 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Astro: Masajes
+- Masajes se genera con Astro, con una sección por componente y sus listas de textos en `src/data/masajes.ts`. Se elimina `masajes.html` de la raíz.
+- `script.js` se carga con `defer`, igual que en Inicio y Enlaces.
+- URL, textos, datos para buscadores y diseño no cambian. Suite Node: 162/162. Sin despliegue.
+
 ## Astro: Inicio y Enlaces
 - Inicio y Enlaces se generan con Astro desde un componente compartido; solo cambian su título, descripción, URL e imagen para compartir. Se eliminan `index.html` y `enlaces.html` de la raíz.
 - La portada usa WebP con PNG de respaldo en las dos páginas; antes Enlaces descargaba siempre el PNG.

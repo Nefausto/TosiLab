@@ -141,7 +141,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Arquitectura
 
-- Frontend: HTML, CSS y JavaScript nativos. Las páginas públicas se están pasando a Astro, que genera HTML estático ([docs/ASTRO.md](docs/ASTRO.md)).
+- Frontend: HTML, CSS y JavaScript nativos. Inicio, Enlaces y Masajes usan Astro, que genera HTML estático ([docs/ASTRO.md](docs/ASTRO.md)).
 - Backend: Cloudflare Worker en cloudflare-worker.mjs; servidor local en serve-tosilab.js.
 - Base: SQLite de Durable Object en Cloudflare o node:sqlite local.
 - Catálogo: `booking_catalog` conserva el campo `kind` heredado y añade tipo, categoría, modalidad de precio, duración, descripciones, imagen permitida, orden, archivo y visibilidad. Las nuevas solicitudes guardan snapshots del servicio; las reservas antiguas no reciben datos inventados.
@@ -156,10 +156,10 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Estructura
 
-    src/pages/                 Páginas de Astro: Inicio y Enlaces
+    src/pages/                 Páginas de Astro: Inicio, Enlaces y Masajes
     src/components/enlaces/    Contenido compartido por Inicio y Enlaces
     site-pages.cjs             Genera y ubica el HTML de cada página
-    masajes.html               Servicios, packs, turnos y ubicación
+    src/components/masajes/    Secciones de Masajes: servicios, packs, turnos y ubicación
     styles.css                 Estilos principales
     script.js                  Navegación, turnera y contenidos
     agenda.html                Panel administrativo

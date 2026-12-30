@@ -1,0 +1,54 @@
+---
+import { whatsapp } from "../../data/contact";
+---
+<section class="section booking" id="turnos">
+  <div class="booking-copy reveal">
+    <span class="section-kicker">Turnos · La Plata</span>
+    <h2>Coordiná tu turno</h2>
+    <p>Elegí un masaje y un día para ver los horarios libres. La confirmación se coordina por WhatsApp.</p>
+    <div class="booking-note">
+      <strong>Horarios de atención</strong>
+      <span data-public-hours>Consultá los horarios disponibles al elegir una fecha.</span>
+    </div>
+  </div>
+  <form class="booking-form" data-booking-form>
+    <p class="form-note" data-booking-categories hidden></p>
+    <label>
+      ¿Qué te interesa?
+      <select name="service" required>
+        <option value="" selected disabled>Elegí una opción</option>
+      </select>
+    </label>
+    <p class="form-note" data-booking-duration hidden></p>
+    <div class="form-row" data-booking-schedule>
+      <label>
+        Día
+        <input type="date" name="date">
+      </label>
+      <label>
+        Horario disponible
+        <select name="time" disabled>
+          <option value="">Elegí primero un día</option>
+        </select>
+      </label>
+    </div>
+    <label>
+      Nombre (obligatorio)
+      <input type="text" name="name" autocomplete="given-name" maxlength="80" placeholder="Tu nombre" required pattern=".*\S.*">
+    </label>
+    <label>
+      Observación sobre la reserva (opcional)
+      <select name="notes">
+        <option value="">Sin observaciones</option>
+        <option value="confirm_time">Quiero coordinar el horario</option>
+        <option value="arrival">Quiero consultar cómo llegar</option>
+        <option value="reschedule">Quiero consultar cómo reprogramar</option>
+      </select>
+    </label>
+    <button class="btn btn-primary full" type="submit">Consultar por WhatsApp</button>
+    <p class="form-note"><strong>Medios de pago:</strong> efectivo y transferencia.</p>
+    <p class="form-note">Usamos tu nombre y los datos de la reserva para coordinar el turno. Al continuar, se abre WhatsApp. No incluyas información de salud.</p>
+    <p class="form-note" role="status" data-booking-note>El turno se confirma por WhatsApp.</p>
+    <a class="form-note" href={whatsapp()}>Consultar sin elegir horario</a>
+  </form>
+</section>

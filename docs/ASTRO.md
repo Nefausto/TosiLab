@@ -15,6 +15,8 @@ Las páginas se vuelven a generar solo si cambió una de sus fuentes. No hace fa
 | `pages/` | Una por URL. Solo arma la página y define su título y descripción |
 | `layouts/SiteLayout.astro` | `<head>` común: SEO, Open Graph, íconos y scripts |
 | `components/enlaces/` | Página compartida por Inicio y Enlaces |
+| `components/masajes/` | Secciones propias de Masajes |
+| `components/sitio/` | Encabezado, pie y redes flotantes |
 | `components/ui/` | Piezas reutilizables |
 | `data/` | Contacto, redes y textos en forma de lista |
 | `types/` | Interfaces compartidas. Las `Props` de un solo componente quedan en ese componente, donde Astro las lee |
@@ -33,7 +35,7 @@ Al cambiar `script.js`, `mascot.js` o un CSS, las páginas de Astro actualizan s
 | `pnpm build` | Arma `.cloudflare-public` |
 
 ## Al publicar
-Desde que haya una página en `src/pages`, la copia limpia que se publica necesita `pnpm install --frozen-lockfile` antes de `node reorganizar.cjs`.
+La copia limpia que se publica necesita `pnpm install --frozen-lockfile` antes de `node reorganizar.cjs`.
 
 ## Generación en paralelo
 Los tests corren en paralelo y `.site-build.lock` evita que dos procesos generen a la vez. Es un archivo SQLite vacío que se usa solo como candado: si un proceso se corta, el sistema lo libera. Que el archivo siga ahí es normal.

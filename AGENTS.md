@@ -3,7 +3,7 @@
 Reglas para agentes y colaboradores. Acá va solo lo que no se deduce leyendo el código. Para entender el proyecto (qué es, cómo fluye un turno, mapa de archivos, cómo levantarlo) leé [docs/GUIA.md](docs/GUIA.md).
 
 ## En una línea
-Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos; las páginas públicas se están pasando a Astro, que solo genera HTML estático ([docs/ASTRO.md](docs/ASTRO.md)). Dependencias con pnpm. En producción corre en un Cloudflare Worker con un Durable Object SQLite; en local, con `serve-tosilab.js` (Node 22.23.4 o posterior, `node:sqlite`).
+Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos; Astro genera el HTML estático de Inicio, Enlaces y Masajes ([docs/ASTRO.md](docs/ASTRO.md)). Dependencias con pnpm. En producción corre en un Cloudflare Worker con un Durable Object SQLite; en local, con `serve-tosilab.js` (Node 22.23.4 o posterior, `node:sqlite`).
 
 ## Cuándo un cambio está hecho
 - `bash scripts/check.sh` pasa. Corre todos los `*.test.cjs` en unos 4 s. El Stop hook lo ejecuta solo al terminar cada turno si hay cambios de código; si falla, seguí hasta arreglarlo.

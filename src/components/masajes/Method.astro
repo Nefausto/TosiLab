@@ -1,0 +1,20 @@
+---
+import SectionIntro from "../ui/SectionIntro.astro";
+import { steps } from "../../data/masajes";
+---
+<section class="diagnosis section" id="metodo">
+  <SectionIntro wide
+    kicker="El diferencial"
+    title="No es “un masaje y listo”. Es una sesión pensada para lo que te pasa hoy."
+    text="Antes de empezar, acordamos qué zonas preferís trabajar y con qué intensidad. Durante el masaje, podés pedir que ajuste la presión o que paremos."
+  />
+  <div class="method-grid">
+    {steps.map(({ title, text }, index) => (
+      <article class="method-card reveal">
+        <span>{String(index + 1).padStart(2, "0")}</span>
+        <h3>{title}</h3>
+        <p>{text}</p>
+      </article>
+    ))}
+  </div>
+</section>
