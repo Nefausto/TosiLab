@@ -1,0 +1,55 @@
+---
+// Inicio and Enlaces share this whole page; only their metadata differs.
+import styles from "../../styles/enlaces.css?raw";
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import { facebook, googleReview, instagram, instagramReviews, tiktok, whatsapp } from "../../data/contact";
+import { location } from "../../lib/business";
+import type { PageMeta } from "../../types/page";
+import Logo from "../ui/Logo.astro";
+import BookingDisclosure from "./BookingDisclosure.astro";
+import Icons from "./Icons.astro";
+import LinkCard from "./LinkCard.astro";
+import WebsiteCard from "./WebsiteCard.astro";
+
+type Props = PageMeta;
+
+const profiles = [
+  { href: tiktok, icon: "tiktok", name: "TikTok" },
+  { href: instagram, icon: "instagram", name: "Instagram" },
+  { href: whatsapp(), icon: "chat", name: "WhatsApp" },
+  { href: facebook, icon: "facebook", name: "Facebook" }
+];
+const follow = [
+  { href: instagram, icon: "instagram", title: "Seguime en Instagram", detail: "Conocé más de TosiLab." },
+  { href: tiktok, icon: "tiktok", title: "Encontrame en TikTok", detail: "Seguí a @tosi.lab." },
+  { href: facebook, icon: "facebook", title: "Seguime en Facebook", detail: "Tosilab.ok" }
+];
+---
+<SiteLayout {...Astro.props}>
+<style is:inline slot="styles" set:html={styles}></style>
+<Icons />
+<main>
+<header>
+<Logo class="avatar" size={106} />
+<h1>Tosi<span>Lab</span></h1>
+<p class="intro">Un espacio para volver a sentirte bien.</p>
+<div class="location location-address"><svg width="16" height="16" aria-hidden="true"><use href="#pin"/></svg><span data-business-address>{location.streetAddress}</span></div>
+<nav class="socials" aria-label="Redes sociales">{profiles.map(({ href, icon, name }) => <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${name} de TosiLab`}><svg aria-hidden="true"><use href={"#" + icon}/></svg></a>)}</nav>
+</header>
+<div class="mini-tosi-massage-scene" aria-hidden="true"></div>
+<nav class="links" aria-label="Enlaces principales">
+<BookingDisclosure />
+<LinkCard data-mini-tosi-whatsapp="" href={whatsapp("Hola, quiero consultar por un masaje.")} icon="chat" title="Hablemos por WhatsApp" detail="Consultas y atención personalizada." />
+</nav>
+<WebsiteCard />
+<nav class="links" aria-label="Ubicación y experiencias">
+<LinkCard primary href={googleReview} icon="star" title="Dejá tu reseña en Google" detail="Contá cómo fue tu experiencia en TosiLab."><span class="review-stars" aria-hidden="true"></span></LinkCard>
+<LinkCard data-business-map="" href={location.mapUrl} icon="pin" title="Cómo llegar" detail={location.streetAddress} address><span class="location-preview" aria-hidden="true"></span></LinkCard>
+<LinkCard data-mascot-review="" href={instagramReviews} icon="star" title="Experiencias de quienes vinieron" detail="Leé las reseñas en Instagram." />
+</nav>
+<nav class="links" data-mascot-social aria-label="Más redes de TosiLab" style="margin-top:24px">
+{follow.map(card => <LinkCard {...card}><span class="mini-tosi-social-label" aria-hidden="true">¡Seguime!</span></LinkCard>)}
+</nav>
+<footer>Tosi<span>Lab</span> · Alivio, recuperación y bienestar.</footer>
+</main>
+</SiteLayout>

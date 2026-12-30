@@ -1,0 +1,5 @@
+---
+interface Props { name?: "tosilab-monograma" | "logo-tosilab"; class: string; size: number }
+const { name = "tosilab-monograma", class: className, size } = Astro.props;
+---
+<picture class="logo-picture"><source srcset={`/assets/${name}.webp`} type="image/webp"><img class={className} src={`/assets/${name}.png?v=2`} alt="" width={size} height={size} loading="lazy"></picture>

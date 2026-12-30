@@ -1,0 +1,656 @@
+:root {
+  color-scheme: dark;
+  --bg: #081724;
+  --card: #10283b;
+  --line: #365065;
+  --gold: #d8aa62;
+  --sand: #aa8c6b;
+  --teal: #35c7ba;
+  --text: #f5f8f6;
+  --muted: #beccd5;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 100svh;
+}
+body:before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 0%, #aa8c6b20, transparent 40%), linear-gradient(#ffffff03 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff03 1px, transparent 1px);
+  background-size:
+    auto,
+    44px 44px,
+    44px 44px;
+  mask-image: linear-gradient(#000, transparent 90%);
+}
+main {
+  position: relative;
+  width: min(100% - 40px, 460px);
+  margin: 0 auto;
+  padding: 56px 0 24px;
+}
+header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+.avatar {
+  width: 106px;
+  height: 106px;
+  border-radius: 50%;
+  padding: 5px;
+  border: 1px solid var(--sand);
+  object-fit: contain;
+  background: #ffffff;
+  box-shadow: 0 0 45px #aa8c6b22;
+}
+h1 {
+  font-size: 28px;
+  letter-spacing: 0;
+  margin: 15px 0 4px;
+  font-weight: 750;
+}
+h1 span {
+  color: var(--gold);
+}
+.intro {
+  font-size: 15px;
+  color: var(--muted);
+  margin: 0;
+}
+.location {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 10px;
+}
+.socials {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 19px;
+}
+.socials a {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  transition: 0.2s;
+}
+svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 5px;
+}
+.links {
+  display: grid;
+  gap: 12px;
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 78px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  transition:
+    transform 0.2s,
+    border-color 0.2s,
+    background 0.2s;
+}
+.link:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+  background: #17364b;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #1c3b50;
+  color: var(--gold);
+}
+.link strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+}
+.link small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.primary {
+  border-color: #aa8c6b;
+  background: linear-gradient(115deg, #aa8c6b19, #10283b);
+}
+.primary .icon {
+  color: #151b21;
+  background: var(--gold);
+}
+.website {
+  display: block;
+  overflow: hidden;
+  margin: 24px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  transition: border-color 0.2s;
+}
+.website:hover {
+  border-color: var(--gold);
+}
+.photo {
+  height: 150px;
+  background:
+    linear-gradient(0deg, #10283b, transparent 75%),
+    image-set(url("/assets/tosilab-masaje-portada.webp") type("image/webp"), url("/assets/tosilab-masaje-portada.png?v=2") type("image/png")) center 82% / cover;
+}
+.website-copy {
+  padding: 0 22px 23px;
+}
+.eyebrow {
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  margin: 0 0 7px;
+}
+.website h2 {
+  font-size: 27px;
+  letter-spacing: 0;
+  margin: 0 0 8px;
+}
+.website p:not(.eyebrow) {
+  font-size: 15px;
+  color: var(--muted);
+  margin: 0 0 17px;
+}
+.tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.tags span {
+  font-size: 12px;
+  border: 1px solid var(--line);
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: #c9d2df;
+}
+.visit {
+  display: block;
+  text-align: center;
+  background: var(--gold);
+  color: #17202c;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 750;
+}
+footer {
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 28px 0 0;
+}
+footer span {
+  color: var(--gold);
+}
+@media (max-width: 480px) {
+  main {
+    padding-top: 32px;
+    width: calc(100% - 32px);
+  }
+  .photo {
+    height: 135px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+.socials a {
+  width: 44px;
+  height: 44px;
+  transition:
+    color 0.18s ease-out,
+    border-color 0.18s ease-out,
+    background-color 0.18s ease-out;
+}
+.link {
+  transition:
+    border-color 0.18s ease-out,
+    background-color 0.18s ease-out,
+    color 0.18s ease-out;
+}
+.link:hover {
+  transform: none;
+}
+.website {
+  transition: border-color 0.18s ease-out;
+}
+.socials a:focus-visible,
+.link:focus-visible,
+.website:focus-visible {
+  border-color: var(--gold);
+}
+@media (hover: hover) and (pointer: fine) {
+  .socials a:hover {
+    color: var(--gold);
+    border-color: var(--gold);
+  }
+  .link:hover,
+  .website:hover {
+    border-color: var(--gold);
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  a.link:hover {
+    border-color: var(--line);
+    background: var(--card);
+  }
+  .website:hover:not(:focus-visible) {
+    border-color: var(--line);
+  }
+}
+:is(.socials a, a.link, .visit) {
+  position: relative;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes link-shine {
+    to {
+      transform: translate(100%, 100%);
+    }
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.socials a, a.link):hover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(135deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
+    transform: translate(-100%, -100%);
+    animation: link-shine 0.18s ease-out forwards;
+  }
+}
+.link.booking-link {
+  border-color: var(--teal);
+  background: linear-gradient(115deg, rgba(53, 199, 186, 0.17), var(--card));
+  box-shadow: 0 0 16px rgba(53, 199, 186, 0.14);
+}
+.booking-link .icon {
+  background: var(--teal);
+  color: #081724;
+}
+.link.booking-link:is(:focus-visible, :active) {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 1px var(--teal);
+}
+@media (hover: hover) and (pointer: fine) {
+  .link.booking-link:hover {
+    border-color: var(--teal);
+  }
+}
+.booking-disclosure summary {
+  position: relative;
+  overflow: hidden;
+  list-style: none;
+  cursor: pointer;
+}
+.booking-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.booking-disclosure summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+.booking-chevron {
+  margin-left: auto;
+  flex: none;
+  color: var(--teal);
+}
+.booking-disclosure[open] .booking-chevron {
+  transform: rotate(180deg);
+}
+.booking-panel {
+  position: relative;
+  overflow: hidden;
+  color-scheme: light;
+  margin-top: 10px;
+  padding: 18px;
+  border: 1px solid #107a74;
+  border-radius: 8px;
+  background: #f5f8f6;
+  color: #081724;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .booking-chevron {
+    transition: transform 0.18s ease-out;
+  }
+  .booking-disclosure[open] summary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 32%, rgba(53, 199, 186, 0.4) 50%, transparent 68%);
+    animation: booking-sweep 0.72s ease-out both;
+  }
+  @keyframes booking-sweep {
+    from {
+      transform: translateX(-110%);
+    }
+    to {
+      transform: translateX(110%);
+    }
+  }
+  .booking-disclosure[open] .booking-panel {
+    transform-origin: top center;
+    animation: booking-open 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes booking-open {
+    from {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+      box-shadow: 0 0 24px rgba(53, 199, 186, 0.5);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      box-shadow: 0 0 8px rgba(53, 199, 186, 0.12);
+    }
+  }
+  .booking-disclosure[open] .booking-panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(135deg, transparent 36%, rgba(53, 199, 186, 0.16) 45%, rgba(255, 255, 255, 0.48) 50%, transparent 62%);
+    background-size: 250% 250%;
+    animation: booking-panel-shine 0.85s 0.14s ease-out both;
+  }
+  @keyframes booking-panel-shine {
+    from {
+      background-position: 100% 100%;
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    to {
+      background-position: 0 0;
+      opacity: 0;
+    }
+  }
+  .booking-disclosure[open] .booking-form > :is(label, .form-row, button) {
+    animation: booking-field 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: var(--field-delay, 35ms);
+  }
+  .booking-panel .booking-form > :nth-child(2) {
+    --field-delay: 70ms;
+  }
+  .booking-panel .booking-form > :nth-child(3) {
+    --field-delay: 105ms;
+  }
+  .booking-panel .booking-form > :nth-child(4) {
+    --field-delay: 140ms;
+  }
+  .booking-panel .booking-form > :nth-child(5) {
+    --field-delay: 175ms;
+  }
+  .booking-panel .booking-form > button {
+    --field-delay: 210ms;
+  }
+  @keyframes booking-field {
+    from {
+      opacity: 0.35;
+      transform: translateY(7px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .booking-disclosure::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow: clip;
+      transition:
+        height 0.38s cubic-bezier(0.2, 0.75, 0.25, 1),
+        content-visibility 0.38s allow-discrete;
+    }
+    .booking-disclosure[open]::details-content {
+      height: auto;
+    }
+  }
+}
+.booking-panel button,
+.booking-panel input,
+.booking-panel select,
+.booking-panel textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #8797a2;
+  border-radius: 6px;
+  background: #fff;
+}
+.booking-panel :is(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid #107a74;
+  outline-offset: 2px;
+}
+.booking-panel [data-booking-source],
+.booking-panel [data-booking-form] a.form-note {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.booking-panel .booking-form,
+.booking-panel .form-row,
+.booking-panel label {
+  display: grid;
+  gap: 10px;
+}
+.booking-panel .form-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.booking-panel [hidden] {
+  display: none;
+}
+.booking-panel input,
+.booking-panel select,
+.booking-panel textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+}
+.booking-panel .booking-form button {
+  min-height: 44px;
+  background: #35c7ba;
+  font-weight: 700;
+}
+:is(.booking-panel .booking-form button[type="submit"]:enabled, .visit) {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(135deg, #35c7ba, #7ff0df);
+  box-shadow:
+    0 0 0 0 rgba(53, 199, 186, 0.55),
+    0 18px 44px rgba(53, 199, 186, 0.34);
+  color: #081724;
+}
+.booking-panel .booking-form button[type="submit"] {
+  overflow: hidden;
+}
+.website .visit {
+  overflow: visible;
+  box-shadow: inset 0 0 0 1px #fffd;
+}
+.visit-label {
+  position: relative;
+  z-index: 1;
+}
+.visit-shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.website:active .visit {
+  outline: 2px solid #107a74;
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .visit {
+    animation: booking-cta-glow 2.4s ease-in-out infinite;
+  }
+  .visit-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 34%, rgba(255, 255, 255, 0.42) 48%, transparent 62%);
+    animation: booking-cta-shine 3.2s ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .booking-panel .booking-form button[type="submit"]:enabled {
+    animation: booking-cta-glow 2.4s ease-in-out infinite;
+  }
+  .booking-panel .booking-form button[type="submit"]:enabled::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -7px;
+    border-radius: 12px;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(53, 199, 186, 0.46), transparent 68%);
+    filter: blur(8px);
+    animation: booking-cta-aura 2.4s ease-in-out infinite;
+  }
+  .booking-panel .booking-form button[type="submit"]:enabled::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 34%, rgba(255, 255, 255, 0.42) 48%, transparent 62%);
+    animation: booking-cta-shine 3.2s ease-in-out infinite;
+  }
+  @keyframes booking-cta-glow {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 0 rgba(53, 199, 186, 0.45),
+        0 18px 44px rgba(53, 199, 186, 0.32);
+    }
+    50% {
+      box-shadow:
+        0 0 0 10px rgba(53, 199, 186, 0),
+        0 22px 54px rgba(53, 199, 186, 0.5);
+    }
+  }
+  @keyframes booking-cta-aura {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(0.98);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+  }
+  @keyframes booking-cta-shine {
+    0%,
+    42% {
+      transform: translateX(-130%);
+    }
+    58%,
+    100% {
+      transform: translateX(130%);
+    }
+  }
+}
+.booking-panel [role="status"]:empty {
+  display: none;
+}
+.booking-panel .form-note {
+  font-size: 14px;
+  margin: 0;
+}
+.booking-panel a {
+  color: #107a74;
+  text-decoration: underline;
+}
+@media (max-width: 420px) {
+  .booking-panel .form-row {
+    grid-template-columns: 1fr;
+  }
+}
+.photo {
+  background-image:
+    linear-gradient(0deg, #10283b, transparent 75%),
+    image-set(url("/assets/tosilab-masaje-portada.webp") type("image/webp"), url("/assets/tosilab-masaje-portada.png?v=2") type("image/png"));
+}
+.location-address {
+  max-width: 100%;
+  justify-content: center;
+  text-align: start;
+  line-height: 1.35;
+}
+.location-address svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.logo-picture {
+  display: contents;
+}

@@ -156,8 +156,9 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Estructura
 
-    index.html                 Enlaces y turnera compacta
-    enlaces.html               Copia de la página de enlaces
+    src/pages/                 Páginas de Astro: Inicio y Enlaces
+    src/components/enlaces/    Contenido compartido por Inicio y Enlaces
+    site-pages.cjs             Genera y ubica el HTML de cada página
     masajes.html               Servicios, packs, turnos y ubicación
     styles.css                 Estilos principales
     script.js                  Navegación, turnera y contenidos

@@ -7,7 +7,7 @@ TosiLab ofrece masajes en La Plata. El proyecto tiene tres partes:
 
 | Parte | Para quién | Archivos de entrada |
 | --- | --- | --- |
-| Página de enlaces | Público. Contacto, redes y turnera desplegable | `index.html`, `enlaces.html` |
+| Página de enlaces | Público. Contacto, redes y turnera desplegable | `src/pages/index.astro`, `src/pages/enlaces.astro` |
 | Página de masajes | Público. Servicios, packs, reseñas, ubicación y solicitud de turno | `masajes.html`, `script.js` |
 | Panel privado (Agenda) | Fausto. Turnos, historial, catálogo, horarios, clientes, finanzas, vouchers y estadísticas | `agenda.html`, `agenda-admin.js`, `agenda-*-ui.js` |
 
@@ -40,7 +40,7 @@ Ejemplo: Ana pide un masaje de cuerpo completo (60 min) para el jueves a las 18:
 
 | Área | Archivos |
 | --- | --- |
-| Sitio público | `index.html`, `enlaces.html`, `masajes.html`, `script.js`, `styles.css` |
+| Sitio público | `src/` (Inicio y Enlaces, ver [ASTRO.md](ASTRO.md)), `masajes.html`, `script.js`, `styles.css` |
 | Panel | `agenda.html`, `agenda-admin.js`, `agenda-panel.css`, `agenda-*-ui.js` (una vista por módulo) |
 | Reglas y datos | `agenda.js` (API, disponibilidad, reservas, catálogo, migraciones) y `agenda-*.js` (finanzas, clientes, vouchers, estadísticas, campañas, etc.) |
 | Producción | `cloudflare-worker.mjs`, `wrangler.jsonc` (Worker y Durable Object SQLite) |
