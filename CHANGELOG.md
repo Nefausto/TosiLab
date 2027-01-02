@@ -5,6 +5,8 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 ## Astro: base de herramientas
 - Se agregan Astro 7.5.3, pnpm, la verificación de tipos y el CI de GitHub. Ninguna página pasa todavía a Astro y el paquete que se publica no cambia.
 - `site-pages.cjs` indica de dónde sale cada página: de `src/pages` si ya se migró, o del HTML de la raíz. Lo usan el empaquetado, el servidor local, los tests y los scripts de QA.
+- El candado de generación lo libera el sistema si el proceso se corta: ya no hay que borrarlo a mano.
+- Los tests que reabren una base ficticia usan su misma fecha fija. Desde el 1/1/2027 fallaba el del alquiler mensual, porque el segundo acceso usaba la fecha real.
 - Suite Node: 162/162. Sin despliegue.
 
 ## 2026-12-29 — Publicación del borrado de Historial, vouchers 16:9 y Masajes en Arial

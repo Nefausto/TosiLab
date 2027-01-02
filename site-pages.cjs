@@ -2,6 +2,7 @@ const { spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { publicPages } = require("./business-location.cjs");
 
 const root = __dirname;
@@ -26,7 +27,8 @@ function fingerprint() {
 const isGenerated = file => publicPages.includes(file)
   && fs.existsSync(path.join(root, "src", "pages", file.replace(/\.html$/, ".astro")));
 
-const isCurrent = expected => fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === expected;
+const isCurrent = expected => fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === expected
+  && publicPages.filter(isGenerated).every(file => fs.existsSync(path.join(output, file)));
 
 function build(expected) {
   const astro = path.join(root, "node_modules", "astro");
@@ -42,22 +44,17 @@ function build(expected) {
 /**
  * Generates the pages already moved to Astro, only when their sources changed.
  * Tests run in parallel processes, so only one of them builds while the others wait.
+ * The lock is an empty SQLite file: the system releases it when its process ends, even if it is killed.
  */
 function ensurePages() {
   if (!publicPages.some(isGenerated)) return;
   const expected = fingerprint();
-  const deadline = Date.now() + 90_000;
-  while (!isCurrent(expected)) {
-    try { fs.mkdirSync(lock); }
-    catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      if (Date.now() > deadline) throw new Error("Otro proceso está generando el sitio. Si no es así, borrá .site-build.lock");
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-      continue;
-    }
-    try { if (!isCurrent(expected)) build(expected); }
-    finally { fs.rmdirSync(lock); }
-  }
+  if (isCurrent(expected)) return;
+  const mutex = new DatabaseSync(lock, { timeout: 90_000 });
+  try {
+    mutex.exec("BEGIN IMMEDIATE");
+    if (!isCurrent(expected)) build(expected);
+  } finally { mutex.close(); }
 }
 
 /** Path of a page's HTML, wherever it comes from. */

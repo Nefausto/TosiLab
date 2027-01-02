@@ -18,7 +18,7 @@ La cabecera del paquete local de staging permite imágenes embebidas `data:` par
 
 ## Entorno aislado para la prueba integral (TOSI-012)
 
-Desde la raíz del worktree, con Node.js 22.13 o posterior:
+Desde la raíz del worktree, con Node.js 22.23.4 o posterior:
 
 ```powershell
 node --test agenda.test.cjs
@@ -101,7 +101,7 @@ Protocolo manual para el propietario, solo en una vista local con datos ficticio
 
 Con Wrangler local y claves ficticias, abrir `/enlaces`, `/masajes` y `/agenda` en una sesión interactiva de Windows. Activar Narrador con `Win+Ctrl+Enter`, recorrer con Tab/Mayús+Tab y comprobar: apertura y estado anunciado de la turnera, etiquetas de servicio/fecha/hora y mensajes de disponibilidad; etiqueta de clave, nombres «Mostrar/Ocultar contraseña», cambios de estado y foco al acceder; encabezados y estados en el historial. Anotar navegador, versión, ruta, anuncio esperado/real y pasos de cualquier fallo. Desactivar Narrador con el mismo atajo. El árbol accesible automatizado no sustituye esta prueba.
 
-La agenda requiere Node.js 22.13 o posterior. Arranca el servidor desde esta carpeta en PowerShell:
+La agenda requiere Node.js 22.23.4 o posterior. Arranca el servidor desde esta carpeta en PowerShell:
 
 ```powershell
 $env:TOSILAB_AGENDA_KEY = Read-Host 'Clave de la agenda' -MaskInput

@@ -17,4 +17,4 @@
 node_modules
 dist/
 .astro/
-.site-build.lock/
+.site-build.lock

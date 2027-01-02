@@ -152,7 +152,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 - Zona horaria: America/Argentina/Buenos_Aires.
 - Servicios externos: Google Maps, Instagram, TikTok, Facebook y WhatsApp. No se detectó integración automática con Google Calendar.
 - Variables locales: TOSILAB_AGENDA_KEY, TOSILAB_RATE_LIMIT_HMAC_KEY, TOSILAB_PORT y opcionalmente TOSILAB_AGENDA_DB. La clave HMAC es independiente de la clave de agenda y se requiere para las rutas protegidas.
-- Node.js 22.13+ es necesario. Wrangler local verificado: 4.171.0; ejecútalo fijado con `npx --yes wrangler@4.171.0 dev --local` y sin `--remote`.
+- Node.js 22.23.4+ es necesario. Wrangler local verificado: 4.171.0; ejecútalo fijado con `npx --yes wrangler@4.171.0 dev --local` y sin `--remote`.
 
 ## Estructura
 

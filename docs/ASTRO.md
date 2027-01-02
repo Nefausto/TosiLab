@@ -22,5 +22,5 @@ Las páginas se vuelven a generar solo si cambió una de sus fuentes. No hace fa
 ## Al publicar
 Desde que haya una página en `src/pages`, la copia limpia que se publica necesita `pnpm install --frozen-lockfile` antes de `node reorganizar.cjs`.
 
-## Si la generación queda bloqueada
-Los tests corren en paralelo y `.site-build.lock` evita que dos procesos generen a la vez. Si un proceso se cortó a la mitad, borrá esa carpeta.
+## Generación en paralelo
+Los tests corren en paralelo y `.site-build.lock` evita que dos procesos generen a la vez. Es un archivo SQLite vacío que se usa solo como candado: si un proceso se corta, el sistema lo libera. Que el archivo siga ahí es normal.
