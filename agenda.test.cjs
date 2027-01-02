@@ -391,7 +391,9 @@ test("confirming a legacy hold does not invent a historical name", async () => {
 function statisticsFixture(clock) {
   const now = Date.parse("2026-12-09T15:00:00Z");
   const db = new DatabaseSync(":memory:");
-  const call = client(db, { now: clock || (() => now) });
+  // A second handler on the same database keeps the fixture's clock: with the real one, results depend on today's date.
+  const reopen = () => client(db, { now: clock || (() => now) });
+  const call = reopen();
   let sequence = 0;
   const add = (overrides = {}, table = "appointment_history") => {
     const row = { id: "fixture-" + ++sequence, day: "2026-12-08", time: "10:00", status: "completed",
@@ -403,7 +405,7 @@ function statisticsFixture(clock) {
     db.prepare(`INSERT INTO ${table} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`).run(...Object.values(row));
   };
   const statistics = query => call("admin/statistics" + (query ? "?" + query : ""), null, true);
-  return { db, call, add, statistics, now };
+  return { db, reopen, call, add, statistics, now };
 }
 
 test("history values use filtered snapshots beyond the visible row limit and only project future valid bookings", async () => {
@@ -714,13 +716,13 @@ test("private client records have stable IDs, opt-in and optimistic revision che
 });
 
 test("client search accepts accentless or reverse names and formatted phones without auto-merging", async () => {
-  const { db, call, add } = statisticsFixture();
+  const { db, reopen, call, add } = statisticsFixture();
   const path = "admin/clients";
   add({ id: "previous", client_name: "María Prueba" });
   db.exec(`DROP TABLE agenda_client_merges; DROP INDEX appointments_by_client; DROP INDEX appointment_history_by_client;
     ALTER TABLE appointments DROP COLUMN client_id; ALTER TABLE appointment_history DROP COLUMN client_id;
     DROP TABLE agenda_clients; DELETE FROM schema_migrations WHERE version IN ('clients-v6', 'client-links-v7')`);
-  const upgraded = client(db);
+  const upgraded = reopen();
   const values = { first_name: "María", last_name: "Prueba", phone: "221 555-0101",
     email: "test@example.invalid", communication_consent: false };
   const a = await upgraded(path, { action: "create", ...values }, true);
@@ -731,7 +733,7 @@ test("client search accepts accentless or reverse names and formatted phones wit
   for (const q of ["prueba maria", "555-0101", "MARIA"]) {
     assert.equal((await call(path, { action: "search", q }, true)).clients.length, 2);
   }
-  const importPreviousAgain = client(db);
+  const importPreviousAgain = reopen();
   assert.equal((await importPreviousAgain(path, null, true)).clients.length, 2);
   assert.equal(db.prepare("SELECT count(*) AS count FROM schema_migrations WHERE version='clients-v6'").get().count, 1);
   assert.equal(db.prepare("SELECT count(*) AS count FROM schema_migrations WHERE version='client-links-v7'").get().count, 1);
@@ -888,17 +890,17 @@ test("finance separates registered expenses, payments, refunds and corrections",
 });
 
 test("finance preserves unknown prices, manual charges and existing data across migration", async () => {
-  const { call, add, next, submit, db } = financeFixture();
+  const { call, add, next, submit, db, reopen } = financeFixture();
   add({ id: "finance-legacy", service_price_mode_snapshot: "quote", service_price_snapshot: null });
   db.exec("DROP TABLE agenda_finance_movements; DROP TABLE agenda_finance_accounts; DELETE FROM schema_migrations WHERE version='finance-v9'");
-  client(db);
+  reopen();
   const path = "admin/finance?booking=finance-legacy";
   assert.equal((await call(path, null, true)).historical_minor, null);
   assert.equal((await submit(next("payment", { booking_id: "finance-legacy", amount_minor: 100100, method: "cash" }))).status, 409);
   assert.equal((await submit(next("charge", { booking_id: "finance-legacy", amount_minor: 100100 }))).account.remaining_minor, 100100);
   assert.equal((await submit(next("charge", { booking_id: "finance-legacy", amount_minor: 100100 }))).status, 409);
   assert.equal((await submit(next("payment", { booking_id: "finance-legacy", amount_minor: 100100, method: "cash" }))).status, 201);
-  const reopened = await client(db)(path, null, true);
+  const reopened = await reopen()(path, null, true);
   assert.equal(reopened.account.remaining_minor, 0);
   assert.equal(reopened.account.historical_minor, null);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='finance-v9'").get().count, 1);
@@ -1266,7 +1268,7 @@ test("voucher expiry requires an explicit administrator exception and cancellati
 });
 
 test("voucher migration preserves ledger history and honors an explicitly merged beneficiary identity", async () => {
-  const { call, db, now, add, write, submit, next } = voucherFixture();
+  const { call, db, reopen, now, add, write, submit, next } = voucherFixture();
   const preserved = next("other_income", { amount_minor: 1000, method: "cash" });
   await submit(preserved);
   db.exec(`DROP INDEX finance_movements_by_voucher; DROP TABLE agenda_voucher_events; DROP TABLE agenda_vouchers;
@@ -1288,7 +1290,7 @@ test("voucher migration preserves ledger history and honors an explicitly merged
   assert.equal((await write("redeem", { voucher_id: voucher.id, booking_id: "gift-canonical", amount_minor: 50000 })).status, 201);
   assert.equal((await call("admin/vouchers?client=" + target.id, null, true)).vouchers[0].id, voucher.id);
   assert.equal((await call("admin/vouchers?booking=gift-canonical", null, true)).vouchers[0].id, voucher.id);
-  assert.equal((await client(db)("admin/vouchers?id=" + voucher.id, null, true)).voucher.beneficiary_client_id, original.id);
+  assert.equal((await reopen()("admin/vouchers?id=" + voucher.id, null, true)).voucher.beneficiary_client_id, original.id);
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
 });
 
@@ -1429,12 +1431,12 @@ test("finance applies revisioned agreements once per booking, snapshots rounded 
 });
 
 test("monthly rent can be recorded only once per month and agreement migration is additive", async () => {
-  const { db, next, submit, call } = financeFixture();
+  const { db, reopen, next, submit, call } = financeFixture();
   const preserved = next("other_income", { amount_minor: 999, method: "cash" });
   await submit(preserved);
   db.exec(`DROP TABLE agenda_finance_agreement_applications; DROP TABLE agenda_finance_agreement_versions;
     DROP TABLE agenda_finance_agreements; DELETE FROM schema_migrations WHERE version='finance-agreements-v10'`);
-  client(db);
+  reopen();
   const agreement = next("unused", {}).id;
   const rent = { action: "agreement_create", id: agreement, name: "Alquiler ficticio", kind: "monthly_rental", amount_minor: 350001 };
   assert.equal((await submit(rent)).status, 201);
@@ -1442,7 +1444,7 @@ test("monthly rent can be recorded only once per month and agreement migration i
   assert.equal((await submit(apply("2026-12-01"))).movement.amount_minor, 350001);
   assert.equal((await submit(apply("2026-12-09"))).status, 409);
   assert.equal((await submit(apply("2026-11-30"))).status, 201);
-  const after = await client(db)("admin/finance", null, true);
+  const after = await reopen()("admin/finance", null, true);
   assert.equal(after.movements.find(row => row.id === preserved.id).amount_minor, 999);
   assert.equal(after.totals.cash_minor, 999);
   assert.equal((await call("admin/finance?agreements=1")).status, 401);
@@ -1555,16 +1557,16 @@ test("campaign details preserve the published tags and report sourced results in
 });
 
 test("attribution migrates without retroactive classification and preserves edits across reopening", async () => {
-  const { db, add, call } = statisticsFixture();
+  const { db, reopen, add, call } = statisticsFixture();
   const path = "admin/attribution";
   add({ id: "pre-attribution" });
   db.exec("DROP TABLE agenda_attributions; DROP TABLE agenda_campaigns; DELETE FROM schema_migrations WHERE version='attribution-v8'");
-  const migrated = client(db);
+  const migrated = reopen();
   const query = path + "?type=booking&id=pre-attribution";
   assert.deepEqual((await migrated(query, null, true)).current, {});
   assert.equal((await migrated(path, { action: "record", type: "booking", id: "pre-attribution", dimension: "booking_channel",
     revision: 0, channel: "unknown", evidence: "operator" }, true)).status, 200);
-  const reopened = client(db);
+  const reopened = reopen();
   assert.equal((await reopened(query, null, true)).current.booking_channel.channel, "unknown");
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version='attribution-v8'").get().count, 1);
   assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
