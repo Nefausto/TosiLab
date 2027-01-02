@@ -15,7 +15,7 @@ Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos
 ## Reglas del dominio
 1. No presentes el servicio como atención kinésica profesional. Fausto es estudiante de tercer año de Kinesiología y el sitio no puede atribuirle una habilitación que no tiene.
 2. Una solicitud pendiente es una retención que vence (`holdMinutes` en `agenda.js`), no un turno confirmado. La confirmación se coordina por WhatsApp. Textos y lógica no pueden tratarla como confirmada, porque el cliente creería tener un turno que no existe.
-3. La dirección comercial vive solo en `business-location.cjs`; el HTML se regenera con `node business-location.cjs --write`. Nunca uses el domicilio particular ni el de un cliente, porque el sitio es público.
+3. La dirección comercial vive solo en `business-location.cjs`; las páginas de Astro la toman al generarse y el resto del HTML se regenera con `node business-location.cjs --write`. Nunca uses el domicilio particular ni el de un cliente, porque el sitio es público.
 4. La zona horaria es `America/Argentina/Buenos_Aires`. Calculá fechas en esa zona y no en la del servidor, porque el Worker corre en UTC.
 5. SQLite es la fuente de verdad; Google Calendar es un espejo vía webhook. Ante una diferencia, manda SQLite.
 6. Las migraciones son de aplicación (tabla `schema_migrations`, se aplican al inicializar el objeto). No cambies el tag `v1` de Wrangler. Cambiar esquema, datos o reglas de reserva requiere autorización y pruebas de migración, porque revertir el código no revierte SQLite.

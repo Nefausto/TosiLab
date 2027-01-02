@@ -9,12 +9,25 @@ Astro genera el HTML de las páginas públicas. No reemplaza al Worker, la API, 
 
 Las páginas se vuelven a generar solo si cambió una de sus fuentes. No hace falta correr Astro a mano antes de los tests, del servidor local ni de publicar.
 
+## Carpetas de `src/`
+| Carpeta | Contenido |
+| --- | --- |
+| `pages/` | Una por URL. Solo arma la página y define su título y descripción |
+| `layouts/SiteLayout.astro` | `<head>` común: SEO, Open Graph, íconos y scripts |
+| `components/enlaces/` | Página compartida por Inicio y Enlaces |
+| `components/ui/` | Piezas reutilizables |
+| `data/` | Contacto, redes y textos en forma de lista |
+| `types/` | Interfaces compartidas. Las `Props` de un solo componente quedan en ese componente, donde Astro las lee |
+| `lib/` | `asset.ts` versiona archivos según su contenido; `business.ts` lee la dirección |
+
+Al cambiar `script.js`, `mascot.js` o un CSS, las páginas de Astro actualizan solas el `?v=`.
+
 ## Comandos
 | Comando | Qué hace |
 | --- | --- |
 | `pnpm install` | Instala las dependencias |
 | `pnpm serve` | Sitio completo con API en `127.0.0.1:5184` |
-| `pnpm dev` | Páginas de Astro con recarga automática. Necesita `pnpm serve` en otra terminal: de ahí toma scripts, imágenes y API |
+| `pnpm dev` | Páginas de Astro con recarga automática. Necesita `pnpm serve` en otra terminal para scripts, imágenes, API y la página legada de Masajes, de donde Inicio y Enlaces toman el formulario de turnos |
 | `pnpm check` | Verifica los tipos de `src/` |
 | `pnpm test` | Suite rápida, la misma que `bash scripts/check.sh` |
 | `pnpm build` | Arma `.cloudflare-public` |

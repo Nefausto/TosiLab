@@ -14,6 +14,11 @@ const embedUrl = new URL("https://www.google.com/maps");
 embedUrl.search = new URLSearchParams({ q: location.mapPin, z: "17", output: "embed" });
 const publicPages = ["index.html", "enlaces.html", "masajes.html"];
 const locationPages = [...publicPages, "agenda.html"];
+
+// Only public pages with an Astro source stop using the HTML file in the root.
+const isGenerated = file => publicPages.includes(file)
+  && fs.existsSync(path.join(__dirname, "src", "pages", file.replace(/\.html$/, ".astro")));
+
 const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const html = value => value.replace(/[&<>"']/g, char => entities[char]);
 
@@ -37,6 +42,7 @@ function renderBusinessLocation(source) {
 if (require.main === module) {
   const write = process.argv[2] === "--write";
   for (const page of locationPages) {
+    if (isGenerated(page)) continue;
     const file = path.join(__dirname, page);
     const source = fs.readFileSync(file, "utf8");
     const rendered = renderBusinessLocation(source.replaceAll("\r\n", "\n"));
@@ -47,4 +53,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { location, fullAddress, publicPages, locationPages, renderBusinessLocation };
+module.exports = { location, fullAddress, publicPages, locationPages, isGenerated, renderBusinessLocation };
