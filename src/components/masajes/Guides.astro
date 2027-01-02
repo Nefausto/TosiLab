@@ -1,0 +1,28 @@
+---
+import SectionIntro from "../ui/SectionIntro.astro";
+import { guides } from "../../data/masajes";
+---
+<section class="section blog" id="blog">
+  <SectionIntro wide
+    kicker="Guías de bienestar"
+    title="Entendé mejor tu cuerpo antes de reservar."
+    text="Información simple sobre contracturas, postura, estrés y recuperación muscular para saber qué puede estar pasando y cuándo conviene consultar."
+  />
+  <div class="blog-stage reveal">
+    <div class="blog-grid">
+      {guides.map(({ topic, title, summary }) => (
+        <article class="blog-card" tabindex="0" role="button" data-blog-title={title} data-blog-topic={topic}>
+          <h3>{title}</h3>
+          <p>{summary}</p>
+        </article>
+      ))}
+    </div>
+    <article class="blog-expanded" tabindex="-1" data-blog-expanded hidden>
+      <button class="blog-close" type="button" aria-label="Cerrar artículo" data-blog-close>x</button>
+      <span class="section-kicker">Guía rápida</span>
+      <h3 data-blog-expanded-title></h3>
+      <div class="blog-expanded-content" data-blog-expanded-content></div>
+      <a class="btn btn-primary" href="#turnos">Consultar un masaje</a>
+    </article>
+  </div>
+</section>

@@ -3,7 +3,7 @@
 Reglas para agentes y colaboradores. Acá va solo lo que no se deduce leyendo el código. Para entender el proyecto (qué es, cómo fluye un turno, mapa de archivos, cómo levantarlo) leé [docs/GUIA.md](docs/GUIA.md).
 
 ## En una línea
-Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos, sin framework ni npm. En producción corre en un Cloudflare Worker con un Durable Object SQLite; en local, con `serve-tosilab.js` (Node 22.13 o posterior, `node:sqlite`).
+Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos; Astro genera el HTML estático de Inicio, Enlaces y Masajes ([docs/ASTRO.md](docs/ASTRO.md)). Dependencias con pnpm. En producción corre en un Cloudflare Worker con un Durable Object SQLite; en local, con `serve-tosilab.js` (Node 22.23.4 o posterior, `node:sqlite`).
 
 ## Cuándo un cambio está hecho
 - `bash scripts/check.sh` pasa. Corre todos los `*.test.cjs` en unos 4 s. El Stop hook lo ejecuta solo al terminar cada turno si hay cambios de código; si falla, seguí hasta arreglarlo.
@@ -15,7 +15,7 @@ Sitio y panel de turnos de TosiLab (masajes en La Plata). HTML, CSS y JS nativos
 ## Reglas del dominio
 1. No presentes el servicio como atención kinésica profesional. Fausto es estudiante de tercer año de Kinesiología y el sitio no puede atribuirle una habilitación que no tiene.
 2. Una solicitud pendiente es una retención que vence (`holdMinutes` en `agenda.js`), no un turno confirmado. La confirmación se coordina por WhatsApp. Textos y lógica no pueden tratarla como confirmada, porque el cliente creería tener un turno que no existe.
-3. La dirección comercial vive solo en `business-location.cjs`; el HTML se regenera con `node business-location.cjs --write`. Nunca uses el domicilio particular ni el de un cliente, porque el sitio es público.
+3. La dirección comercial vive solo en `business-location.cjs`; las páginas de Astro la toman al generarse y el resto del HTML se regenera con `node business-location.cjs --write`. Nunca uses el domicilio particular ni el de un cliente, porque el sitio es público.
 4. La zona horaria es `America/Argentina/Buenos_Aires`. Calculá fechas en esa zona y no en la del servidor, porque el Worker corre en UTC.
 5. SQLite es la fuente de verdad; Google Calendar es un espejo vía webhook. Ante una diferencia, manda SQLite.
 6. Las migraciones son de aplicación (tabla `schema_migrations`, se aplican al inicializar el objeto). No cambies el tag `v1` de Wrangler. Cambiar esquema, datos o reglas de reserva requiere autorización y pruebas de migración, porque revertir el código no revierte SQLite.

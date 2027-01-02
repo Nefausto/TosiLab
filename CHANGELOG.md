@@ -2,6 +2,28 @@
 
 Este registro contiene hechos verificados, no un historial supuesto. No se asignan versiones semánticas.
 
+## Astro: Masajes
+- Masajes se genera con Astro, con una sección por componente y sus listas de textos en `src/data/masajes.ts`. Se elimina `masajes.html` de la raíz.
+- `script.js` se carga con `defer`, igual que en Inicio y Enlaces.
+- URL, textos, datos para buscadores y diseño no cambian. Suite Node: 162/162. Sin despliegue.
+
+## Astro: Inicio y Enlaces
+- Inicio y Enlaces se generan con Astro desde un componente compartido; solo cambian su título, descripción, URL e imagen para compartir. Se eliminan `index.html` y `enlaces.html` de la raíz.
+- La portada usa WebP con PNG de respaldo en las dos páginas; antes Enlaces descargaba siempre el PNG.
+- URLs, textos y diseño no cambian. Suite Node: 162/162. Sin despliegue.
+
+## Astro: base de herramientas
+- Se agregan Astro 7.5.3, pnpm, la verificación de tipos y el CI de GitHub. Ninguna página pasa todavía a Astro y el paquete que se publica no cambia.
+- `site-pages.cjs` indica de dónde sale cada página: de `src/pages` si ya se migró, o del HTML de la raíz. Lo usan el empaquetado, el servidor local, los tests y los scripts de QA.
+- El candado de generación lo libera el sistema si el proceso se corta: ya no hay que borrarlo a mano.
+- Los tests que reabren una base ficticia usan su misma fecha fija. Desde el 1/1/2027 fallaba el del alquiler mensual, porque el segundo acceso usaba la fecha real.
+- Suite Node: 162/162. Sin despliegue.
+
+## 2026-12-29 — Publicación del borrado de Historial, vouchers 16:9 y Masajes en Arial
+- Cloudflare: versión `9c185fa0-fb06-41f6-a8f1-73689556ab00`, construida desde `b1c9a09` con Wrangler 4.171.0. Versión de retorno: `9c219d06-2fdb-4312-bf42-3ef22df68a24`.
+- Copia privada verificada antes de publicar. Después constan 19 migraciones, con los mismos datos de turnos, historial y catálogo.
+- Google Calendar no está agendando los turnos en producción. La causa no está identificada.
+
 ## Eliminar turnos del Historial y «Lugares y tarifas» en Agenda
 - Historial permite eliminar turnos terminados (completados, cancelados, ausentes, vencidos o deshechos), con confirmación. Es un borrado lógico: se guarda `deleted_at` y el turno deja de verse en Historial, Agenda, Clientes, Finanzas y Estadísticas. Si tenía un evento vinculado en Google Calendar, se pide borrarlo.
 - Un turno con pagos o vouchers no se puede eliminar. El panel no ofrece recuperarlo, y la retención de 365 días sigue borrando la fila definitivamente.

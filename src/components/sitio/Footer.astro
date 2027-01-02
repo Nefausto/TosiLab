@@ -1,0 +1,26 @@
+---
+import Logo from "../ui/Logo.astro";
+import { facebook, instagram, tiktok, whatsapp } from "../../data/contact";
+---
+<footer class="footer">
+  <div>
+    <a class="brand footer-brand" href="#inicio">
+      <Logo name="logo-tosilab" class="brand-logo" size={48} />
+      <span><strong>TosiLab</strong><small>Masajes en La Plata</small></span>
+    </a>
+    <p>Masajes de bienestar en La Plata, adaptados a tus preferencias.</p>
+  </div>
+  <div class="footer-contact">
+    <h3>Contacto</h3>
+    <a class="footer-social-link" href={whatsapp("Hola, quiero consultar por un turno de masajes.")} target="_blank" rel="noopener"><svg viewBox="0 0 32 32" aria-hidden="true" width="20" height="20" fill="currentColor"><use href="#whatsapp-glyph"/></svg>WhatsApp</a>
+    <a class="footer-social-link" href={instagram} target="_blank" rel="noopener"><svg viewBox="0 0 32 32" aria-hidden="true" width="20" height="20" fill="currentColor"><use href="#instagram-glyph"/></svg>Instagram</a>
+    <a class="footer-social-link" href={facebook} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path fill="currentColor" d="M14 21v-8h2.7l.4-3H14V8.1c0-.9.3-1.6 1.6-1.6h1.7V3.8c-.3-.1-1.4-.2-2.5-.2-2.5 0-4.2 1.5-4.2 4.3V10H8v3h2.6v8H14Z"/></svg>Facebook</a>
+    <a class="footer-social-link" href={tiktok} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path fill="currentColor" d="M19.589 6.686a4.793 4.793 0 0 1-3.77-4.245V1h-3.78v15.19a3.17 3.17 0 1 1-2.189-3.011V9.34a6.95 6.95 0 1 0 5.969 6.85V8.5a8.56 8.56 0 0 0 5.002 1.61V6.8a4.8 4.8 0 0 1-1.232-.114Z"/></svg>TikTok</a>
+    <span>La Plata, Buenos Aires</span>
+  </div>
+  <div class="footer-hours">
+    <h3>Horarios</h3>
+    <span data-public-hours>Consultá los horarios disponibles al elegir una fecha.</span>
+    <a class="footer-cta" href="#turnos">Reserva rápida</a>
+  </div>
+</footer>

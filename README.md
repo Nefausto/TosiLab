@@ -141,7 +141,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Arquitectura
 
-- Frontend: HTML, CSS y JavaScript nativos; no se encontró framework ni paquete npm.
+- Frontend: HTML, CSS y JavaScript nativos. Inicio, Enlaces y Masajes usan Astro, que genera HTML estático ([docs/ASTRO.md](docs/ASTRO.md)).
 - Backend: Cloudflare Worker en cloudflare-worker.mjs; servidor local en serve-tosilab.js.
 - Base: SQLite de Durable Object en Cloudflare o node:sqlite local.
 - Catálogo: `booking_catalog` conserva el campo `kind` heredado y añade tipo, categoría, modalidad de precio, duración, descripciones, imagen permitida, orden, archivo y visibilidad. Las nuevas solicitudes guardan snapshots del servicio; las reservas antiguas no reciben datos inventados.
@@ -152,13 +152,14 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 - Zona horaria: America/Argentina/Buenos_Aires.
 - Servicios externos: Google Maps, Instagram, TikTok, Facebook y WhatsApp. No se detectó integración automática con Google Calendar.
 - Variables locales: TOSILAB_AGENDA_KEY, TOSILAB_RATE_LIMIT_HMAC_KEY, TOSILAB_PORT y opcionalmente TOSILAB_AGENDA_DB. La clave HMAC es independiente de la clave de agenda y se requiere para las rutas protegidas.
-- Node.js 22.13+ es necesario. Wrangler local verificado: 4.171.0; ejecútalo fijado con `npx --yes wrangler@4.171.0 dev --local` y sin `--remote`.
+- Node.js 22.23.4+ es necesario. Wrangler local verificado: 4.171.0; ejecútalo fijado con `npx --yes wrangler@4.171.0 dev --local` y sin `--remote`.
 
 ## Estructura
 
-    index.html                 Enlaces y turnera compacta
-    enlaces.html               Copia de la página de enlaces
-    masajes.html               Servicios, packs, turnos y ubicación
+    src/pages/                 Páginas de Astro: Inicio, Enlaces y Masajes
+    src/components/enlaces/    Contenido compartido por Inicio y Enlaces
+    site-pages.cjs             Genera y ubica el HTML de cada página
+    src/components/masajes/    Secciones de Masajes: servicios, packs, turnos y ubicación
     styles.css                 Estilos principales
     script.js                  Navegación, turnera y contenidos
     agenda.html                Panel administrativo
@@ -175,7 +176,7 @@ El catálogo vigente es la fuente única de servicios, packs, Gift Cards y turne
 
 ## Desarrollo local
 
-No requiere instalar dependencias npm. Requiere Node.js 22.13 o posterior.
+Requiere Node.js 22.23.4 o posterior y pnpm. Ejecuta `pnpm install` la primera vez.
 
     $env:TOSILAB_AGENDA_KEY = Read-Host 'Clave de la agenda' -MaskInput
     $env:TOSILAB_RATE_LIMIT_HMAC_KEY = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()

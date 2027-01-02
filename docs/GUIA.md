@@ -7,8 +7,8 @@ TosiLab ofrece masajes en La Plata. El proyecto tiene tres partes:
 
 | Parte | Para quién | Archivos de entrada |
 | --- | --- | --- |
-| Página de enlaces | Público. Contacto, redes y turnera desplegable | `index.html`, `enlaces.html` |
-| Página de masajes | Público. Servicios, packs, reseñas, ubicación y solicitud de turno | `masajes.html`, `script.js` |
+| Página de enlaces | Público. Contacto, redes y turnera desplegable | `src/pages/index.astro`, `src/pages/enlaces.astro` |
+| Página de masajes | Público. Servicios, packs, reseñas, ubicación y solicitud de turno | `src/pages/masajes.astro`, `script.js` |
 | Panel privado (Agenda) | Fausto. Turnos, historial, catálogo, horarios, clientes, finanzas, vouchers y estadísticas | `agenda.html`, `agenda-admin.js`, `agenda-*-ui.js` |
 
 Las tres consumen la misma API (`agenda.js`), que guarda todo en SQLite.
@@ -40,7 +40,7 @@ Ejemplo: Ana pide un masaje de cuerpo completo (60 min) para el jueves a las 18:
 
 | Área | Archivos |
 | --- | --- |
-| Sitio público | `index.html`, `enlaces.html`, `masajes.html`, `script.js`, `styles.css` |
+| Sitio público | `src/` (páginas, ver [ASTRO.md](ASTRO.md)), `script.js`, `styles.css` |
 | Panel | `agenda.html`, `agenda-admin.js`, `agenda-panel.css`, `agenda-*-ui.js` (una vista por módulo) |
 | Reglas y datos | `agenda.js` (API, disponibilidad, reservas, catálogo, migraciones) y `agenda-*.js` (finanzas, clientes, vouchers, estadísticas, campañas, etc.) |
 | Producción | `cloudflare-worker.mjs`, `wrangler.jsonc` (Worker y Durable Object SQLite) |
@@ -50,7 +50,7 @@ Ejemplo: Ana pide un masaje de cuerpo completo (60 min) para el jueves a las 18:
 | Dirección comercial | `business-location.cjs` (única fuente) |
 
 ## Levantar en local
-Necesitás Node 22.13 o posterior. Usá siempre claves ficticias y una base en memoria:
+Necesitás Node 22.23.4 o posterior y `pnpm install` la primera vez. Usá siempre claves ficticias y una base en memoria:
 
 ```bash
 export TOSILAB_AGENDA_KEY=clave-de-prueba

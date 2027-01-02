@@ -22,7 +22,7 @@ Las tablas y los pasos de abajo describen el checkpoint anterior de `review/mass
 
 | Área | Entradas y responsabilidad |
 | --- | --- |
-| Sitio público | `index.html`, `masajes.html`, `enlaces.html`, `script.js` y `styles.css`. Catálogo y disponibilidad consultan la agenda; una retención no equivale a un turno confirmado. |
+| Sitio público | `src/` (Inicio, Enlaces y Masajes), `script.js` y `styles.css`. Catálogo y disponibilidad consultan la agenda; una retención no equivale a un turno confirmado. |
 | Panel privado | `agenda.html`, `agenda-admin.js`, `agenda-panel.css` y módulos `agenda-*-ui.js`. Sin framework ni rediseño nuevo. |
 | Worker y almacenamiento | `cloudflare-worker.mjs`, `wrangler.jsonc`, `agenda.js`. Binding `CALENDAR`, clase `BookingCalendar` con SQLite; los módulos `agenda-*.js` separan caja, catálogo operativo, clientes, vouchers y automatizaciones privadas. |
 | Integraciones | `agenda-calendar.js` integra el webhook opcional; WhatsApp es una navegación iniciada por el usuario. Sin pasarela de pagos. |

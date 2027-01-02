@@ -1,0 +1,20 @@
+---
+import { googleReview } from "../../data/contact";
+import { embedUrl, fullAddress, location } from "../../lib/business";
+---
+<section class="location section" id="ubicacion" aria-labelledby="location-title">
+  <div class="location-header">
+    <div>
+      <h2 id="location-title">Dónde encontrarnos</h2>
+      <p data-business-address="full">{fullAddress}</p>
+    </div>
+    <div class="location-actions">
+      <a class="btn btn-secondary dark" data-business-map href={location.mapUrl} target="_blank" rel="noopener">Cómo llegar</a>
+      <a class="btn btn-primary" href={googleReview} target="_blank" rel="noopener">Dejar una reseña en Google</a>
+    </div>
+  </div>
+  <iframe class="location-map" title="Ubicación de TosiLab en Google Maps"
+    data-business-map-embed src={embedUrl}
+    loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+  <slot />
+</section>

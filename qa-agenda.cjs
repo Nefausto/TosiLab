@@ -8,6 +8,8 @@ const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const { setTimeout: wait } = require("node:timers/promises");
 const { measureBytes } = require("./qa-storage.cjs");
+const { publicPages } = require("./business-location.cjs");
+const { pagePath } = require("./site-pages.cjs");
 
 const fixtureCatalog = [
   { name: "Sesion ficticia QA", service_type: "massage", price_mode: "fixed", price: 12345, duration_minutes: 35, booking_mode: "appointment" },
@@ -102,13 +104,14 @@ async function verify(cli, browserType) {
   }
   const config = JSON.parse(fs.readFileSync(path.join(dir, "wrangler.jsonc"), "utf8"));
   assert.equal(config.durable_objects.bindings[0].remote, undefined);
-  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-statistics-export.mjs", "agenda-planning-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "index.html", "enlaces.html", "masajes.html", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
+  for (const file of ["agenda.html", "agenda-admin.js", "agenda-statistics-ui.js", "agenda-statistics-export.mjs", "agenda-planning-ui.js", "agenda-clients-ui.js", "agenda-followups-ui.js", "agenda-attribution-ui.js", "agenda-finance-ui.js", "agenda-finance-report-ui.js", "agenda-vouchers-ui.js", "agenda-panel.css", "styles.css", "script.js", "agenda-funnel-web.js", "mascot.css", "mascot.js", "assets"]) {
     fs.cpSync(path.join(__dirname, file), path.join(dir, file), { recursive: true });
   }
   for (const file of ["robots.txt", "sitemap.xml", "_headers"]) fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
-  for (const file of ["business-location.cjs", "biblioteca-ejercicios.html", "biblioteca-ejercicios.css", "biblioteca-ejercicios.js", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-modalities.js", "agenda-packs.js"]) {
+  for (const file of ["business-location.cjs", "site-pages.cjs", "biblioteca-ejercicios.html", "biblioteca-ejercicios.css", "biblioteca-ejercicios.js", "ejercicios-catalogo.js", "agenda-voucher-art.mjs", "agenda-modalities.js", "agenda-packs.js"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
   }
+  for (const file of publicPages) fs.copyFileSync(pagePath(file), path.join(dir, file));
   const build = spawnSync(process.execPath, ["reorganizar.cjs"], { cwd: dir, stdio: "inherit" });
   assert.equal(build.status, 0, "asset packaging");
   const port = await freePort();

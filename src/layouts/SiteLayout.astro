@@ -1,0 +1,49 @@
+---
+import { asset } from "../lib/asset";
+import { origin } from "../data/contact";
+import type { PageMeta } from "../types/page";
+
+type Props = PageMeta;
+const { title, description, path, image } = Astro.props;
+const url = origin + path;
+const imageUrl = origin + image.src;
+---
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content={description}>
+<meta name="theme-color" content="#081724">
+<link rel="canonical" href={url}>
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_AR">
+<meta property="og:site_name" content="TOSI LAB">
+<meta property="og:url" content={url}>
+<meta property="og:title" content={title}>
+<meta property="og:description" content={description}>
+<meta property="og:image" content={imageUrl}>
+<meta property="og:image:secure_url" content={imageUrl}>
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content={image.alt}>
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content={title}>
+<meta name="twitter:description" content={description}>
+<meta name="twitter:image" content={imageUrl}>
+<meta name="twitter:image:alt" content={image.alt}>
+<title>{title}</title>
+<slot name="schema" />
+<link rel="icon" type="image/webp" href="/assets/tosilab-favicon.webp">
+<link rel="icon" type="image/png" href="/assets/tosilab-favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+<slot name="styles" />
+<link rel="stylesheet" href={asset("/mascot.css")}>
+</head>
+<body>
+<slot />
+<script is:inline src={asset("/script.js")} defer></script>
+<script is:inline src={asset("/mascot.js")} defer></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+---
+import SectionIntro from "../ui/SectionIntro.astro";
+import { questions } from "../../data/masajes";
+---
+<section class="section faq" id="faq">
+  <SectionIntro kicker="FAQ" title="Preguntas frecuentes" />
+  <div class="faq-list reveal">
+    {questions.map(({ question, answer }, index) => (
+      <details open={index === 0}>
+        <summary>{question}</summary>
+        <p>{answer}</p>
+      </details>
+    ))}
+  </div>
+</section>

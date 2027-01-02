@@ -1,0 +1,22 @@
+---
+import Logo from "../ui/Logo.astro";
+---
+<header class="site-header" data-header>
+  <a class="brand" href="#inicio" aria-label="TosiLab La Plata, inicio">
+    <Logo class="brand-logo" size={48} />
+    <span>
+      <strong>Tosi<span class="brand-lab">Lab</span></strong>
+      <small>La Plata</small>
+    </span>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" data-nav-toggle>
+    <span></span><span></span><span></span>
+  </button>
+  <nav class="nav" data-nav>
+    <a href="/">Todos mis enlaces</a>
+    <a href="#metodo">Método</a>
+    <a href="#servicios">Servicios</a>
+    <a href="#packs">Packs</a>
+    <a class="nav-cta" href="#turnos">Reservar</a>
+  </nav>
+</header>

@@ -1,0 +1,15 @@
+---
+import SectionIntro from "../ui/SectionIntro.astro";
+import { outcomes } from "../../data/masajes";
+---
+<section class="section outcomes">
+  <SectionIntro wide
+    kicker="Resultados esperables"
+    title="La meta no es prometer magia. Es que sientas un cambio real."
+    text="Menos rigidez, más movilidad, sensación de alivio, descanso más profundo y una mejor lectura de lo que tu cuerpo viene pidiendo."
+  />
+  <div class="outcome-grid reveal">
+    {outcomes.map(({ title, text }) => <div><strong>{title}</strong><span>{text}</span></div>)}
+  </div>
+  <p class="disclaimer reveal">Los resultados pueden variar según cada persona y situación física.</p>
+</section>

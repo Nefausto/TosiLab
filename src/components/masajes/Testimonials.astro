@@ -1,0 +1,17 @@
+---
+import SectionIntro from "../ui/SectionIntro.astro";
+import { instagramReviews } from "../../data/contact";
+import { testimonials } from "../../data/masajes";
+---
+<section class="section testimonials">
+  <SectionIntro kicker="Testimonios" title="Lo que me cuentan después del masaje" />
+  <div class="testimonial-grid">
+    {testimonials.map(({ quote, author, source }) => (
+      <figure class="reveal">
+        <blockquote>{quote}</blockquote>
+        <figcaption>{author} <span>{source}</span></figcaption>
+      </figure>
+    ))}
+  </div>
+  <a class="btn btn-secondary testimonials-link" href={instagramReviews} target="_blank" rel="noopener">Ver más reseñas en mis historias destacadas <span aria-hidden="true">↗</span></a>
+</section>

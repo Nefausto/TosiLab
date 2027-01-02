@@ -12,3 +12,9 @@
 # Estado local de agentes (el repo es público)
 .agents/tasks/
 .codegraph/
+
+# Astro
+node_modules
+dist/
+.astro/
+.site-build.lock

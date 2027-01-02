@@ -1,0 +1,47 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import About from "../components/masajes/About.astro";
+import Booking from "../components/masajes/Booking.astro";
+import Faq from "../components/masajes/Faq.astro";
+import Gift from "../components/masajes/Gift.astro";
+import Guides from "../components/masajes/Guides.astro";
+import Hero from "../components/masajes/Hero.astro";
+import Location from "../components/masajes/Location.astro";
+import Method from "../components/masajes/Method.astro";
+import Outcomes from "../components/masajes/Outcomes.astro";
+import Packs from "../components/masajes/Packs.astro";
+import PainPoints from "../components/masajes/PainPoints.astro";
+import Services from "../components/masajes/Services.astro";
+import Testimonials from "../components/masajes/Testimonials.astro";
+import FloatingSocials from "../components/sitio/FloatingSocials.astro";
+import Footer from "../components/sitio/Footer.astro";
+import Header from "../components/sitio/Header.astro";
+import { businessSchema } from "../data/business-schema";
+import { asset } from "../lib/asset";
+---
+<SiteLayout
+  path="/masajes"
+  title="Masajes descontracturantes y deportivos | TOSI LAB"
+  description="Conocé los masajes descontracturantes, deportivos y relajantes de TOSI LAB en La Plata y consultá por una sesión."
+  image={{ src: "/assets/og-masajes.jpg", alt: "Logo de TOSI LAB y manos de Fausto durante un masaje de espalda. Texto: Masajes y tratamientos." }}
+>
+<script is:inline slot="schema" type="application/ld+json" data-business-schema set:html={"\n" + JSON.stringify(businessSchema, null, 2) + "\n"}></script>
+<link slot="styles" rel="stylesheet" href={asset("/styles.css")}>
+<Header />
+<main>
+<Hero />
+<Method />
+<PainPoints />
+<Services />
+<About />
+<Outcomes />
+<Packs />
+<Gift />
+<Booking />
+<Testimonials />
+<Guides />
+<Faq />
+</main>
+<Footer />
+<Location><FloatingSocials /></Location>
+</SiteLayout>

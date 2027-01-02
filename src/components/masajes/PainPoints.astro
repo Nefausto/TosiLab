@@ -1,0 +1,10 @@
+---
+import SectionIntro from "../ui/SectionIntro.astro";
+import { situations } from "../../data/masajes";
+---
+<section class="section pain-points">
+  <SectionIntro kicker="Para cuerpos reales" title="Si te suena alguna de estas, ya sabés por dónde empezar." />
+  <div class="pill-grid reveal">
+    {situations.map(situation => <span>{situation}</span>)}
+  </div>
+</section>
