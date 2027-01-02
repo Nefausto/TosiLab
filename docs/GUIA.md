@@ -50,7 +50,7 @@ Ejemplo: Ana pide un masaje de cuerpo completo (60 min) para el jueves a las 18:
 | Dirección comercial | `business-location.cjs` (única fuente) |
 
 ## Levantar en local
-Necesitás Node 22.13 o posterior. Usá siempre claves ficticias y una base en memoria:
+Necesitás Node 22.23.4 o posterior y `pnpm install` la primera vez. Usá siempre claves ficticias y una base en memoria:
 
 ```bash
 export TOSILAB_AGENDA_KEY=clave-de-prueba
