@@ -1,4 +1,8 @@
+import { existsSync } from "node:fs";
 import { defineConfig, passthroughImageService } from "astro/config";
+
+const localSite = "http://127.0.0.1:5184";
+const legacyMasajes = !existsSync(new URL("./src/pages/masajes.astro", import.meta.url));
 
 // Only the public pages are generated here, one at a time as they are moved to src/pages. The Worker, the API and the panel stay as they are:
 // reorganizar.cjs packages this output together with the rest of the site.
@@ -12,7 +16,10 @@ export default defineConfig({
   trailingSlash: "never",
   compressHTML: false,
   devToolbar: { enabled: false },
-  // With `pnpm dev`, scripts, styles, images and the API come from serve-tosilab.js running alongside.
-  vite: { server: { proxy: { "^/(?:api|assets)/|^/[\\w-]+\\.(?:css|js|mjs)(?:\\?|$)": "http://127.0.0.1:5184" } } },
+  // `pnpm dev` gets the legacy booking form, assets and API from serve-tosilab.js.
+  vite: { server: { proxy: {
+    "^/(?:api|assets)/|^/[\\w-]+\\.(?:css|js|mjs)(?:\\?|$)": localSite,
+    ...(legacyMasajes ? { "^/masajes(?:\\.html)?(?:\\?|$)": localSite } : {})
+  } } },
   image: { service: passthroughImageService() }
 });

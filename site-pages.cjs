@@ -3,7 +3,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
-const { publicPages } = require("./business-location.cjs");
+const { publicPages, isGenerated } = require("./business-location.cjs");
 
 const root = __dirname;
 const output = path.join(root, "dist");
@@ -22,10 +22,6 @@ function fingerprint() {
   inputs.forEach(visit);
   return hash.digest("hex");
 }
-
-/** A page belongs to Astro once it has a source in src/pages; until then it is the HTML file in the root. */
-const isGenerated = file => publicPages.includes(file)
-  && fs.existsSync(path.join(root, "src", "pages", file.replace(/\.html$/, ".astro")));
 
 const isCurrent = expected => fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === expected
   && publicPages.filter(isGenerated).every(file => fs.existsSync(path.join(output, file)));

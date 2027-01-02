@@ -6,6 +6,8 @@ Este registro contiene hechos verificados, no un historial supuesto. No se asign
 - Inicio y Enlaces se generan con Astro desde un componente compartido; solo cambian su título, descripción, URL e imagen para compartir. Se eliminan `index.html` y `enlaces.html` de la raíz.
 - La portada usa WebP con PNG de respaldo en las dos páginas; antes Enlaces descargaba siempre el PNG.
 - URLs, textos y diseño no cambian. Suite Node: 162/162. Sin despliegue.
+- `pnpm dev` reenvía Masajes al servidor local mientras siga siendo HTML legado, así que Inicio y Enlaces pueden cargar la turnera. La utilidad de dirección solo omite páginas que ya tienen fuente Astro.
+- Correcciones verificadas con `bash scripts/check.sh` (164/164), `pnpm check`, `pnpm build` y `node reorganizar.cjs --staging`. Chrome con ambos servidores locales: turnera por teclado, carga del catálogo y enlace a Masajes en Inicio y Enlaces, a 320 y 1440 px. Sin despliegue.
 
 ## Astro: base de herramientas
 - Se agregan Astro 7.5.3, pnpm, la verificación de tipos y el CI de GitHub. Ninguna página pasa todavía a Astro y el paquete que se publica no cambia.
